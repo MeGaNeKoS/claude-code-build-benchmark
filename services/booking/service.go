@@ -10,6 +10,7 @@ type Deps struct {
 	Now      func() time.Time
 	NewID    func() string
 	Location *time.Location
+	Emails   EmailDirectory
 }
 
 type Service struct {
@@ -17,10 +18,11 @@ type Service struct {
 	now      func() time.Time
 	newID    func() string
 	location *time.Location
+	emails   EmailDirectory
 }
 
 func NewService(deps Deps) *Service {
-	return &Service{store: deps.Store, now: deps.Now, newID: deps.NewID, location: deps.Location}
+	return &Service{store: deps.Store, now: deps.Now, newID: deps.NewID, location: deps.Location, emails: deps.Emails}
 }
 
 func (s *Service) CreateRoom(ctx context.Context, input RoomInput) (Room, error) {

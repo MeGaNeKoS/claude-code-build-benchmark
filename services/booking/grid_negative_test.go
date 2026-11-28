@@ -56,3 +56,10 @@ func TestSlotOpenFalseOutsideOpeningHours(t *testing.T) {
 		})
 	}
 }
+
+func TestSlotsOnIsEmptyWhenDayIsClosed(t *testing.T) {
+	starts := slotsOn(validHours, mustLocalDate(t, "2026-06-02"), mustLocation(t, "Europe/Berlin"))
+	if len(starts) != 0 {
+		t.Fatalf("closed Tuesday lists %v, want none", starts)
+	}
+}

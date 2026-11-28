@@ -65,7 +65,7 @@ func run(ctx context.Context, lookup config.LookupFunc, logOutput io.Writer) err
 		Readiness: readiness,
 		Location:  cfg.Location,
 		Accounts:  accountService,
-		Booking:   newBookingService(db, cfg.Location),
+		Booking:   newBookingService(db, accountService, cfg.Location),
 	})
 	srv := serving{
 		server:    rest.NewHTTPServer(cfg.ListenAddr, handler),
@@ -87,12 +87,13 @@ func newAccountService(db *sql.DB) (*accounts.Service, error) {
 	})
 }
 
-func newBookingService(db *sql.DB, location *time.Location) *booking.Service {
+func newBookingService(db *sql.DB, accountService *accounts.Service, location *time.Location) *booking.Service {
 	return booking.NewService(booking.Deps{
 		Store:    bookingrepo.New(db),
 		Now:      time.Now,
 		NewID:    rand.Text,
 		Location: location,
+		Emails:   accountService,
 	})
 }
 

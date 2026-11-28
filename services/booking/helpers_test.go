@@ -28,11 +28,16 @@ var openEveryDay = OpeningHours{
 var testCaller = accounts.Caller{ID: "account-1"}
 
 func bookingRig(store Store, now time.Time) *Service {
+	return rigWithEmails(store, &fakeEmails{}, now)
+}
+
+func rigWithEmails(store Store, emails EmailDirectory, now time.Time) *Service {
 	return NewService(Deps{
 		Store:    store,
 		Now:      func() time.Time { return now },
 		NewID:    func() string { return "booking-1" },
 		Location: time.UTC,
+		Emails:   emails,
 	})
 }
 
@@ -60,6 +65,15 @@ func mustParseInstant(t *testing.T, text string) time.Time {
 		t.Fatalf("time.Parse(%q): %v", text, err)
 	}
 	return instant
+}
+
+func mustLocalDate(t *testing.T, text string) LocalDate {
+	t.Helper()
+	date, err := ParseLocalDate(text)
+	if err != nil {
+		t.Fatalf("ParseLocalDate(%q): %v", text, err)
+	}
+	return date
 }
 
 func mustLocation(t *testing.T, name string) *time.Location {

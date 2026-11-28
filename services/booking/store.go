@@ -1,10 +1,19 @@
 package booking
 
-import "context"
+import (
+	"context"
+	"time"
+
+	"roombooking/services/accounts"
+)
 
 type BookingWrite struct {
 	Booking Booking
 	Decide  func(view SlotView) error
+}
+
+type EmailDirectory interface {
+	EmailsByID(ctx context.Context, ids []accounts.AccountID) (map[accounts.AccountID]accounts.Email, error)
 }
 
 type Store interface {
@@ -12,4 +21,6 @@ type Store interface {
 	Rooms(ctx context.Context) ([]Room, error)
 	RoomByID(ctx context.Context, id RoomID) (Room, error)
 	Book(ctx context.Context, write BookingWrite) error
+	ConfirmedBookingsInRoom(ctx context.Context, roomID RoomID, from, to time.Time) ([]Booking, error)
+	BookingsOf(ctx context.Context, account accounts.AccountID, from, to time.Time) ([]BookingListing, error)
 }

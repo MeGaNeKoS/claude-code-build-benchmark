@@ -16,10 +16,16 @@ const (
 )
 
 type Booking struct {
-	ID        BookingID
-	Account   accounts.AccountID
-	RoomID    RoomID
-	Start     time.Time
-	State     State
-	CreatedAt time.Time
+	ID          BookingID
+	Account     accounts.AccountID
+	RoomID      RoomID
+	Start       time.Time
+	State       State
+	CreatedAt   time.Time
+	CancelledAt time.Time
+}
+
+type BookingListing struct {
+	Booking  Booking
+	RoomName string
 }

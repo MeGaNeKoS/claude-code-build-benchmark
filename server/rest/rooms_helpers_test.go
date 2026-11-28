@@ -58,8 +58,9 @@ func newRoomsRig(t *testing.T) roomsRig {
 	}
 	issued := 0
 	bookingService := booking.NewService(booking.Deps{
-		Store: bookingrepo.New(db),
-		Now:   func() time.Time { return testStart },
+		Store:  bookingrepo.New(db),
+		Emails: accountService,
+		Now:    func() time.Time { return testStart },
 		NewID: func() string {
 			issued++
 			return fmt.Sprintf("room-%d", issued)

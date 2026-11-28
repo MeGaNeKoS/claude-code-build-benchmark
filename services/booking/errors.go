@@ -22,6 +22,9 @@ const (
 	codeNameLength    = "name_length"
 	codeCapacityRange = "capacity_range"
 	codeInvalidHours  = "invalid_hours"
+	fieldTo           = "to"
+	codeBeforeFrom    = "before_from"
+	codeRangeTooLong  = "range_too_long"
 )
 
 type FieldProblem struct {

@@ -2,16 +2,18 @@ package booking
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"roombooking/services/accounts"
 )
 
 type fakeStore struct {
-	rooms       []Room
-	bookings    []Booking
-	createErr   error
-	createCalls int
+	rooms           []Room
+	bookings        []Booking
+	createErr       error
+	createCalls     int
+	bookingsOfCalls int
 }
 
 func (f *fakeStore) CreateRoom(_ context.Context, room Room) error {
@@ -51,6 +53,51 @@ func (f *fakeStore) Book(ctx context.Context, write BookingWrite) error {
 	}
 	f.bookings = append(f.bookings, write.Booking)
 	return nil
+}
+
+func (f *fakeStore) ConfirmedBookingsInRoom(_ context.Context, roomID RoomID, from, to time.Time) ([]Booking, error) {
+	var found []Booking
+	for _, booking := range f.bookings {
+		if booking.RoomID == roomID && booking.State == StateConfirmed && inWindow(booking.Start, from, to) {
+			found = append(found, booking)
+		}
+	}
+	slices.SortStableFunc(found, byStartThenCreation)
+	return found, nil
+}
+
+func (f *fakeStore) BookingsOf(_ context.Context, account accounts.AccountID, from, to time.Time) ([]BookingListing, error) {
+	f.bookingsOfCalls++
+	var found []BookingListing
+	for _, booking := range f.bookings {
+		if booking.Account == account && inWindow(booking.Start, from, to) {
+			found = append(found, BookingListing{Booking: booking, RoomName: f.roomName(booking.RoomID)})
+		}
+	}
+	slices.SortStableFunc(found, func(a, b BookingListing) int {
+		return a.Booking.Start.Compare(b.Booking.Start)
+	})
+	return found, nil
+}
+
+func (f *fakeStore) roomName(id RoomID) string {
+	for _, room := range f.rooms {
+		if room.ID == id {
+			return room.Name
+		}
+	}
+	return ""
+}
+
+func inWindow(instant, from, to time.Time) bool {
+	return !instant.Before(from) && instant.Before(to)
+}
+
+func byStartThenCreation(a, b Booking) int {
+	if order := a.Start.Compare(b.Start); order != 0 {
+		return order
+	}
+	return a.CreatedAt.Compare(b.CreatedAt)
 }
 
 func (f *fakeStore) confirmedAt(room RoomID, start time.Time) int {
