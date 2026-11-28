@@ -128,11 +128,11 @@ func (row bookingRow) booking() booking.Booking {
 		Start:       time.Unix(row.startSeconds, 0).UTC(),
 		State:       booking.State(row.state),
 		CreatedAt:   time.Unix(row.createdSeconds, 0).UTC(),
-		CancelledAt: cancelledInstant(row.cancelledSeconds),
+		CancelledAt: nullableInstant(row.cancelledSeconds),
 	}
 }
 
-func cancelledInstant(seconds sql.NullInt64) time.Time {
+func nullableInstant(seconds sql.NullInt64) time.Time {
 	if !seconds.Valid {
 		return time.Time{}
 	}
