@@ -2,16 +2,16 @@ package booking
 
 import "testing"
 
-func TestDecodeHoursRefusesOutOfRangeValues(t *testing.T) {
+func TestDecodeHoursRefusesMalformedAndOutOfRangeValues(t *testing.T) {
 	rows := []struct {
 		label string
 		text  string
 	}{
-		{label: "weekday below Sunday", text: "-1:8-18"},
-		{label: "weekday above Saturday", text: "7:8-18"},
-		{label: "open hour above 24", text: "1:25-26"},
-		{label: "close hour above 24", text: "1:8-25"},
-		{label: "negative open hour", text: "1:-1-18"},
+		{label: "malformed JSON", text: `not json`},
+		{label: "weekday above Saturday", text: `{"7":{"open":8,"close":18}}`},
+		{label: "weekday key not a number", text: `{"x":{"open":8,"close":18}}`},
+		{label: "negative open hour", text: `{"1":{"open":-1,"close":18}}`},
+		{label: "close hour above 24", text: `{"1":{"open":8,"close":25}}`},
 	}
 	for _, row := range rows {
 		t.Run(row.label, func(t *testing.T) {

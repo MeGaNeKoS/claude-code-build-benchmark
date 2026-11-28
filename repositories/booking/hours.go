@@ -1,56 +1,52 @@
 package booking
 
 import (
+	"encoding/json"
 	"fmt"
-	"strings"
+	"strconv"
 	"time"
 
 	"roombooking/services/booking"
 )
 
-const (
-	hoursEntrySeparator = ";"
-	hoursEntryFormat    = "%d:%d-%d"
-)
+type dayHoursJSON struct {
+	Open  booking.Hour `json:"open"`
+	Close booking.Hour `json:"close"`
+}
 
 func encodeHours(hours booking.OpeningHours) (string, error) {
-	entries := make([]string, 0, len(hours))
-	for day := time.Sunday; day <= time.Saturday; day++ {
-		dayHours, open := hours[day]
-		if !open {
-			continue
-		}
-		entries = append(entries, fmt.Sprintf(hoursEntryFormat, int(day), dayHours.Open, dayHours.Close))
+	days := make(map[string]dayHoursJSON, len(hours))
+	for day, dayHours := range hours {
+		days[strconv.Itoa(int(day))] = dayHoursJSON{Open: dayHours.Open, Close: dayHours.Close}
 	}
-	return strings.Join(entries, hoursEntrySeparator), nil
+	text, err := json.Marshal(days)
+	if err != nil {
+		return "", err
+	}
+	return string(text), nil
 }
 
 func decodeHours(text string) (booking.OpeningHours, error) {
-	hours := booking.OpeningHours{}
-	if text == "" {
-		return hours, nil
+	var days map[string]dayHoursJSON
+	if err := json.Unmarshal([]byte(text), &days); err != nil {
+		return nil, fmt.Errorf("bookingrepo: opening hours are not JSON: %w", err)
 	}
-	for _, entry := range strings.Split(text, hoursEntrySeparator) {
-		var weekday, openHour, closeHour int
-		if _, err := fmt.Sscanf(entry, hoursEntryFormat, &weekday, &openHour, &closeHour); err != nil {
-			return nil, fmt.Errorf("bookingrepo: malformed opening hours entry %q: %w", entry, err)
+	hours := make(booking.OpeningHours, len(days))
+	for key, dayHours := range days {
+		weekday, err := strconv.Atoi(key)
+		if err != nil || strconv.Itoa(weekday) != key || weekday < int(time.Sunday) || weekday > int(time.Saturday) {
+			return nil, fmt.Errorf("bookingrepo: opening hours day %q is not a weekday number from %d to %d",
+				key, int(time.Sunday), int(time.Saturday))
 		}
-		if weekday < int(time.Sunday) || weekday > int(time.Saturday) {
-			return nil, fmt.Errorf("bookingrepo: weekday %d in opening hours entry %q is outside %d to %d",
-				weekday, entry, int(time.Sunday), int(time.Saturday))
+		if !hourInRange(dayHours.Open) || !hourInRange(dayHours.Close) {
+			return nil, fmt.Errorf("bookingrepo: opening hours for day %q are outside %d to %d",
+				key, booking.FirstHour, booking.LastHour)
 		}
-		if !hourInRange(openHour) || !hourInRange(closeHour) {
-			return nil, fmt.Errorf("bookingrepo: hour in opening hours entry %q is outside %d to %d",
-				entry, booking.FirstHour, booking.LastHour)
-		}
-		hours[time.Weekday(weekday)] = booking.DayHours{
-			Open:  booking.Hour(openHour),
-			Close: booking.Hour(closeHour),
-		}
+		hours[time.Weekday(weekday)] = booking.DayHours{Open: dayHours.Open, Close: dayHours.Close}
 	}
 	return hours, nil
 }
 
-func hourInRange(hour int) bool {
-	return int(booking.FirstHour) <= hour && hour <= int(booking.LastHour)
+func hourInRange(hour booking.Hour) bool {
+	return booking.FirstHour <= hour && hour <= booking.LastHour
 }
