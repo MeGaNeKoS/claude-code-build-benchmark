@@ -49,11 +49,15 @@ func (s *Store) RescheduleBooking(ctx context.Context, move booking.BookingMove)
 	if err != nil {
 		return booking.Booking{}, err
 	}
-	moved, err = move.Decide(booking.MoveView{Current: current, Target: target})
+	outcome, err := move.Decide(booking.MoveView{Current: current, Target: target})
 	if err != nil {
 		return booking.Booking{}, err
 	}
+	moved = outcome.Booking
 	if err = updateBookingSlot(ctx, tx, moved); err != nil {
+		return booking.Booking{}, err
+	}
+	if err = endEntries(ctx, tx, outcome.Dropped); err != nil {
 		return booking.Booking{}, err
 	}
 	return moved, storeError(tx.Commit())

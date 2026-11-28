@@ -30,8 +30,12 @@ func (f *fakeStore) DeleteRoom(_ context.Context, del RoomDelete) error {
 	if err != nil {
 		return err
 	}
-	view := RoomEditView{Room: f.rooms[index], FutureSlots: f.futureSlots(del.ID, del.StartsAfter)}
-	if err := del.Decide(view); err != nil {
+	view := RoomEditView{Room: f.rooms[index], FutureSlots: f.futureSlots(del.ID, del.StartsAfter), Waiting: f.waitingIn(del.ID)}
+	dropped, err := del.Decide(view)
+	if err != nil {
+		return err
+	}
+	if err := f.endEntries(dropped); err != nil {
 		return err
 	}
 	f.rooms = slices.Delete(f.rooms, index, index+1)

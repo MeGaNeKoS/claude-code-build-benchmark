@@ -21,9 +21,9 @@ func TestBookStoresBookingAndPassesSlotView(t *testing.T) {
 	var seen booking.SlotView
 	write := booking.BookingWrite{
 		Booking: newBookingFor("booking-2", "room-1", accounts.AccountID("account-b"), slotAt(10)),
-		Decide: func(view booking.SlotView) error {
+		Decide: func(view booking.SlotView) ([]booking.WaitingEntry, error) {
 			seen = view
-			return nil
+			return nil, nil
 		},
 	}
 
@@ -49,9 +49,9 @@ func TestBookReportsHolderWhenAccountHoldsHourInAnotherRoom(t *testing.T) {
 	var seen booking.SlotView
 	write := booking.BookingWrite{
 		Booking: newBookingFor("booking-2", "room-2", accounts.AccountID("account-a"), slotAt(10)),
-		Decide: func(view booking.SlotView) error {
+		Decide: func(view booking.SlotView) ([]booking.WaitingEntry, error) {
 			seen = view
-			return errRefusedByRule
+			return nil, errRefusedByRule
 		},
 	}
 

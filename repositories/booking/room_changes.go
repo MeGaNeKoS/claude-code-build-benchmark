@@ -44,10 +44,14 @@ func (s *Store) DeleteRoom(ctx context.Context, del booking.RoomDelete) (err err
 	if err != nil {
 		return err
 	}
-	if err = del.Decide(view); err != nil {
+	dropped, err := del.Decide(view)
+	if err != nil {
 		return err
 	}
 	if err = markRoomDeleted(ctx, tx, del.ID, del.DeletedAt); err != nil {
+		return err
+	}
+	if err = endEntries(ctx, tx, dropped); err != nil {
 		return err
 	}
 	return storeError(tx.Commit())
@@ -62,7 +66,11 @@ func loadRoomEditView(ctx context.Context, tx *sql.Tx, id booking.RoomID, starts
 	if err != nil {
 		return booking.RoomEditView{}, err
 	}
-	return booking.RoomEditView{Room: room, FutureSlots: slots}, nil
+	waiting, err := roomWaitingEntries(ctx, tx, id)
+	if err != nil {
+		return booking.RoomEditView{}, err
+	}
+	return booking.RoomEditView{Room: room, FutureSlots: slots, Waiting: waiting}, nil
 }
 
 func futureConfirmedSlots(ctx context.Context, tx *sql.Tx, id booking.RoomID, startsAfter time.Time) ([]booking.SlotCount, error) {

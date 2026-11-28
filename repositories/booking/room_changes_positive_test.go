@@ -106,9 +106,9 @@ func TestDeleteRoomHidesRoomAndKeepsItsBookings(t *testing.T) {
 		ID:          "room-1",
 		StartsAfter: editNow(),
 		DeletedAt:   editNow(),
-		Decide: func(booking.RoomEditView) error {
+		Decide: func(booking.RoomEditView) ([]booking.WaitingEntry, error) {
 			decided = true
-			return nil
+			return nil, nil
 		},
 	})
 	if err != nil {

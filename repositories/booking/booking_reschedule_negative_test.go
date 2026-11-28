@@ -21,8 +21,8 @@ func TestRescheduleBookingDecideErrorWritesNothing(t *testing.T) {
 		ID:     "booking-1",
 		RoomID: "room-2",
 		Start:  slotAt(11),
-		Decide: func(booking.MoveView) (booking.Booking, error) {
-			return booking.Booking{}, errRefusedByRule
+		Decide: func(booking.MoveView) (booking.MoveOutcome, error) {
+			return booking.MoveOutcome{}, errRefusedByRule
 		},
 	}
 
@@ -42,9 +42,9 @@ func TestRescheduleBookingRefusesUnknownIDWithoutDeciding(t *testing.T) {
 		ID:     "booking-missing",
 		RoomID: "room-1",
 		Start:  slotAt(10),
-		Decide: func(booking.MoveView) (booking.Booking, error) {
+		Decide: func(booking.MoveView) (booking.MoveOutcome, error) {
 			decided = true
-			return booking.Booking{}, nil
+			return booking.MoveOutcome{}, nil
 		},
 	}
 
@@ -68,9 +68,9 @@ func TestRescheduleBookingReturnsStorageBusyWhileWriteLockIsHeld(t *testing.T) {
 		ID:     "booking-1",
 		RoomID: "room-1",
 		Start:  slotAt(11),
-		Decide: func(view booking.MoveView) (booking.Booking, error) {
+		Decide: func(view booking.MoveView) (booking.MoveOutcome, error) {
 			decided = true
-			return view.Current, nil
+			return booking.MoveOutcome{Booking: view.Current}, nil
 		},
 	}
 

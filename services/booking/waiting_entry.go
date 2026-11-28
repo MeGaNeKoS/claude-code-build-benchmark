@@ -69,3 +69,15 @@ func endEntry(entry WaitingEntry, next EntryState, at time.Time) (WaitingEntry, 
 	entry.EndedAt = at
 	return entry, nil
 }
+
+func dropEntries(entries []WaitingEntry, at time.Time) ([]WaitingEntry, error) {
+	dropped := make([]WaitingEntry, 0, len(entries))
+	for _, entry := range entries {
+		next, err := endEntry(entry, EntryDropped, at)
+		if err != nil {
+			return nil, err
+		}
+		dropped = append(dropped, next)
+	}
+	return dropped, nil
+}

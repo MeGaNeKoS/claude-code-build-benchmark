@@ -165,9 +165,9 @@ func TestDeleteRoomRefusesMissingOrDeletedRoomWithoutDeciding(t *testing.T) {
 				ID:          row.roomID,
 				StartsAfter: editNow(),
 				DeletedAt:   editNow(),
-				Decide: func(booking.RoomEditView) error {
+				Decide: func(booking.RoomEditView) ([]booking.WaitingEntry, error) {
 					decided = true
-					return nil
+					return nil, nil
 				},
 			})
 
@@ -189,7 +189,7 @@ func TestDeleteRoomLeavesRoomLiveWhenDecideRefuses(t *testing.T) {
 		ID:          "room-1",
 		StartsAfter: editNow(),
 		DeletedAt:   editNow(),
-		Decide:      func(booking.RoomEditView) error { return errRefusedByRule },
+		Decide:      func(booking.RoomEditView) ([]booking.WaitingEntry, error) { return nil, errRefusedByRule },
 	})
 
 	if err != errRefusedByRule {
@@ -212,9 +212,9 @@ func TestDeleteRoomReturnsStorageBusyWhileWriteLockIsHeld(t *testing.T) {
 				ID:          "room-1",
 				StartsAfter: editNow(),
 				DeletedAt:   editNow(),
-				Decide: func(booking.RoomEditView) error {
+				Decide: func(booking.RoomEditView) ([]booking.WaitingEntry, error) {
 					decided = true
-					return nil
+					return nil, nil
 				},
 			})
 		},
@@ -231,7 +231,7 @@ func TestDeleteRoomReturnsStorageBusyWhileWriteLockIsHeld(t *testing.T) {
 func TestDeleteRoomAgainReturnsNotFoundWithoutDeciding(t *testing.T) {
 	fixture := openTestStore(t)
 	mustCreateRoom(t, fixture.store, "room-1", "Meeting", 2)
-	deleteRoom := func(decide func(booking.RoomEditView) error) error {
+	deleteRoom := func(decide func(booking.RoomEditView) ([]booking.WaitingEntry, error)) error {
 		return fixture.store.DeleteRoom(context.Background(), booking.RoomDelete{
 			ID:          "room-1",
 			StartsAfter: editNow(),
@@ -239,14 +239,14 @@ func TestDeleteRoomAgainReturnsNotFoundWithoutDeciding(t *testing.T) {
 			Decide:      decide,
 		})
 	}
-	if err := deleteRoom(func(booking.RoomEditView) error { return nil }); err != nil {
+	if err := deleteRoom(func(booking.RoomEditView) ([]booking.WaitingEntry, error) { return nil, nil }); err != nil {
 		t.Fatalf("first DeleteRoom: %v", err)
 	}
 	decided := false
 
-	err := deleteRoom(func(booking.RoomEditView) error {
+	err := deleteRoom(func(booking.RoomEditView) ([]booking.WaitingEntry, error) {
 		decided = true
-		return nil
+		return nil, nil
 	})
 
 	if !errors.Is(err, booking.ErrRoomNotFound) {

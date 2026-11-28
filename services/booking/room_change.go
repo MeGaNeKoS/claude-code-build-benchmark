@@ -16,6 +16,7 @@ type SlotCount struct {
 type RoomEditView struct {
 	Room        Room
 	FutureSlots []SlotCount
+	Waiting     []WaitingEntry
 }
 
 type RoomReplace struct {
@@ -28,7 +29,7 @@ type RoomDelete struct {
 	ID          RoomID
 	StartsAfter time.Time
 	DeletedAt   time.Time
-	Decide      func(view RoomEditView) error
+	Decide      func(view RoomEditView) ([]WaitingEntry, error)
 }
 
 type EditStrandsBookingsError struct {
@@ -53,7 +54,13 @@ func (s *Service) ReplaceRoom(ctx context.Context, id RoomID, input RoomInput) (
 
 func (s *Service) DeleteRoom(ctx context.Context, id RoomID) error {
 	now := s.now()
-	return s.store.DeleteRoom(ctx, RoomDelete{ID: id, StartsAfter: now, DeletedAt: now, Decide: checkRoomDeletable})
+	decide := func(view RoomEditView) ([]WaitingEntry, error) {
+		if err := checkRoomDeletable(view); err != nil {
+			return nil, err
+		}
+		return dropEntries(view.Waiting, now)
+	}
+	return s.store.DeleteRoom(ctx, RoomDelete{ID: id, StartsAfter: now, DeletedAt: now, Decide: decide})
 }
 
 func strandedSlots(room Room, future []SlotCount, location *time.Location) []time.Time {

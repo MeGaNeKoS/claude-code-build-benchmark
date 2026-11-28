@@ -65,3 +65,38 @@ func (f *fakeStore) waitingFor(account accounts.AccountID, room RoomID, start ti
 		return entry.State == EntryWaiting && entry.Account == account && entry.RoomID == room && entry.Start.Equal(start)
 	})
 }
+
+func (f *fakeStore) waitingOfHolderAt(account accounts.AccountID, start time.Time) []WaitingEntry {
+	return f.waitingWhere(func(entry WaitingEntry) bool {
+		return entry.Account == account && entry.Start.Equal(start)
+	})
+}
+
+func (f *fakeStore) waitingIn(room RoomID) []WaitingEntry {
+	return f.waitingWhere(func(entry WaitingEntry) bool { return entry.RoomID == room })
+}
+
+func (f *fakeStore) waitingWhere(match func(entry WaitingEntry) bool) []WaitingEntry {
+	var found []WaitingEntry
+	for _, entry := range f.entries {
+		if entry.State == EntryWaiting && match(entry) {
+			found = append(found, entry)
+		}
+	}
+	return found
+}
+
+func (f *fakeStore) endEntries(entries []WaitingEntry) error {
+	indexes := make([]int, 0, len(entries))
+	for _, entry := range entries {
+		index := slices.IndexFunc(f.entries, func(stored WaitingEntry) bool { return stored.ID == entry.ID })
+		if index < 0 {
+			return ErrEntryNotFound
+		}
+		indexes = append(indexes, index)
+	}
+	for position, index := range indexes {
+		f.entries[index] = entries[position]
+	}
+	return nil
+}

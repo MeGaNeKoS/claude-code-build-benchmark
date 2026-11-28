@@ -18,7 +18,7 @@ func TestBookLeavesNoRowWhenDecideRefuses(t *testing.T) {
 	mustCreateRoom(t, fixture.store, "room-1", "Meeting", 2)
 	write := booking.BookingWrite{
 		Booking: newBookingFor("booking-1", "room-1", accounts.AccountID("account-b"), slotAt(10)),
-		Decide:  func(booking.SlotView) error { return errRefusedByRule },
+		Decide:  func(booking.SlotView) ([]booking.WaitingEntry, error) { return nil, errRefusedByRule },
 	}
 
 	if err := fixture.store.Book(context.Background(), write); err != errRefusedByRule {
@@ -57,9 +57,9 @@ func TestBookRefusesMissingOrDeletedRoomWithoutDeciding(t *testing.T) {
 			decided := false
 			write := booking.BookingWrite{
 				Booking: newBookingFor("booking-1", row.roomID, accounts.AccountID("account-b"), slotAt(10)),
-				Decide: func(booking.SlotView) error {
+				Decide: func(booking.SlotView) ([]booking.WaitingEntry, error) {
 					decided = true
-					return nil
+					return nil, nil
 				},
 			}
 
@@ -83,7 +83,7 @@ func TestBookMapsSecondHourBookingToAlreadyBooked(t *testing.T) {
 	})
 	write := booking.BookingWrite{
 		Booking: newBookingFor("booking-2", "room-2", accounts.AccountID("account-a"), slotAt(10)),
-		Decide:  func(booking.SlotView) error { return nil },
+		Decide:  func(booking.SlotView) ([]booking.WaitingEntry, error) { return nil, nil },
 	}
 
 	if err := fixture.store.Book(context.Background(), write); !errors.Is(err, booking.ErrAlreadyBookedThisHour) {
@@ -102,9 +102,9 @@ func TestBookReturnsStorageBusyWhileWriteLockIsHeld(t *testing.T) {
 	decided := false
 	write := booking.BookingWrite{
 		Booking: newBookingFor("booking-1", "room-1", accounts.AccountID("account-b"), slotAt(10)),
-		Decide: func(booking.SlotView) error {
+		Decide: func(booking.SlotView) ([]booking.WaitingEntry, error) {
 			decided = true
-			return nil
+			return nil, nil
 		},
 	}
 

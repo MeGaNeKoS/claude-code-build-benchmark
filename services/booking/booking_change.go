@@ -17,11 +17,16 @@ type MoveView struct {
 	Target  *SlotView
 }
 
+type MoveOutcome struct {
+	Booking Booking
+	Dropped []WaitingEntry
+}
+
 type BookingMove struct {
 	ID     BookingID
 	RoomID RoomID
 	Start  time.Time
-	Decide func(view MoveView) (Booking, error)
+	Decide func(view MoveView) (MoveOutcome, error)
 }
 
 type moveRequest struct {
@@ -42,8 +47,8 @@ func (s *Service) CancelBooking(ctx context.Context, caller accounts.Caller, id 
 
 func (s *Service) RescheduleBooking(ctx context.Context, caller accounts.Caller, id BookingID, roomID RoomID, start time.Time) (Booking, error) {
 	now := s.now()
-	decide := func(view MoveView) (Booking, error) {
-		return movedBooking(view, moveRequest{account: caller.ID, roomID: roomID, start: start, now: now, location: s.location})
+	decide := func(view MoveView) (MoveOutcome, error) {
+		return movedOutcome(view, moveRequest{account: caller.ID, roomID: roomID, start: start, now: now, location: s.location})
 	}
 	return s.store.RescheduleBooking(ctx, BookingMove{ID: id, RoomID: roomID, Start: start, Decide: decide})
 }
@@ -61,6 +66,18 @@ func cancelledBooking(current Booking, caller accounts.AccountID, now time.Time)
 	}
 	cancelled.CancelledAt = now
 	return cancelled, nil
+}
+
+func movedOutcome(view MoveView, request moveRequest) (MoveOutcome, error) {
+	moved, err := movedBooking(view, request)
+	if err != nil {
+		return MoveOutcome{}, err
+	}
+	dropped, err := dropEntries(view.Target.HolderWaiting, request.now)
+	if err != nil {
+		return MoveOutcome{}, err
+	}
+	return MoveOutcome{Booking: moved, Dropped: dropped}, nil
 }
 
 func movedBooking(view MoveView, request moveRequest) (Booking, error) {

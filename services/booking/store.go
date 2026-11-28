@@ -9,7 +9,7 @@ import (
 
 type BookingWrite struct {
 	Booking Booking
-	Decide  func(view SlotView) error
+	Decide  func(view SlotView) ([]WaitingEntry, error)
 }
 
 type EmailDirectory interface {

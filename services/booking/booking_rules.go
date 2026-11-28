@@ -8,6 +8,7 @@ type SlotView struct {
 	Room          Room
 	Confirmed     int
 	HolderHasHour bool
+	HolderWaiting []WaitingEntry
 }
 
 func checkBooking(view SlotView, start, now time.Time, location *time.Location) error {

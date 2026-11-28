@@ -20,11 +20,11 @@ func TestRescheduleBookingHandsDecideTheTargetViewAndWritesTheMove(t *testing.T)
 		ID:     "booking-1",
 		RoomID: "room-2",
 		Start:  slotAt(10),
-		Decide: func(view booking.MoveView) (booking.Booking, error) {
+		Decide: func(view booking.MoveView) (booking.MoveOutcome, error) {
 			seen = view
 			moved := view.Current
 			moved.RoomID = "room-2"
-			return moved, nil
+			return booking.MoveOutcome{Booking: moved}, nil
 		},
 	}
 
@@ -83,9 +83,9 @@ func TestRescheduleBookingTargetIsNilForMissingOrDeletedRoom(t *testing.T) {
 				ID:     "booking-1",
 				RoomID: row.roomID,
 				Start:  slotAt(10),
-				Decide: func(view booking.MoveView) (booking.Booking, error) {
+				Decide: func(view booking.MoveView) (booking.MoveOutcome, error) {
 					seen = view.Target
-					return booking.Booking{}, errRefusedByRule
+					return booking.MoveOutcome{}, errRefusedByRule
 				},
 			}
 

@@ -39,10 +39,14 @@ func (s *Store) Book(ctx context.Context, write booking.BookingWrite) (err error
 	if err != nil {
 		return err
 	}
-	if err = write.Decide(view); err != nil {
+	dropped, err := write.Decide(view)
+	if err != nil {
 		return err
 	}
 	if err = insertBooking(ctx, tx, write.Booking); err != nil {
+		return err
+	}
+	if err = endEntries(ctx, tx, dropped); err != nil {
 		return err
 	}
 	return storeError(tx.Commit())
@@ -77,7 +81,11 @@ func loadSlotView(ctx context.Context, tx *sql.Tx, b booking.Booking) (booking.S
 	if err != nil {
 		return booking.SlotView{}, err
 	}
-	return booking.SlotView{Room: room, Confirmed: confirmed, HolderHasHour: holding > 0}, nil
+	holderWaiting, err := holderWaitingEntries(ctx, tx, b.Account, b.Start)
+	if err != nil {
+		return booking.SlotView{}, err
+	}
+	return booking.SlotView{Room: room, Confirmed: confirmed, HolderHasHour: holding > 0, HolderWaiting: holderWaiting}, nil
 }
 
 func countRows(ctx context.Context, querier rowQuerier, query string, args ...any) (int, error) {

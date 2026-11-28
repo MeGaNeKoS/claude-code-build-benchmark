@@ -22,6 +22,14 @@ const (
 
 	updateWaitingEntryStateQuery = `UPDATE waiting_entries SET state = ?, ended_at = ? WHERE id = ?`
 
+	holderWaitingEntriesQuery = `SELECT ` + waitingEntryColumns + ` FROM waiting_entries
+			WHERE account_id = ? AND start_at = ? AND state = 'waiting'
+			ORDER BY joined_at, id`
+
+	roomWaitingEntriesQuery = `SELECT ` + waitingEntryColumns + ` FROM waiting_entries
+			WHERE room_id = ? AND state = 'waiting'
+			ORDER BY joined_at, id`
+
 	waitingEntryListingsQuery = `SELECT e.id, e.room_id, e.account_id, e.start_at, e.joined_at, e.ended_at, e.state, r.name
 		FROM waiting_entries e JOIN rooms r ON r.id = e.room_id
 		WHERE e.account_id = ? AND e.start_at >= ? AND e.start_at < ?
@@ -113,8 +121,43 @@ func entryByID(ctx context.Context, querier rowQuerier, id booking.EntryID) (boo
 }
 
 func updateWaitingEntryState(ctx context.Context, tx *sql.Tx, entry booking.WaitingEntry) error {
-	_, err := tx.ExecContext(ctx, updateWaitingEntryStateQuery, string(entry.State), nullableSeconds(entry.EndedAt), string(entry.ID))
-	return storeError(err)
+	result, err := tx.ExecContext(ctx, updateWaitingEntryStateQuery, string(entry.State), nullableSeconds(entry.EndedAt), string(entry.ID))
+	if err != nil {
+		return storeError(err)
+	}
+	updated, err := result.RowsAffected()
+	if err != nil {
+		return storeError(err)
+	}
+	if updated == 0 {
+		return booking.ErrEntryNotFound
+	}
+	return nil
+}
+
+func endEntries(ctx context.Context, tx *sql.Tx, entries []booking.WaitingEntry) error {
+	for _, entry := range entries {
+		if err := updateWaitingEntryState(ctx, tx, entry); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func holderWaitingEntries(ctx context.Context, tx *sql.Tx, account accounts.AccountID, start time.Time) ([]booking.WaitingEntry, error) {
+	rows, err := tx.QueryContext(ctx, holderWaitingEntriesQuery, string(account), start.Unix())
+	if err != nil {
+		return nil, storeError(err)
+	}
+	return collectRows(rows, scanWaitingEntry)
+}
+
+func roomWaitingEntries(ctx context.Context, tx *sql.Tx, room booking.RoomID) ([]booking.WaitingEntry, error) {
+	rows, err := tx.QueryContext(ctx, roomWaitingEntriesQuery, string(room))
+	if err != nil {
+		return nil, storeError(err)
+	}
+	return collectRows(rows, scanWaitingEntry)
 }
 
 type waitingEntryRow struct {

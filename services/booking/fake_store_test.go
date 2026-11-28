@@ -51,8 +51,13 @@ func (f *fakeStore) Book(ctx context.Context, write BookingWrite) error {
 		Room:          room,
 		Confirmed:     f.confirmedAt(room.ID, write.Booking.Start),
 		HolderHasHour: f.holdsHour(write.Booking.Account, write.Booking.Start, write.Booking.ID),
+		HolderWaiting: f.waitingOfHolderAt(write.Booking.Account, write.Booking.Start),
 	}
-	if err := write.Decide(view); err != nil {
+	dropped, err := write.Decide(view)
+	if err != nil {
+		return err
+	}
+	if err := f.endEntries(dropped); err != nil {
 		return err
 	}
 	f.bookings = append(f.bookings, write.Booking)
@@ -117,14 +122,18 @@ func (f *fakeStore) RescheduleBooking(ctx context.Context, move BookingMove) (Bo
 			Room:          room,
 			Confirmed:     f.confirmedAt(room.ID, move.Start),
 			HolderHasHour: f.holdsHour(view.Current.Account, move.Start, move.ID),
+			HolderWaiting: f.waitingOfHolderAt(view.Current.Account, move.Start),
 		}
 	}
-	next, err := move.Decide(view)
+	outcome, err := move.Decide(view)
 	if err != nil {
 		return Booking{}, err
 	}
-	f.bookings[index] = next
-	return next, nil
+	if err := f.endEntries(outcome.Dropped); err != nil {
+		return Booking{}, err
+	}
+	f.bookings[index] = outcome.Booking
+	return outcome.Booking, nil
 }
 
 func (f *fakeStore) indexOf(id BookingID) (int, error) {
