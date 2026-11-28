@@ -25,6 +25,10 @@ type Booking struct {
 	CancelledAt time.Time
 }
 
+func (b Booking) End() time.Time {
+	return b.Start.Add(slotLength)
+}
+
 type BookingListing struct {
 	Booking  Booking
 	RoomName string

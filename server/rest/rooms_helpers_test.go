@@ -37,6 +37,11 @@ type roomsRig struct {
 
 func newRoomsRig(t *testing.T) roomsRig {
 	t.Helper()
+	return newRoomsRigInZone(t, roomZone)
+}
+
+func newRoomsRigInZone(t *testing.T, location *time.Location) roomsRig {
+	t.Helper()
 	db, err := sqlite.Open(context.Background(), filepath.Join(t.TempDir(), "rooms.db"))
 	if err != nil {
 		t.Fatalf("sqlite.Open: %v", err)
@@ -65,12 +70,12 @@ func newRoomsRig(t *testing.T) roomsRig {
 			issued++
 			return fmt.Sprintf("room-%d", issued)
 		},
-		Location: roomZone,
+		Location: location,
 	})
 	handler := NewHandler(Dependencies{
 		Logger:    newJSONLogger(io.Discard),
 		Readiness: NewReadiness(passingCheck),
-		Location:  roomZone,
+		Location:  location,
 		Accounts:  accountService,
 		Booking:   bookingService,
 	})

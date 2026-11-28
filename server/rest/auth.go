@@ -39,9 +39,9 @@ func requireCaller(service *accounts.Service, next http.Handler) http.Handler {
 
 func requireAdmin(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		caller, found := callerFrom(r.Context())
-		if !found {
-			WriteProblem(w, requestIDFrom(r.Context()), errCallerMissing)
+		caller, err := requestCaller(r)
+		if err != nil {
+			WriteProblem(w, requestIDFrom(r.Context()), err)
 			return
 		}
 		if caller.Role != accounts.RoleAdmin {
@@ -50,6 +50,14 @@ func requireAdmin(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+func requestCaller(r *http.Request) (accounts.Caller, error) {
+	caller, found := callerFrom(r.Context())
+	if !found {
+		return accounts.Caller{}, errCallerMissing
+	}
+	return caller, nil
 }
 
 func withCaller(ctx context.Context, caller accounts.Caller) context.Context {

@@ -30,6 +30,7 @@ func NewHandler(deps Dependencies) http.Handler {
 	registerHealthRoutes(mux, deps.Readiness)
 	registerAccountRoutes(mux, deps)
 	registerRoomRoutes(mux, deps)
+	registerBookingRoutes(mux, deps)
 	routed := withProblemFallback(mux)
 	return withRequestID(withRequestLog(deps.Logger, withRecovery(deps.Logger, withBodyLimit(routed))))
 }

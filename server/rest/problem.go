@@ -35,6 +35,11 @@ var fieldProblemDetails = map[string]string{
 	"capacity_range":  "capacity must be 1 to 500 seats",
 	"invalid_hours":   "open must be before close, within 0 to 24",
 	"invalid_hour":    "hour must be a whole number",
+	"invalid_instant": "start must be a date and time with a UTC offset",
+	"required":        "this field is required",
+	"invalid_date":    "date must be a real day written as YYYY-MM-DD",
+	"before_from":     "to must not be before from",
+	"range_too_long":  "the range may span at most 366 days",
 }
 
 var sentinelProblems = []struct {
@@ -50,6 +55,12 @@ var sentinelProblems = []struct {
 	{booking.ErrRoomNameTaken, RoomNameTaken, "a room already uses this name"},
 	{booking.ErrRoomNotFound, RoomNotFound, "no room has this ID"},
 	{booking.ErrStorageBusy, StorageUnavailable, "the database is busy, try again shortly"},
+	{booking.ErrSlotNotOnHour, SlotNotOnHour, "a booking starts on the hour"},
+	{booking.ErrSlotClosed, SlotClosed, "the room is not open at this hour"},
+	{booking.ErrSlotStarted, SlotStarted, "the slot has already started"},
+	{booking.ErrSlotTooFarAhead, SlotTooFarAhead, "bookings open at most 30 days ahead"},
+	{booking.ErrAlreadyBookedThisHour, AlreadyBookedThisHour, "you already hold a booking at this hour"},
+	{booking.ErrSlotFull, SlotFull, "every seat in this slot is taken"},
 }
 
 type ProblemCode struct {
@@ -77,6 +88,12 @@ var (
 	PermissionRequired    = ProblemCode{Code: "permission_required", Title: "Permission required", Status: http.StatusForbidden}
 	RoomNameTaken         = ProblemCode{Code: "room_name_taken", Title: "Room name already taken", Status: http.StatusConflict}
 	RoomNotFound          = ProblemCode{Code: "room_not_found", Title: "Room not found", Status: http.StatusNotFound}
+	SlotNotOnHour         = ProblemCode{Code: "slot_not_on_hour", Title: "Slot not on the hour", Status: http.StatusUnprocessableEntity}
+	SlotClosed            = ProblemCode{Code: "slot_closed", Title: "Slot outside opening hours", Status: http.StatusUnprocessableEntity}
+	SlotStarted           = ProblemCode{Code: "slot_started", Title: "Slot has started", Status: http.StatusUnprocessableEntity}
+	SlotTooFarAhead       = ProblemCode{Code: "slot_too_far_ahead", Title: "Slot too far ahead", Status: http.StatusUnprocessableEntity}
+	AlreadyBookedThisHour = ProblemCode{Code: "already_booked_this_hour", Title: "Already booked this hour", Status: http.StatusConflict}
+	SlotFull              = ProblemCode{Code: "slot_full", Title: "Slot full", Status: http.StatusConflict}
 )
 
 type FieldError struct {
@@ -167,7 +184,7 @@ func domainAppError(err error) *AppError {
 	}
 	var roomValidation *booking.ValidationError
 	if errors.As(err, &roomValidation) {
-		return newAppError(ValidationFailed, validationDetail, roomFieldErrors(roomValidation.Fields)...)
+		return newAppError(ValidationFailed, validationDetail, bookingFieldErrors(roomValidation.Fields)...)
 	}
 	var locked *accounts.SignInLockedError
 	if errors.As(err, &locked) {
@@ -189,7 +206,7 @@ func accountFieldErrors(problems []accounts.FieldProblem) []FieldError {
 	return fieldErrors
 }
 
-func roomFieldErrors(problems []booking.FieldProblem) []FieldError {
+func bookingFieldErrors(problems []booking.FieldProblem) []FieldError {
 	fieldErrors := make([]FieldError, 0, len(problems))
 	for _, problem := range problems {
 		fieldErrors = append(fieldErrors, newFieldError(problem.Field, problem.Code))
