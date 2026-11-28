@@ -49,7 +49,11 @@ func (s *Store) RoomByID(ctx context.Context, id booking.RoomID) (booking.Room, 
 }
 
 func liveRoomByID(ctx context.Context, querier rowQuerier, id booking.RoomID) (booking.Room, error) {
-	room, err := scanRoom(querier.QueryRowContext(ctx, liveRoomsQuery+` AND id = ?`, string(id)))
+	return roomWhere(ctx, querier, liveRoomsQuery+` AND id = ?`, id)
+}
+
+func roomWhere(ctx context.Context, querier rowQuerier, query string, id booking.RoomID) (booking.Room, error) {
+	room, err := scanRoom(querier.QueryRowContext(ctx, query, string(id)))
 	if errors.Is(err, sql.ErrNoRows) {
 		return booking.Room{}, booking.ErrRoomNotFound
 	}
@@ -59,7 +63,10 @@ func liveRoomByID(ctx context.Context, querier rowQuerier, id booking.RoomID) (b
 	return room, nil
 }
 
-const liveRoomsQuery = `SELECT id, name, capacity, opening_hours, created_at FROM rooms WHERE deleted_at IS NULL`
+const (
+	roomsQuery     = `SELECT id, name, capacity, opening_hours, created_at FROM rooms`
+	liveRoomsQuery = roomsQuery + ` WHERE deleted_at IS NULL`
+)
 
 type rowScanner interface {
 	Scan(dest ...any) error
