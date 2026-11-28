@@ -30,4 +30,5 @@ type Store interface {
 	JoinWaitlist(ctx context.Context, join EntryJoin) error
 	WithdrawEntry(ctx context.Context, withdraw EntryWithdraw) (WaitingEntry, error)
 	EntriesOf(ctx context.Context, account accounts.AccountID, from, to time.Time) ([]EntryListing, error)
+	ExpireEntries(ctx context.Context, expiry EntryExpiry) error
 }

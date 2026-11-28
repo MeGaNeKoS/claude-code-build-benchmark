@@ -142,6 +142,30 @@ func (f *fakeStore) EnsureAdmin(_ context.Context, admin Account) error {
 	return nil
 }
 
+func (f *fakeStore) PurgeStale(_ context.Context, cutoffs PurgeCutoffs) error {
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
+	for hash, session := range f.sessions {
+		if !session.ExpiresAt.After(cutoffs.SessionsExpiredBy) {
+			delete(f.sessions, hash)
+		}
+	}
+	for email, attempts := range f.failures {
+		var recent []time.Time
+		for _, at := range attempts {
+			if at.After(cutoffs.FailuresAtOrBefore) {
+				recent = append(recent, at)
+			}
+		}
+		if len(recent) == 0 {
+			delete(f.failures, email)
+			continue
+		}
+		f.failures[email] = recent
+	}
+	return nil
+}
+
 func (f *fakeStore) accountsWithRole(role Role) []Account {
 	f.mutex.Lock()
 	defer f.mutex.Unlock()

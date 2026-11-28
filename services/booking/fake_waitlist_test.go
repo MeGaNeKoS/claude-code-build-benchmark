@@ -86,6 +86,17 @@ func (f *fakeStore) waitingWhere(match func(entry WaitingEntry) bool) []WaitingE
 	return found
 }
 
+func (f *fakeStore) ExpireEntries(_ context.Context, expiry EntryExpiry) error {
+	started := f.waitingWhere(func(entry WaitingEntry) bool {
+		return !entry.Start.After(expiry.StartedBy)
+	})
+	next, err := expiry.Decide(started)
+	if err != nil {
+		return err
+	}
+	return f.endEntries(next)
+}
+
 func (f *fakeStore) endEntries(entries []WaitingEntry) error {
 	indexes := make([]int, 0, len(entries))
 	for _, entry := range entries {

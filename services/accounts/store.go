@@ -16,6 +16,12 @@ type Store interface {
 	RecordSignInAttempt(ctx context.Context, attempt SignInAttempt) error
 	ClearSignInFailures(ctx context.Context, email Email) error
 	EnsureAdmin(ctx context.Context, admin Account) error
+	PurgeStale(ctx context.Context, cutoffs PurgeCutoffs) error
+}
+
+type PurgeCutoffs struct {
+	SessionsExpiredBy  time.Time
+	FailuresAtOrBefore time.Time
 }
 
 type SignInAttempt struct {
