@@ -27,10 +27,7 @@ const (
 var exportHeader = []string{"booking_id", "room", "slot_start", "slot_end", "email", "status", "created_at", "cancelled_at"}
 
 func registerExportRoutes(mux *http.ServeMux, deps Dependencies) {
-	admin := func(h http.Handler) http.Handler {
-		return requireCaller(deps.Accounts, requireAdmin(h))
-	}
-	mux.Handle("GET /v1/admin/bookings/export", admin(exportBookings(deps)))
+	mux.Handle("GET /v1/admin/bookings/export", adminOnly(deps.Accounts, exportBookings(deps)))
 }
 
 func exportBookings(deps Dependencies) apiHandler {

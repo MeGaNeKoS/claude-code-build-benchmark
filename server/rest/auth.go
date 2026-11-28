@@ -37,6 +37,10 @@ func requireCaller(service *accounts.Service, next http.Handler) http.Handler {
 	})
 }
 
+func adminOnly(directory *accounts.Service, next http.Handler) http.Handler {
+	return requireCaller(directory, requireAdmin(next))
+}
+
 func requireAdmin(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		caller, err := requestCaller(r)

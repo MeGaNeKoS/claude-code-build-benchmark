@@ -111,12 +111,11 @@ type roomsResponse struct {
 
 func registerRoomRoutes(mux *http.ServeMux, deps Dependencies) {
 	signedIn := func(h http.Handler) http.Handler { return requireCaller(deps.Accounts, h) }
-	admin := func(h http.Handler) http.Handler { return requireCaller(deps.Accounts, requireAdmin(h)) }
-	mux.Handle("POST /v1/rooms", admin(createRoom(deps)))
+	mux.Handle("POST /v1/rooms", adminOnly(deps.Accounts, createRoom(deps)))
 	mux.Handle("GET /v1/rooms", signedIn(listRooms(deps)))
 	mux.Handle("GET /v1/rooms/{id}", signedIn(getRoom(deps)))
-	mux.Handle("PUT /v1/rooms/{id}", admin(replaceRoom(deps)))
-	mux.Handle("DELETE /v1/rooms/{id}", admin(deleteRoom(deps)))
+	mux.Handle("PUT /v1/rooms/{id}", adminOnly(deps.Accounts, replaceRoom(deps)))
+	mux.Handle("DELETE /v1/rooms/{id}", adminOnly(deps.Accounts, deleteRoom(deps)))
 }
 
 func createRoom(deps Dependencies) apiHandler {
