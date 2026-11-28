@@ -42,6 +42,11 @@ func newRoomsRig(t *testing.T) roomsRig {
 
 func newRoomsRigInZone(t *testing.T, location *time.Location) roomsRig {
 	t.Helper()
+	return newRoomsRigAt(t, location, func() time.Time { return testStart })
+}
+
+func newRoomsRigAt(t *testing.T, location *time.Location, now func() time.Time) roomsRig {
+	t.Helper()
 	db, err := sqlite.Open(context.Background(), filepath.Join(t.TempDir(), "rooms.db"))
 	if err != nil {
 		t.Fatalf("sqlite.Open: %v", err)
@@ -65,7 +70,7 @@ func newRoomsRigInZone(t *testing.T, location *time.Location) roomsRig {
 	bookingService := booking.NewService(booking.Deps{
 		Store:  bookingrepo.New(db),
 		Emails: accountService,
-		Now:    func() time.Time { return testStart },
+		Now:    now,
 		NewID: func() string {
 			issued++
 			return fmt.Sprintf("room-%d", issued)

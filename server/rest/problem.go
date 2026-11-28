@@ -26,6 +26,7 @@ const (
 	retryAfterHeader   = "Retry-After"
 	signInLockedDetail = "too many failed sign ins for this email, try again later"
 	validationDetail   = "some fields are invalid"
+	editStrandsDetail  = "the edit would strand booked slots"
 )
 
 var fieldProblemDetails = map[string]string{
@@ -61,6 +62,7 @@ var sentinelProblems = []struct {
 	{booking.ErrSlotTooFarAhead, SlotTooFarAhead, "bookings open at most 30 days ahead"},
 	{booking.ErrAlreadyBookedThisHour, AlreadyBookedThisHour, "you already hold a booking at this hour"},
 	{booking.ErrSlotFull, SlotFull, "every seat in this slot is taken"},
+	{booking.ErrRoomHasFutureBookings, RoomHasFutureBookings, "the room has bookings that have not started"},
 }
 
 type ProblemCode struct {
@@ -94,6 +96,8 @@ var (
 	SlotTooFarAhead       = ProblemCode{Code: "slot_too_far_ahead", Title: "Slot too far ahead", Status: http.StatusUnprocessableEntity}
 	AlreadyBookedThisHour = ProblemCode{Code: "already_booked_this_hour", Title: "Already booked this hour", Status: http.StatusConflict}
 	SlotFull              = ProblemCode{Code: "slot_full", Title: "Slot full", Status: http.StatusConflict}
+	EditStrandsBookings   = ProblemCode{Code: "edit_strands_bookings", Title: "Edit strands bookings", Status: http.StatusConflict}
+	RoomHasFutureBookings = ProblemCode{Code: "room_has_future_bookings", Title: "Room has future bookings", Status: http.StatusConflict}
 )
 
 type FieldError struct {
@@ -103,10 +107,12 @@ type FieldError struct {
 }
 
 type AppError struct {
-	ProblemCode ProblemCode
-	Detail      string
-	FieldErrors []FieldError
-	RetryAfter  time.Duration
+	ProblemCode   ProblemCode
+	Detail        string
+	FieldErrors   []FieldError
+	RetryAfter    time.Duration
+	StrandedSlots []string
+	StrandedTotal int
 }
 
 func (e *AppError) Error() string {
@@ -114,14 +120,16 @@ func (e *AppError) Error() string {
 }
 
 type ProblemDetails struct {
-	Type      string       `json:"type"`
-	Title     string       `json:"title"`
-	Status    int          `json:"status"`
-	Detail    string       `json:"detail"`
-	Instance  string       `json:"instance"`
-	Code      string       `json:"code"`
-	RequestID string       `json:"request_id"`
-	Errors    []FieldError `json:"errors"`
+	Type          string       `json:"type"`
+	Title         string       `json:"title"`
+	Status        int          `json:"status"`
+	Detail        string       `json:"detail"`
+	Instance      string       `json:"instance"`
+	Code          string       `json:"code"`
+	RequestID     string       `json:"request_id"`
+	Errors        []FieldError `json:"errors"`
+	StrandedSlots []string     `json:"stranded_slots,omitempty"`
+	StrandedTotal int          `json:"stranded_total,omitempty"`
 }
 
 func newAppError(code ProblemCode, detail string, fieldErrors ...FieldError) *AppError {
@@ -134,15 +142,42 @@ func (e *AppError) format(requestID string) ProblemDetails {
 		fieldErrors = []FieldError{}
 	}
 	return ProblemDetails{
-		Type:      problemTypeURI(e.ProblemCode),
-		Title:     e.ProblemCode.Title,
-		Status:    e.ProblemCode.Status,
-		Detail:    e.Detail,
-		Instance:  problemInstancePrefix + requestID,
-		Code:      e.ProblemCode.Code,
-		RequestID: requestID,
-		Errors:    fieldErrors,
+		Type:          problemTypeURI(e.ProblemCode),
+		Title:         e.ProblemCode.Title,
+		Status:        e.ProblemCode.Status,
+		Detail:        e.Detail,
+		Instance:      problemInstancePrefix + requestID,
+		Code:          e.ProblemCode.Code,
+		RequestID:     requestID,
+		Errors:        fieldErrors,
+		StrandedSlots: e.StrandedSlots,
+		StrandedTotal: e.StrandedTotal,
 	}
+}
+
+func strandedSlotsAppError(err error, location *time.Location) error {
+	var stranded *booking.EditStrandsBookingsError
+	if !errors.As(err, &stranded) {
+		return err
+	}
+	return &AppError{
+		ProblemCode:   EditStrandsBookings,
+		Detail:        editStrandsDetail,
+		StrandedSlots: formatStrandedSlots(stranded.Slots, location),
+		StrandedTotal: stranded.Total,
+	}
+}
+
+func formatStrandedSlots(slots []time.Time, location *time.Location) []string {
+	listed := slots
+	if len(listed) > booking.MaxListedStrandedSlots {
+		listed = listed[:booking.MaxListedStrandedSlots]
+	}
+	formatted := make([]string, 0, len(listed))
+	for _, slot := range listed {
+		formatted = append(formatted, formatInstant(slot, location))
+	}
+	return formatted
 }
 
 func WriteProblem(w http.ResponseWriter, requestID string, err error) {

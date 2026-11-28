@@ -115,6 +115,8 @@ func registerRoomRoutes(mux *http.ServeMux, deps Dependencies) {
 	mux.Handle("POST /v1/rooms", admin(createRoom(deps)))
 	mux.Handle("GET /v1/rooms", signedIn(listRooms(deps)))
 	mux.Handle("GET /v1/rooms/{id}", signedIn(getRoom(deps)))
+	mux.Handle("PUT /v1/rooms/{id}", admin(replaceRoom(deps)))
+	mux.Handle("DELETE /v1/rooms/{id}", admin(deleteRoom(deps)))
 }
 
 func createRoom(deps Dependencies) apiHandler {
@@ -152,6 +154,34 @@ func getRoom(deps Dependencies) apiHandler {
 			return err
 		}
 		return writeJSON(w, http.StatusOK, toRoomResponse(room, deps.Location))
+	}
+}
+
+func replaceRoom(deps Dependencies) apiHandler {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		var body roomRequest
+		if err := decodeJSON(r, &body); err != nil {
+			return err
+		}
+		input, err := toRoomInput(body)
+		if err != nil {
+			return err
+		}
+		room, err := deps.Booking.ReplaceRoom(r.Context(), booking.RoomID(r.PathValue("id")), input)
+		if err != nil {
+			return strandedSlotsAppError(err, deps.Location)
+		}
+		return writeJSON(w, http.StatusOK, toRoomResponse(room, deps.Location))
+	}
+}
+
+func deleteRoom(deps Dependencies) apiHandler {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		if err := deps.Booking.DeleteRoom(r.Context(), booking.RoomID(r.PathValue("id"))); err != nil {
+			return err
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return nil
 	}
 }
 

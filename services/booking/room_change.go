@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-const maxListedStrandedSlots = 20
+const MaxListedStrandedSlots = 20
 
 type SlotCount struct {
 	Start     time.Time
@@ -88,8 +88,8 @@ func roomWithInput(room Room, input RoomInput) Room {
 
 func newStrandsError(stranded []time.Time) *EditStrandsBookingsError {
 	listed := stranded
-	if len(listed) > maxListedStrandedSlots {
-		listed = listed[:maxListedStrandedSlots]
+	if len(listed) > MaxListedStrandedSlots {
+		listed = listed[:MaxListedStrandedSlots]
 	}
 	return &EditStrandsBookingsError{Slots: listed, Total: len(stranded)}
 }

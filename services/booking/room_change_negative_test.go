@@ -61,8 +61,8 @@ func TestReplaceRoomRefusesEditStrandingMoreThanTwentySlots(t *testing.T) {
 	if !errors.As(err, &stranded) {
 		t.Fatalf("ReplaceRoom error = %v, want *EditStrandsBookingsError", err)
 	}
-	if stranded.Total != 25 || len(stranded.Slots) != maxListedStrandedSlots {
-		t.Fatalf("Total = %d, listed = %d, want 25 and %d", stranded.Total, len(stranded.Slots), maxListedStrandedSlots)
+	if stranded.Total != 25 || len(stranded.Slots) != MaxListedStrandedSlots {
+		t.Fatalf("Total = %d, listed = %d, want 25 and %d", stranded.Total, len(stranded.Slots), MaxListedStrandedSlots)
 	}
 	for index, slot := range stranded.Slots {
 		if !slot.Equal(mustParseInstant(t, "2026-11-30T00:00:00Z").Add(time.Duration(index) * time.Hour)) {
