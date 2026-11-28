@@ -13,6 +13,7 @@ var (
 	ErrSlotTooFarAhead       = errors.New("booking: slot is too far ahead")
 	ErrAlreadyBookedThisHour = errors.New("booking: already booked this hour")
 	ErrSlotFull              = errors.New("booking: slot is full")
+	ErrRoomHasFutureBookings = errors.New("booking: room has future bookings")
 )
 
 const (

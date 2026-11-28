@@ -1,0 +1,70 @@
+package booking
+
+import (
+	"context"
+	"slices"
+	"time"
+)
+
+func (f *fakeStore) ReplaceRoom(_ context.Context, replace RoomReplace) (Room, error) {
+	f.replaces = append(f.replaces, replace)
+	index, err := f.liveRoomIndex(replace.ID)
+	if err != nil {
+		return Room{}, err
+	}
+	view := RoomEditView{Room: f.rooms[index], FutureSlots: f.futureSlots(replace.ID, replace.StartsAfter)}
+	decided, err := replace.Decide(view)
+	if err != nil {
+		return Room{}, err
+	}
+	if f.nameKeyTakenByOther(decided.ID, decided.Name) {
+		return Room{}, ErrRoomNameTaken
+	}
+	f.rooms[index] = decided
+	return decided, nil
+}
+
+func (f *fakeStore) DeleteRoom(_ context.Context, del RoomDelete) error {
+	f.deletes = append(f.deletes, del)
+	index, err := f.liveRoomIndex(del.ID)
+	if err != nil {
+		return err
+	}
+	view := RoomEditView{Room: f.rooms[index], FutureSlots: f.futureSlots(del.ID, del.StartsAfter)}
+	if err := del.Decide(view); err != nil {
+		return err
+	}
+	f.rooms = slices.Delete(f.rooms, index, index+1)
+	return nil
+}
+
+func (f *fakeStore) liveRoomIndex(id RoomID) (int, error) {
+	index := slices.IndexFunc(f.rooms, func(room Room) bool { return room.ID == id })
+	if index < 0 {
+		return 0, ErrRoomNotFound
+	}
+	return index, nil
+}
+
+func (f *fakeStore) nameKeyTakenByOther(id RoomID, name string) bool {
+	return slices.ContainsFunc(f.rooms, func(room Room) bool {
+		return room.ID != id && RoomNameKey(room.Name) == RoomNameKey(name)
+	})
+}
+
+func (f *fakeStore) futureSlots(room RoomID, after time.Time) []SlotCount {
+	var slots []SlotCount
+	for _, booking := range f.bookings {
+		if booking.RoomID != room || booking.State != StateConfirmed || !booking.Start.After(after) {
+			continue
+		}
+		index := slices.IndexFunc(slots, func(slot SlotCount) bool { return slot.Start.Equal(booking.Start) })
+		if index < 0 {
+			slots = append(slots, SlotCount{Start: booking.Start, Confirmed: 1})
+			continue
+		}
+		slots[index].Confirmed++
+	}
+	slices.SortFunc(slots, func(a, b SlotCount) int { return a.Start.Compare(b.Start) })
+	return slots
+}

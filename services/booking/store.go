@@ -23,4 +23,6 @@ type Store interface {
 	Book(ctx context.Context, write BookingWrite) error
 	ConfirmedBookingsInRoom(ctx context.Context, roomID RoomID, from, to time.Time) ([]Booking, error)
 	BookingsOf(ctx context.Context, account accounts.AccountID, from, to time.Time) ([]BookingListing, error)
+	ReplaceRoom(ctx context.Context, replace RoomReplace) (Room, error)
+	DeleteRoom(ctx context.Context, del RoomDelete) error
 }
