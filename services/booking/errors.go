@@ -3,9 +3,16 @@ package booking
 import "errors"
 
 var (
-	ErrRoomNotFound  = errors.New("booking: room not found")
-	ErrRoomNameTaken = errors.New("booking: room name already taken")
-	ErrStorageBusy   = errors.New("booking: storage busy")
+	ErrRoomNotFound          = errors.New("booking: room not found")
+	ErrRoomNameTaken         = errors.New("booking: room name already taken")
+	ErrStorageBusy           = errors.New("booking: storage busy")
+	ErrInvalidDate           = errors.New("booking: invalid local date")
+	ErrSlotNotOnHour         = errors.New("booking: slot does not start on the hour")
+	ErrSlotClosed            = errors.New("booking: slot is outside opening hours")
+	ErrSlotStarted           = errors.New("booking: slot has started")
+	ErrSlotTooFarAhead       = errors.New("booking: slot is too far ahead")
+	ErrAlreadyBookedThisHour = errors.New("booking: already booked this hour")
+	ErrSlotFull              = errors.New("booking: slot is full")
 )
 
 const (

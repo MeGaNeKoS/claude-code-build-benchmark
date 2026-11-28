@@ -13,13 +13,14 @@ type Deps struct {
 }
 
 type Service struct {
-	store Store
-	now   func() time.Time
-	newID func() string
+	store    Store
+	now      func() time.Time
+	newID    func() string
+	location *time.Location
 }
 
 func NewService(deps Deps) *Service {
-	return &Service{store: deps.Store, now: deps.Now, newID: deps.NewID}
+	return &Service{store: deps.Store, now: deps.Now, newID: deps.NewID, location: deps.Location}
 }
 
 func (s *Service) CreateRoom(ctx context.Context, input RoomInput) (Room, error) {

@@ -4,11 +4,72 @@ import (
 	"fmt"
 	"testing"
 	"time"
+	_ "time/tzdata"
+
+	"roombooking/services/accounts"
 )
 
 var testStart = time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
 
 var validHours = OpeningHours{time.Monday: {Open: 8, Close: 18}}
+
+var sundayAllDay = OpeningHours{time.Sunday: {Open: 0, Close: 24}}
+
+var openEveryDay = OpeningHours{
+	time.Sunday:    {Open: 0, Close: 24},
+	time.Monday:    {Open: 0, Close: 24},
+	time.Tuesday:   {Open: 0, Close: 24},
+	time.Wednesday: {Open: 0, Close: 24},
+	time.Thursday:  {Open: 0, Close: 24},
+	time.Friday:    {Open: 0, Close: 24},
+	time.Saturday:  {Open: 0, Close: 24},
+}
+
+var testCaller = accounts.Caller{ID: "account-1"}
+
+func bookingRig(store Store, now time.Time) *Service {
+	return NewService(Deps{
+		Store:    store,
+		Now:      func() time.Time { return now },
+		NewID:    func() string { return "booking-1" },
+		Location: time.UTC,
+	})
+}
+
+func sameBooking(got, want Booking) bool {
+	return got.ID == want.ID &&
+		got.Account == want.Account &&
+		got.RoomID == want.RoomID &&
+		got.State == want.State &&
+		got.Start.Equal(want.Start) &&
+		got.CreatedAt.Equal(want.CreatedAt)
+}
+
+func slotViewWith(hours OpeningHours, capacity, confirmed int, holderHasHour bool) SlotView {
+	return SlotView{
+		Room:          Room{ID: "room-1", Capacity: capacity, Hours: hours},
+		Confirmed:     confirmed,
+		HolderHasHour: holderHasHour,
+	}
+}
+
+func mustParseInstant(t *testing.T, text string) time.Time {
+	t.Helper()
+	instant, err := time.Parse(time.RFC3339Nano, text)
+	if err != nil {
+		t.Fatalf("time.Parse(%q): %v", text, err)
+	}
+	return instant
+}
+
+func mustLocation(t *testing.T, name string) *time.Location {
+	t.Helper()
+	location, err := time.LoadLocation(name)
+	if err != nil {
+		t.Fatalf("time.LoadLocation(%q): %v", name, err)
+	}
+	return location
+}
 
 func roomInput(name string, capacity int, hours OpeningHours) RoomInput {
 	return RoomInput{Name: name, Capacity: capacity, Hours: hours}
