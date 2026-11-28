@@ -14,6 +14,9 @@ var (
 	ErrAlreadyBookedThisHour = errors.New("booking: already booked this hour")
 	ErrSlotFull              = errors.New("booking: slot is full")
 	ErrRoomHasFutureBookings = errors.New("booking: room has future bookings")
+	ErrBookingNotFound       = errors.New("booking: booking not found")
+	ErrBookingCancelled      = errors.New("booking: booking is cancelled")
+	ErrRescheduleUnchanged   = errors.New("booking: reschedule keeps the same room and start")
 )
 
 const (

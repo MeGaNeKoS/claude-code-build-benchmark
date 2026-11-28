@@ -48,7 +48,7 @@ func (f *fakeStore) Book(ctx context.Context, write BookingWrite) error {
 	view := SlotView{
 		Room:          room,
 		Confirmed:     f.confirmedAt(room.ID, write.Booking.Start),
-		HolderHasHour: f.holdsHour(write.Booking.Account, write.Booking.Start),
+		HolderHasHour: f.holdsHour(write.Booking.Account, write.Booking.Start, write.Booking.ID),
 	}
 	if err := write.Decide(view); err != nil {
 		return err
@@ -91,6 +91,49 @@ func (f *fakeStore) roomName(id RoomID) string {
 	return ""
 }
 
+func (f *fakeStore) CancelBooking(_ context.Context, cancel BookingCancel) (Booking, error) {
+	index, err := f.indexOf(cancel.ID)
+	if err != nil {
+		return Booking{}, err
+	}
+	next, err := cancel.Decide(f.bookings[index])
+	if err != nil {
+		return Booking{}, err
+	}
+	f.bookings[index] = next
+	return next, nil
+}
+
+func (f *fakeStore) RescheduleBooking(ctx context.Context, move BookingMove) (Booking, error) {
+	index, err := f.indexOf(move.ID)
+	if err != nil {
+		return Booking{}, err
+	}
+	view := MoveView{Current: f.bookings[index]}
+	if room, err := f.RoomByID(ctx, move.RoomID); err == nil {
+		view.Target = &SlotView{
+			Room:          room,
+			Confirmed:     f.confirmedAt(room.ID, move.Start),
+			HolderHasHour: f.holdsHour(view.Current.Account, move.Start, move.ID),
+		}
+	}
+	next, err := move.Decide(view)
+	if err != nil {
+		return Booking{}, err
+	}
+	f.bookings[index] = next
+	return next, nil
+}
+
+func (f *fakeStore) indexOf(id BookingID) (int, error) {
+	for index, booking := range f.bookings {
+		if booking.ID == id {
+			return index, nil
+		}
+	}
+	return 0, ErrBookingNotFound
+}
+
 func inWindow(instant, from, to time.Time) bool {
 	return !instant.Before(from) && instant.Before(to)
 }
@@ -112,9 +155,9 @@ func (f *fakeStore) confirmedAt(room RoomID, start time.Time) int {
 	return count
 }
 
-func (f *fakeStore) holdsHour(account accounts.AccountID, start time.Time) bool {
+func (f *fakeStore) holdsHour(account accounts.AccountID, start time.Time, except BookingID) bool {
 	for _, booking := range f.bookings {
-		if booking.State == StateConfirmed && booking.Account == account && booking.Start.Equal(start) {
+		if booking.ID != except && booking.State == StateConfirmed && booking.Account == account && booking.Start.Equal(start) {
 			return true
 		}
 	}

@@ -1,0 +1,90 @@
+package booking
+
+import (
+	"context"
+	"time"
+
+	"roombooking/services/accounts"
+)
+
+type BookingCancel struct {
+	ID     BookingID
+	Decide func(current Booking) (Booking, error)
+}
+
+type MoveView struct {
+	Current Booking
+	Target  *SlotView
+}
+
+type BookingMove struct {
+	ID     BookingID
+	RoomID RoomID
+	Start  time.Time
+	Decide func(view MoveView) (Booking, error)
+}
+
+type moveRequest struct {
+	account  accounts.AccountID
+	roomID   RoomID
+	start    time.Time
+	now      time.Time
+	location *time.Location
+}
+
+func (s *Service) CancelBooking(ctx context.Context, caller accounts.Caller, id BookingID) (Booking, error) {
+	now := s.now()
+	decide := func(current Booking) (Booking, error) {
+		return cancelledBooking(current, caller.ID, now)
+	}
+	return s.store.CancelBooking(ctx, BookingCancel{ID: id, Decide: decide})
+}
+
+func (s *Service) RescheduleBooking(ctx context.Context, caller accounts.Caller, id BookingID, roomID RoomID, start time.Time) (Booking, error) {
+	now := s.now()
+	decide := func(view MoveView) (Booking, error) {
+		return movedBooking(view, moveRequest{account: caller.ID, roomID: roomID, start: start, now: now, location: s.location})
+	}
+	return s.store.RescheduleBooking(ctx, BookingMove{ID: id, RoomID: roomID, Start: start, Decide: decide})
+}
+
+func cancelledBooking(current Booking, caller accounts.AccountID, now time.Time) (Booking, error) {
+	if current.Account != caller {
+		return Booking{}, ErrBookingNotFound
+	}
+	cancelled, err := advance(current, StateCancelled)
+	if err != nil {
+		return Booking{}, err
+	}
+	if !current.Start.After(now) {
+		return Booking{}, ErrSlotStarted
+	}
+	cancelled.CancelledAt = now
+	return cancelled, nil
+}
+
+func movedBooking(view MoveView, request moveRequest) (Booking, error) {
+	current := view.Current
+	if current.Account != request.account {
+		return Booking{}, ErrBookingNotFound
+	}
+	moved, err := advance(current, StateConfirmed)
+	if err != nil {
+		return Booking{}, err
+	}
+	if !current.Start.After(request.now) {
+		return Booking{}, ErrSlotStarted
+	}
+	if current.RoomID == request.roomID && current.Start.Equal(request.start) {
+		return Booking{}, ErrRescheduleUnchanged
+	}
+	if view.Target == nil {
+		return Booking{}, ErrRoomNotFound
+	}
+	if err := checkBooking(*view.Target, request.start, request.now, request.location); err != nil {
+		return Booking{}, err
+	}
+	moved.RoomID = request.roomID
+	moved.Start = request.start
+	return moved, nil
+}
