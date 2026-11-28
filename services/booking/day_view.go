@@ -70,13 +70,21 @@ func (s *Service) withBookingEmails(ctx context.Context, slots []DaySlot, confir
 func slotBookings(confirmed []Booking, emails map[accounts.AccountID]accounts.Email) ([]SlotBooking, error) {
 	listed := make([]SlotBooking, 0, len(confirmed))
 	for _, booking := range confirmed {
-		email, known := emails[booking.Account]
-		if !known {
-			return nil, fmt.Errorf("booking: no email for the account of booking %s", booking.ID)
+		email, err := bookingEmail(booking, emails)
+		if err != nil {
+			return nil, err
 		}
 		listed = append(listed, SlotBooking{ID: booking.ID, Email: email})
 	}
 	return listed, nil
+}
+
+func bookingEmail(booking Booking, emails map[accounts.AccountID]accounts.Email) (accounts.Email, error) {
+	email, known := emails[booking.Account]
+	if !known {
+		return "", fmt.Errorf("booking: no email for the account of booking %s", booking.ID)
+	}
+	return email, nil
 }
 
 func bookingsStartingAt(bookings []Booking, start time.Time) []Booking {

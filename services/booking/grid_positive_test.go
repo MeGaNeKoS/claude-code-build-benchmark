@@ -122,3 +122,9 @@ func TestSlotsOnMondayStartsAtEightAndEndsAtSeventeen(t *testing.T) {
 		t.Fatalf("last slot at %02d:00, want 17:00", last)
 	}
 }
+
+func TestLocalDateStringGivesIsoDate(t *testing.T) {
+	if got := mustLocalDate(t, "2026-03-29").String(); got != "2026-03-29" {
+		t.Fatalf("String() = %q, want 2026-03-29", got)
+	}
+}

@@ -46,6 +46,7 @@ func (f *fakeStore) DeleteRoom(_ context.Context, del RoomDelete) error {
 	if err := f.endEntries(dropped); err != nil {
 		return err
 	}
+	f.deletedRooms = append(f.deletedRooms, f.rooms[index])
 	f.rooms = slices.Delete(f.rooms, index, index+1)
 	return nil
 }

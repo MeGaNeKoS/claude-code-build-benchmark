@@ -31,4 +31,6 @@ type Store interface {
 	WithdrawEntry(ctx context.Context, withdraw EntryWithdraw) (WaitingEntry, error)
 	EntriesOf(ctx context.Context, account accounts.AccountID, from, to time.Time) ([]EntryListing, error)
 	ExpireEntries(ctx context.Context, expiry EntryExpiry) error
+	RoomInHistory(ctx context.Context, id RoomID) (Room, error)
+	ExportPage(ctx context.Context, page ExportPage) ([]BookingListing, error)
 }

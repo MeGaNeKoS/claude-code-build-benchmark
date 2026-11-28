@@ -10,6 +10,7 @@ import (
 
 type fakeStore struct {
 	rooms           []Room
+	deletedRooms    []Room
 	bookings        []Booking
 	createErr       error
 	createCalls     int
@@ -18,6 +19,9 @@ type fakeStore struct {
 	deletes         []RoomDelete
 	entries         []WaitingEntry
 	entriesOfCalls  int
+	exportPages     []ExportPage
+	exportPageErr   error
+	exportErrCall   int
 }
 
 func (f *fakeStore) CreateRoom(_ context.Context, room Room) error {
@@ -90,7 +94,7 @@ func (f *fakeStore) BookingsOf(_ context.Context, account accounts.AccountID, fr
 }
 
 func (f *fakeStore) roomName(id RoomID) string {
-	for _, room := range f.rooms {
+	for _, room := range slices.Concat(f.rooms, f.deletedRooms) {
 		if room.ID == id {
 			return room.Name
 		}

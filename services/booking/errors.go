@@ -30,7 +30,9 @@ const (
 	codeNameLength    = "name_length"
 	codeCapacityRange = "capacity_range"
 	codeInvalidHours  = "invalid_hours"
+	fieldFrom         = "from"
 	fieldTo           = "to"
+	codeRequired      = "required"
 	codeBeforeFrom    = "before_from"
 	codeRangeTooLong  = "range_too_long"
 )
