@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"roombooking/services/accounts"
+	"roombooking/services/booking"
 )
 
 const (
@@ -30,9 +31,13 @@ const (
 var fieldProblemDetails = map[string]string{
 	"invalid_email":   "email must be one bare address",
 	"password_length": "password length is outside the allowed range",
+	"name_length":     "name must be 1 to 100 characters",
+	"capacity_range":  "capacity must be 1 to 500 seats",
+	"invalid_hours":   "open must be before close, within 0 to 24",
+	"invalid_hour":    "hour must be a whole number",
 }
 
-var accountsProblems = []struct {
+var sentinelProblems = []struct {
 	err     error
 	problem ProblemCode
 	detail  string
@@ -42,6 +47,9 @@ var accountsProblems = []struct {
 	{accounts.ErrUnauthenticated, AuthorizationInvalid, "the token is not a live session"},
 	{accounts.ErrBusy, ServiceBusy, "too many password checks are running, try again shortly"},
 	{accounts.ErrStorageBusy, StorageUnavailable, "the database is busy, try again shortly"},
+	{booking.ErrRoomNameTaken, RoomNameTaken, "a room already uses this name"},
+	{booking.ErrRoomNotFound, RoomNotFound, "no room has this ID"},
+	{booking.ErrStorageBusy, StorageUnavailable, "the database is busy, try again shortly"},
 }
 
 type ProblemCode struct {
@@ -66,6 +74,9 @@ var (
 	SignInLocked          = ProblemCode{Code: "sign_in_locked", Title: "Sign in locked", Status: http.StatusTooManyRequests}
 	ServiceBusy           = ProblemCode{Code: "service_busy", Title: "Service busy", Status: http.StatusServiceUnavailable}
 	StorageUnavailable    = ProblemCode{Code: "storage_unavailable", Title: "Storage unavailable", Status: http.StatusServiceUnavailable}
+	PermissionRequired    = ProblemCode{Code: "permission_required", Title: "Permission required", Status: http.StatusForbidden}
+	RoomNameTaken         = ProblemCode{Code: "room_name_taken", Title: "Room name already taken", Status: http.StatusConflict}
+	RoomNotFound          = ProblemCode{Code: "room_not_found", Title: "Room not found", Status: http.StatusNotFound}
 )
 
 type FieldError struct {
@@ -138,7 +149,7 @@ func toAppError(err error) error {
 	if errors.As(err, &appErr) {
 		return err
 	}
-	if mapped := accountsAppError(err); mapped != nil {
+	if mapped := domainAppError(err); mapped != nil {
 		return mapped
 	}
 	slog.Default().Error("unhandled error answered as internal error", "error", err)
@@ -149,16 +160,20 @@ func retryAfterSeconds(wait time.Duration) int64 {
 	return int64((wait + time.Second - 1) / time.Second)
 }
 
-func accountsAppError(err error) *AppError {
-	var validation *accounts.ValidationError
-	if errors.As(err, &validation) {
-		return validationAppError(validation)
+func domainAppError(err error) *AppError {
+	var accountsValidation *accounts.ValidationError
+	if errors.As(err, &accountsValidation) {
+		return newAppError(ValidationFailed, validationDetail, accountFieldErrors(accountsValidation.Fields)...)
+	}
+	var roomValidation *booking.ValidationError
+	if errors.As(err, &roomValidation) {
+		return newAppError(ValidationFailed, validationDetail, roomFieldErrors(roomValidation.Fields)...)
 	}
 	var locked *accounts.SignInLockedError
 	if errors.As(err, &locked) {
 		return &AppError{ProblemCode: SignInLocked, Detail: signInLockedDetail, RetryAfter: locked.RetryAfter}
 	}
-	for _, mapping := range accountsProblems {
+	for _, mapping := range sentinelProblems {
 		if errors.Is(err, mapping.err) {
 			return newAppError(mapping.problem, mapping.detail)
 		}
@@ -166,12 +181,24 @@ func accountsAppError(err error) *AppError {
 	return nil
 }
 
-func validationAppError(validation *accounts.ValidationError) *AppError {
-	fieldErrors := make([]FieldError, 0, len(validation.Fields))
-	for _, field := range validation.Fields {
-		fieldErrors = append(fieldErrors, FieldError{Field: field.Field, Code: field.Code, Detail: fieldProblemDetails[field.Code]})
+func accountFieldErrors(problems []accounts.FieldProblem) []FieldError {
+	fieldErrors := make([]FieldError, 0, len(problems))
+	for _, problem := range problems {
+		fieldErrors = append(fieldErrors, newFieldError(problem.Field, problem.Code))
 	}
-	return newAppError(ValidationFailed, validationDetail, fieldErrors...)
+	return fieldErrors
+}
+
+func roomFieldErrors(problems []booking.FieldProblem) []FieldError {
+	fieldErrors := make([]FieldError, 0, len(problems))
+	for _, problem := range problems {
+		fieldErrors = append(fieldErrors, newFieldError(problem.Field, problem.Code))
+	}
+	return fieldErrors
+}
+
+func newFieldError(field, code string) FieldError {
+	return FieldError{Field: field, Code: code, Detail: fieldProblemDetails[code]}
 }
 
 func problemTypeURI(code ProblemCode) string {

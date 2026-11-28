@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"roombooking/services/accounts"
+	"roombooking/services/booking"
 )
 
 type Dependencies struct {
@@ -13,6 +14,7 @@ type Dependencies struct {
 	Readiness *Readiness
 	Location  *time.Location
 	Accounts  *accounts.Service
+	Booking   *booking.Service
 }
 
 type apiHandler func(w http.ResponseWriter, r *http.Request) error
@@ -27,6 +29,7 @@ func NewHandler(deps Dependencies) http.Handler {
 	mux := http.NewServeMux()
 	registerHealthRoutes(mux, deps.Readiness)
 	registerAccountRoutes(mux, deps)
+	registerRoomRoutes(mux, deps)
 	routed := withProblemFallback(mux)
 	return withRequestID(withRequestLog(deps.Logger, withRecovery(deps.Logger, withBodyLimit(routed))))
 }

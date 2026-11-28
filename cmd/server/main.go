@@ -19,8 +19,10 @@ import (
 	"roombooking/infrastructure/config"
 	"roombooking/infrastructure/sqlite"
 	accountsrepo "roombooking/repositories/accounts"
+	bookingrepo "roombooking/repositories/booking"
 	"roombooking/server/rest"
 	"roombooking/services/accounts"
+	"roombooking/services/booking"
 )
 
 func main() {
@@ -63,6 +65,7 @@ func run(ctx context.Context, lookup config.LookupFunc, logOutput io.Writer) err
 		Readiness: readiness,
 		Location:  cfg.Location,
 		Accounts:  accountService,
+		Booking:   newBookingService(db, cfg.Location),
 	})
 	srv := serving{
 		server:    rest.NewHTTPServer(cfg.ListenAddr, handler),
@@ -81,6 +84,15 @@ func newAccountService(db *sql.DB) (*accounts.Service, error) {
 		Random:         rand.Reader,
 		HashIterations: accounts.ProductionHashIterations,
 		HashSlots:      runtime.NumCPU(),
+	})
+}
+
+func newBookingService(db *sql.DB, location *time.Location) *booking.Service {
+	return booking.NewService(booking.Deps{
+		Store:    bookingrepo.New(db),
+		Now:      time.Now,
+		NewID:    rand.Text,
+		Location: location,
 	})
 }
 
