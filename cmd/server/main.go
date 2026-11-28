@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
 	"fmt"
 	"io"
@@ -9,11 +10,15 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"runtime"
 	"syscall"
+	"time"
 
 	"roombooking/infrastructure/config"
 	"roombooking/infrastructure/sqlite"
+	accountsrepo "roombooking/repositories/accounts"
 	"roombooking/server/rest"
+	"roombooking/services/accounts"
 )
 
 func main() {
@@ -43,8 +48,17 @@ func run(ctx context.Context, lookup config.LookupFunc, logOutput io.Writer) err
 	if err != nil {
 		return err
 	}
+	accountService, err := newAccountService(db)
+	if err != nil {
+		return err
+	}
 	readiness := rest.NewReadiness(db.PingContext)
-	handler := rest.NewHandler(rest.Dependencies{Logger: logger, Readiness: readiness})
+	handler := rest.NewHandler(rest.Dependencies{
+		Logger:    logger,
+		Readiness: readiness,
+		Location:  cfg.Location,
+		Accounts:  accountService,
+	})
 	srv := serving{
 		server:    rest.NewHTTPServer(cfg.ListenAddr, handler),
 		listener:  listener,
@@ -53,6 +67,16 @@ func run(ctx context.Context, lookup config.LookupFunc, logOutput io.Writer) err
 		grace:     shutdownGrace,
 	}
 	return srv.untilStopped(ctx)
+}
+
+func newAccountService(db *sql.DB) (*accounts.Service, error) {
+	return accounts.NewService(accounts.Deps{
+		Store:          accountsrepo.New(db),
+		Now:            time.Now,
+		Random:         rand.Reader,
+		HashIterations: accounts.ProductionHashIterations,
+		HashSlots:      runtime.NumCPU(),
+	})
 }
 
 func newLogger(output io.Writer, level slog.Level) *slog.Logger {

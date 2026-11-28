@@ -14,6 +14,7 @@ import (
 const (
 	requestIDHeader     = "X-Request-Id"
 	maxRequestBodyBytes = 64 << 10
+	bodyTooLargeDetail  = "request body is larger than 64 KiB"
 	unmatchedRoute      = "unmatched"
 	otherMethod         = "OTHER"
 )
@@ -173,7 +174,7 @@ func recoverPanic(logger *slog.Logger, recorder *responseRecorder, r *http.Reque
 func withBodyLimit(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.ContentLength > maxRequestBodyBytes {
-			WriteProblem(w, requestIDFrom(r.Context()), newAppError(PayloadTooLarge, "request body is larger than 64 KiB"))
+			WriteProblem(w, requestIDFrom(r.Context()), newAppError(PayloadTooLarge, bodyTooLargeDetail))
 			return
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, maxRequestBodyBytes)
