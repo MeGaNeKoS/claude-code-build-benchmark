@@ -13,6 +13,7 @@ type fakeStore struct {
 	sessions       map[TokenHash]Session
 	failures       map[Email][]time.Time
 	sessionLookups int
+	adminWrites    int
 }
 
 func newFakeStore() *fakeStore {
@@ -117,6 +118,46 @@ func (f *fakeStore) ClearSignInFailures(_ context.Context, email Email) error {
 	defer f.mutex.Unlock()
 	delete(f.failures, email)
 	return nil
+}
+
+func (f *fakeStore) EnsureAdmin(_ context.Context, admin Account) error {
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
+	f.adminWrites++
+	target := admin
+	for _, existing := range f.accounts {
+		if existing.Email == admin.Email {
+			target = existing
+			target.Role = RoleAdmin
+			target.PasswordHash = admin.PasswordHash
+		}
+	}
+	for id, existing := range f.accounts {
+		if existing.Role == RoleAdmin && id != target.ID {
+			existing.Role = RoleMember
+			f.accounts[id] = existing
+		}
+	}
+	f.accounts[target.ID] = target
+	return nil
+}
+
+func (f *fakeStore) accountsWithRole(role Role) []Account {
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
+	var matching []Account
+	for _, account := range f.accounts {
+		if account.Role == role {
+			matching = append(matching, account)
+		}
+	}
+	return matching
+}
+
+func (f *fakeStore) writeCount() int {
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
+	return f.adminWrites
 }
 
 func (f *fakeStore) failureCount(email Email) int {

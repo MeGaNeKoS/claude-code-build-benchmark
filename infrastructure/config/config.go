@@ -23,8 +23,8 @@ const (
 	varListenAddr    = "ROOMBOOKING_LISTEN_ADDR"
 	varDBPath        = "ROOMBOOKING_DB_PATH"
 	varTimezone      = "ROOMBOOKING_TIMEZONE"
-	varAdminEmail    = "ROOMBOOKING_ADMIN_EMAIL"
-	varAdminPassword = "ROOMBOOKING_ADMIN_PASSWORD"
+	VarAdminEmail    = "ROOMBOOKING_ADMIN_EMAIL"
+	VarAdminPassword = "ROOMBOOKING_ADMIN_PASSWORD"
 	varLogLevel      = "ROOMBOOKING_LOG_LEVEL"
 )
 
@@ -53,8 +53,8 @@ func Load(lookup LookupFunc) (Config, error) {
 	listenAddr, listenProblem := readListenAddr(lookup)
 	dbPath, dbProblem := readRequired(lookup, varDBPath)
 	location, zoneProblem := readLocation(lookup)
-	adminEmail, emailProblem := readRequired(lookup, varAdminEmail)
-	adminPassword, passwordProblem := readRequired(lookup, varAdminPassword)
+	adminEmail, emailProblem := readRequired(lookup, VarAdminEmail)
+	adminPassword, passwordProblem := readRequired(lookup, VarAdminPassword)
 	logLevel, levelProblem := readLogLevel(lookup)
 	if err := collectProblems(listenProblem, dbProblem, zoneProblem, emailProblem, passwordProblem, levelProblem); err != nil {
 		return Config{}, err

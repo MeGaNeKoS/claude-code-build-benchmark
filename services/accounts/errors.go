@@ -20,8 +20,8 @@ var (
 )
 
 const (
-	fieldEmail         = "email"
-	fieldPassword      = "password"
+	FieldEmail         = "email"
+	FieldPassword      = "password"
 	codeInvalidEmail   = "invalid_email"
 	codePasswordLength = "password_length"
 )

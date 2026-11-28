@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"database/sql"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -11,6 +12,7 @@ import (
 	"os"
 	"os/signal"
 	"runtime"
+	"strings"
 	"syscall"
 	"time"
 
@@ -44,11 +46,14 @@ func run(ctx context.Context, lookup config.LookupFunc, logOutput io.Writer) err
 		return err
 	}
 	defer closeDatabase(logger, db)
-	listener, err := net.Listen("tcp", cfg.ListenAddr)
+	accountService, err := newAccountService(db)
 	if err != nil {
 		return err
 	}
-	accountService, err := newAccountService(db)
+	if err := accountService.EnsureAdmin(ctx, cfg.AdminEmail, cfg.AdminPassword); err != nil {
+		return adminConfigError(err)
+	}
+	listener, err := net.Listen("tcp", cfg.ListenAddr)
 	if err != nil {
 		return err
 	}
@@ -77,6 +82,27 @@ func newAccountService(db *sql.DB) (*accounts.Service, error) {
 		HashIterations: accounts.ProductionHashIterations,
 		HashSlots:      runtime.NumCPU(),
 	})
+}
+
+var adminVariables = map[string]string{
+	accounts.FieldEmail:    config.VarAdminEmail,
+	accounts.FieldPassword: config.VarAdminPassword,
+}
+
+func adminConfigError(err error) error {
+	var validation *accounts.ValidationError
+	if !errors.As(err, &validation) {
+		return err
+	}
+	refusals := make([]string, 0, len(validation.Fields))
+	for _, problem := range validation.Fields {
+		variable, known := adminVariables[problem.Field]
+		if !known {
+			return err
+		}
+		refusals = append(refusals, fmt.Sprintf("%s: %s", variable, problem.Code))
+	}
+	return fmt.Errorf("admin account from configuration refused: %s", strings.Join(refusals, ", "))
 }
 
 func newLogger(output io.Writer, level slog.Level) *slog.Logger {

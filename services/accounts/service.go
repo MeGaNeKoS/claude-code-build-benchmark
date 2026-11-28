@@ -68,23 +68,30 @@ func checkDeps(deps Deps) error {
 }
 
 func (s *Service) SignUp(ctx context.Context, emailText, password string) (Account, error) {
-	email, problems := checkSignUpFields(emailText, password)
-	if len(problems) > 0 {
-		return Account{}, &ValidationError{Fields: problems}
+	email, err := checkCredentials(emailText, password)
+	if err != nil {
+		return Account{}, err
 	}
 	hash, err := s.hashPassword(ctx, password)
 	if err != nil {
 		return Account{}, err
 	}
-	id, err := newAccountID(s.random)
+	account, err := s.newAccount(email, hash, RoleMember)
 	if err != nil {
 		return Account{}, err
 	}
-	account := Account{ID: id, Email: email, Role: RoleMember, PasswordHash: hash, CreatedAt: s.now()}
 	if err := s.store.CreateAccount(ctx, account); err != nil {
 		return Account{}, err
 	}
 	return account, nil
+}
+
+func (s *Service) newAccount(email Email, hash PasswordHash, role Role) (Account, error) {
+	id, err := newAccountID(s.random)
+	if err != nil {
+		return Account{}, err
+	}
+	return Account{ID: id, Email: email, Role: role, PasswordHash: hash, CreatedAt: s.now()}, nil
 }
 
 func (s *Service) SignIn(ctx context.Context, emailText, password string) (Token, error) {

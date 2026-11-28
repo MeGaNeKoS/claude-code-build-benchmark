@@ -24,7 +24,10 @@ type Email string
 
 type Role string
 
-const RoleMember Role = "member"
+const (
+	RoleMember Role = "member"
+	RoleAdmin  Role = "admin"
+)
 
 type Account struct {
 	ID           AccountID
@@ -56,7 +59,7 @@ func isBareAddress(text string) bool {
 func checkPasswordLength(password string) *FieldProblem {
 	runes := utf8.RuneCountInString(password)
 	if runes < passwordMinRunes || runes > passwordMaxRunes {
-		return &FieldProblem{Field: fieldPassword, Code: codePasswordLength}
+		return &FieldProblem{Field: FieldPassword, Code: codePasswordLength}
 	}
 	return nil
 }
@@ -65,7 +68,7 @@ func checkSignUpFields(emailText, password string) (Email, []FieldProblem) {
 	email, emailErr := ParseEmail(emailText)
 	var problems []FieldProblem
 	if emailErr != nil {
-		problems = append(problems, FieldProblem{Field: fieldEmail, Code: codeInvalidEmail})
+		problems = append(problems, FieldProblem{Field: FieldEmail, Code: codeInvalidEmail})
 	}
 	if problem := checkPasswordLength(password); problem != nil {
 		problems = append(problems, *problem)

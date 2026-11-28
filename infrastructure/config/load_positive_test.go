@@ -22,8 +22,8 @@ func requiredValues() map[string]string {
 	return map[string]string{
 		varDBPath:        testDBPath,
 		varTimezone:      "Europe/Berlin",
-		varAdminEmail:    testAdminEmail,
-		varAdminPassword: testAdminPassword,
+		VarAdminEmail:    testAdminEmail,
+		VarAdminPassword: testAdminPassword,
 	}
 }
 

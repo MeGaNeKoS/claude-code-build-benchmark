@@ -15,6 +15,7 @@ type Store interface {
 	DeleteSession(ctx context.Context, hash TokenHash) error
 	RecordSignInAttempt(ctx context.Context, attempt SignInAttempt) error
 	ClearSignInFailures(ctx context.Context, email Email) error
+	EnsureAdmin(ctx context.Context, admin Account) error
 }
 
 type SignInAttempt struct {

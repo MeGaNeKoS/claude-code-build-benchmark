@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-var requiredVariables = []string{varDBPath, varTimezone, varAdminEmail, varAdminPassword}
+var requiredVariables = []string{varDBPath, varTimezone, VarAdminEmail, VarAdminPassword}
 
 func problemsFor(t *testing.T, values map[string]string) []VariableProblem {
 	t.Helper()
@@ -49,8 +49,8 @@ func TestLoadReportsEveryMissingVariableInTableOrder(t *testing.T) {
 	want := []VariableProblem{
 		{Variable: varDBPath, Reason: reasonMissing},
 		{Variable: varTimezone, Reason: reasonMissing},
-		{Variable: varAdminEmail, Reason: reasonMissing},
-		{Variable: varAdminPassword, Reason: reasonMissing},
+		{Variable: VarAdminEmail, Reason: reasonMissing},
+		{Variable: VarAdminPassword, Reason: reasonMissing},
 	}
 	if !slices.Equal(configErr.Problems, want) {
 		t.Errorf("Problems = %v, want %v", configErr.Problems, want)

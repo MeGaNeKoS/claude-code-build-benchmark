@@ -10,7 +10,15 @@ import (
 )
 
 func (s *Store) CreateAccount(ctx context.Context, account accounts.Account) error {
-	_, err := s.db.ExecContext(ctx,
+	return insertAccount(ctx, s.db, account)
+}
+
+type execContexter interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
+func insertAccount(ctx context.Context, executor execContexter, account accounts.Account) error {
+	_, err := executor.ExecContext(ctx,
 		`INSERT INTO accounts (id, email, role, password_hash, created_at) VALUES (?, ?, ?, ?, ?)`,
 		string(account.ID), string(account.Email), string(account.Role), string(account.PasswordHash), account.CreatedAt.Unix())
 	return storeError(err)
