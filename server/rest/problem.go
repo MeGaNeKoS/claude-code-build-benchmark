@@ -63,6 +63,9 @@ var sentinelProblems = []struct {
 	{booking.ErrAlreadyBookedThisHour, AlreadyBookedThisHour, "you already hold a booking at this hour"},
 	{booking.ErrSlotFull, SlotFull, "every seat in this slot is taken"},
 	{booking.ErrRoomHasFutureBookings, RoomHasFutureBookings, "the room has bookings that have not started"},
+	{booking.ErrBookingNotFound, BookingNotFound, "no booking of yours has this ID"},
+	{booking.ErrBookingCancelled, BookingCancelled, "the booking is already cancelled"},
+	{booking.ErrRescheduleUnchanged, RescheduleUnchanged, "the move keeps the same room and start"},
 }
 
 type ProblemCode struct {
@@ -98,6 +101,9 @@ var (
 	SlotFull              = ProblemCode{Code: "slot_full", Title: "Slot full", Status: http.StatusConflict}
 	EditStrandsBookings   = ProblemCode{Code: "edit_strands_bookings", Title: "Edit strands bookings", Status: http.StatusConflict}
 	RoomHasFutureBookings = ProblemCode{Code: "room_has_future_bookings", Title: "Room has future bookings", Status: http.StatusConflict}
+	BookingNotFound       = ProblemCode{Code: "booking_not_found", Title: "Booking not found", Status: http.StatusNotFound}
+	BookingCancelled      = ProblemCode{Code: "booking_cancelled", Title: "Booking cancelled", Status: http.StatusConflict}
+	RescheduleUnchanged   = ProblemCode{Code: "reschedule_unchanged", Title: "Reschedule unchanged", Status: http.StatusUnprocessableEntity}
 )
 
 type FieldError struct {

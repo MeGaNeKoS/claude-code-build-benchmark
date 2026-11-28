@@ -25,6 +25,9 @@ func TestToAppErrorMapsBookingRefusals(t *testing.T) {
 		{label: "slot too far ahead", err: booking.ErrSlotTooFarAhead, wantCode: "slot_too_far_ahead", wantHTTP: http.StatusUnprocessableEntity},
 		{label: "already booked this hour", err: booking.ErrAlreadyBookedThisHour, wantCode: "already_booked_this_hour", wantHTTP: http.StatusConflict},
 		{label: "slot full", err: booking.ErrSlotFull, wantCode: "slot_full", wantHTTP: http.StatusConflict},
+		{label: "booking not found", err: booking.ErrBookingNotFound, wantCode: "booking_not_found", wantHTTP: http.StatusNotFound},
+		{label: "booking cancelled", err: booking.ErrBookingCancelled, wantCode: "booking_cancelled", wantHTTP: http.StatusConflict},
+		{label: "reschedule unchanged", err: booking.ErrRescheduleUnchanged, wantCode: "reschedule_unchanged", wantHTTP: http.StatusUnprocessableEntity},
 	}
 	for _, row := range rows {
 		t.Run(row.label, func(t *testing.T) {

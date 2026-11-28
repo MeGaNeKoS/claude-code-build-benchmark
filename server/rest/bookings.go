@@ -26,12 +26,13 @@ type bookingRequest struct {
 }
 
 type bookingResponse struct {
-	ID        booking.BookingID `json:"id"`
-	RoomID    booking.RoomID    `json:"room_id"`
-	Start     string            `json:"start"`
-	End       string            `json:"end"`
-	State     booking.State     `json:"state"`
-	CreatedAt string            `json:"created_at"`
+	ID          booking.BookingID `json:"id"`
+	RoomID      booking.RoomID    `json:"room_id"`
+	Start       string            `json:"start"`
+	End         string            `json:"end"`
+	State       booking.State     `json:"state"`
+	CreatedAt   string            `json:"created_at"`
+	CancelledAt *string           `json:"cancelled_at"`
 }
 
 type seatSlotResponse struct {
@@ -75,6 +76,8 @@ type myBookingsResponse struct {
 func registerBookingRoutes(mux *http.ServeMux, deps Dependencies) {
 	signedIn := func(h http.Handler) http.Handler { return requireCaller(deps.Accounts, h) }
 	mux.Handle("POST /v1/bookings", signedIn(createBooking(deps)))
+	mux.Handle("POST /v1/bookings/{id}/cancel", signedIn(cancelBooking(deps)))
+	mux.Handle("POST /v1/bookings/{id}/reschedule", signedIn(rescheduleBooking(deps)))
 	mux.Handle("GET /v1/rooms/{id}/slots", signedIn(roomDayView(deps)))
 	mux.Handle("GET /v1/me/bookings", signedIn(myBookings(deps)))
 }
@@ -98,6 +101,42 @@ func createBooking(deps Dependencies) apiHandler {
 			return err
 		}
 		return writeJSON(w, http.StatusCreated, toBookingResponse(created, deps.Location))
+	}
+}
+
+func cancelBooking(deps Dependencies) apiHandler {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		caller, err := requestCaller(r)
+		if err != nil {
+			return err
+		}
+		cancelled, err := deps.Booking.CancelBooking(r.Context(), caller, booking.BookingID(r.PathValue("id")))
+		if err != nil {
+			return err
+		}
+		return writeJSON(w, http.StatusOK, toBookingResponse(cancelled, deps.Location))
+	}
+}
+
+func rescheduleBooking(deps Dependencies) apiHandler {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		caller, err := requestCaller(r)
+		if err != nil {
+			return err
+		}
+		var body bookingRequest
+		if err := decodeJSON(r, &body); err != nil {
+			return err
+		}
+		roomID, start, err := bookingTarget(body)
+		if err != nil {
+			return err
+		}
+		moved, err := deps.Booking.RescheduleBooking(r.Context(), caller, booking.BookingID(r.PathValue("id")), roomID, start)
+		if err != nil {
+			return err
+		}
+		return writeJSON(w, http.StatusOK, toBookingResponse(moved, deps.Location))
 	}
 }
 
@@ -195,12 +234,13 @@ func dateParam(query url.Values, name string) (booking.LocalDate, *FieldError) {
 
 func toBookingResponse(created booking.Booking, location *time.Location) bookingResponse {
 	return bookingResponse{
-		ID:        created.ID,
-		RoomID:    created.RoomID,
-		Start:     formatInstant(created.Start, location),
-		End:       formatInstant(created.End(), location),
-		State:     created.State,
-		CreatedAt: formatInstant(created.CreatedAt, location),
+		ID:          created.ID,
+		RoomID:      created.RoomID,
+		Start:       formatInstant(created.Start, location),
+		End:         formatInstant(created.End(), location),
+		State:       created.State,
+		CreatedAt:   formatInstant(created.CreatedAt, location),
+		CancelledAt: optionalInstant(created.CancelledAt, location),
 	}
 }
 

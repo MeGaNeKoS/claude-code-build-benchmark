@@ -15,11 +15,12 @@ func TestCreateBookingAnswers201WithEveryField(t *testing.T) {
 	}
 	body := decodeObject(t, recorder.Body)
 	want := map[string]any{
-		"room_id":    roomID,
-		"start":      slotStartMonday1000,
-		"end":        "2026-11-30T11:00:00+02:00",
-		"state":      "confirmed",
-		"created_at": "2026-11-29T14:00:00+02:00",
+		"room_id":      roomID,
+		"start":        slotStartMonday1000,
+		"end":          "2026-11-30T11:00:00+02:00",
+		"state":        "confirmed",
+		"created_at":   "2026-11-29T14:00:00+02:00",
+		"cancelled_at": nil,
 	}
 	for field, value := range want {
 		if body[field] != value {
@@ -29,8 +30,8 @@ func TestCreateBookingAnswers201WithEveryField(t *testing.T) {
 	if id, _ := body["id"].(string); id == "" {
 		t.Fatalf("id = %v, want a non-empty string", body["id"])
 	}
-	if len(body) != 6 {
-		t.Fatalf("booking has %d members, want the six listed", len(body))
+	if len(body) != 7 {
+		t.Fatalf("booking has %d members, want the seven listed", len(body))
 	}
 }
 
