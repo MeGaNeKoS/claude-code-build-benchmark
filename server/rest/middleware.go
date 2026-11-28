@@ -163,6 +163,9 @@ func recoverPanic(logger *slog.Logger, recorder *responseRecorder, r *http.Reque
 	if recovered == nil {
 		return
 	}
+	if recovered == http.ErrAbortHandler {
+		panic(recovered)
+	}
 	requestID := requestIDFrom(r.Context())
 	logger.Error("handler panicked", "request_id", requestID, "panic", recovered, "stack", string(debug.Stack()))
 	if recorder.started {

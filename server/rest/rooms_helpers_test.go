@@ -3,6 +3,7 @@ package rest
 import (
 	"context"
 	"crypto/rand"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -33,6 +34,14 @@ var roomZone = time.FixedZone("Configured", 2*60*60)
 type roomsRig struct {
 	handler  http.Handler
 	accounts *accounts.Service
+	db       *sql.DB
+}
+
+type rigOptions struct {
+	location  *time.Location
+	now       func() time.Time
+	logs      io.Writer
+	wrapStore func(booking.Store) booking.Store
 }
 
 func newRoomsRig(t *testing.T) roomsRig {
@@ -46,6 +55,11 @@ func newRoomsRigInZone(t *testing.T, location *time.Location) roomsRig {
 }
 
 func newRoomsRigAt(t *testing.T, location *time.Location, now func() time.Time) roomsRig {
+	t.Helper()
+	return newRoomsRigWith(t, rigOptions{location: location, now: now, logs: io.Discard})
+}
+
+func newRoomsRigWith(t *testing.T, options rigOptions) roomsRig {
 	t.Helper()
 	db, err := sqlite.Open(context.Background(), filepath.Join(t.TempDir(), "rooms.db"))
 	if err != nil {
@@ -67,24 +81,28 @@ func newRoomsRigAt(t *testing.T, location *time.Location, now func() time.Time) 
 		t.Fatalf("accounts.NewService: %v", err)
 	}
 	issued := 0
+	var store booking.Store = bookingrepo.New(db)
+	if options.wrapStore != nil {
+		store = options.wrapStore(store)
+	}
 	bookingService := booking.NewService(booking.Deps{
-		Store:  bookingrepo.New(db),
+		Store:  store,
 		Emails: accountService,
-		Now:    now,
+		Now:    options.now,
 		NewID: func() string {
 			issued++
 			return fmt.Sprintf("room-%d", issued)
 		},
-		Location: location,
+		Location: options.location,
 	})
 	handler := NewHandler(Dependencies{
-		Logger:    newJSONLogger(io.Discard),
+		Logger:    newJSONLogger(options.logs),
 		Readiness: NewReadiness(passingCheck),
-		Location:  location,
+		Location:  options.location,
 		Accounts:  accountService,
 		Booking:   bookingService,
 	})
-	return roomsRig{handler: handler, accounts: accountService}
+	return roomsRig{handler: handler, accounts: accountService, db: db}
 }
 
 func (r roomsRig) adminToken(t *testing.T) accounts.Token {
