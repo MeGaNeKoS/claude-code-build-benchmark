@@ -9,7 +9,7 @@ import (
 
 func (s *Service) Book(ctx context.Context, caller accounts.Caller, roomID RoomID, start time.Time) (Booking, error) {
 	now := s.now()
-	booking := s.newBooking(caller.ID, roomID, start, now)
+	booking := newBooking(BookingID(s.newID()), caller.ID, roomID, start, now)
 	decide := func(view SlotView) ([]WaitingEntry, error) {
 		if err := checkBooking(view, start, now, s.location); err != nil {
 			return nil, err
@@ -22,9 +22,9 @@ func (s *Service) Book(ctx context.Context, caller accounts.Caller, roomID RoomI
 	return booking, nil
 }
 
-func (s *Service) newBooking(account accounts.AccountID, room RoomID, start, now time.Time) Booking {
+func newBooking(id BookingID, account accounts.AccountID, room RoomID, start, now time.Time) Booking {
 	return Booking{
-		ID:        BookingID(s.newID()),
+		ID:        id,
 		Account:   account,
 		RoomID:    room,
 		Start:     start,

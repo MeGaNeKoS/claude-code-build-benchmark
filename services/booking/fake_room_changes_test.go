@@ -6,21 +6,29 @@ import (
 	"time"
 )
 
-func (f *fakeStore) ReplaceRoom(_ context.Context, replace RoomReplace) (Room, error) {
+func (f *fakeStore) ReplaceRoom(_ context.Context, replace RoomReplace) (RoomReplaceOutcome, error) {
 	f.replaces = append(f.replaces, replace)
 	index, err := f.liveRoomIndex(replace.ID)
 	if err != nil {
-		return Room{}, err
+		return RoomReplaceOutcome{}, err
 	}
-	view := RoomEditView{Room: f.rooms[index], FutureSlots: f.futureSlots(replace.ID, replace.StartsAfter)}
+	room := f.rooms[index]
+	view := RoomEditView{
+		Room:        room,
+		FutureSlots: f.futureSlots(replace.ID, replace.StartsAfter),
+		Queues:      f.queuesAfter(room, replace.StartsAfter),
+	}
 	decided, err := replace.Decide(view)
 	if err != nil {
-		return Room{}, err
+		return RoomReplaceOutcome{}, err
 	}
-	if f.nameKeyTakenByOther(decided.ID, decided.Name) {
-		return Room{}, ErrRoomNameTaken
+	if f.nameKeyTakenByOther(decided.Room.ID, decided.Room.Name) {
+		return RoomReplaceOutcome{}, ErrRoomNameTaken
 	}
-	f.rooms[index] = decided
+	f.rooms[index] = decided.Room
+	if err := f.applyPromotion(decided.Promotion); err != nil {
+		return RoomReplaceOutcome{}, err
+	}
 	return decided, nil
 }
 

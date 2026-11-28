@@ -16,8 +16,8 @@ func TestCancelBookingReturnsDecideErrorAndWritesNothing(t *testing.T) {
 	mustInsertBooking(t, fixture.db, confirmedRowFor("booking-1", "room-1", "account-a", slotAt(10)))
 	cancel := booking.BookingCancel{
 		ID: "booking-1",
-		Decide: func(booking.Booking) (booking.Booking, error) {
-			return booking.Booking{}, errRefusedByRule
+		Decide: func(booking.CancelView) (booking.CancelOutcome, error) {
+			return booking.CancelOutcome{}, errRefusedByRule
 		},
 	}
 
@@ -36,9 +36,9 @@ func TestCancelBookingRefusesUnknownIDWithoutDeciding(t *testing.T) {
 	decided := false
 	cancel := booking.BookingCancel{
 		ID: "booking-missing",
-		Decide: func(current booking.Booking) (booking.Booking, error) {
+		Decide: func(view booking.CancelView) (booking.CancelOutcome, error) {
 			decided = true
-			return current, nil
+			return booking.CancelOutcome{Booking: view.Current}, nil
 		},
 	}
 
@@ -60,9 +60,9 @@ func TestCancelBookingReturnsStorageBusyWhileWriteLockIsHeld(t *testing.T) {
 	decided := false
 	cancel := booking.BookingCancel{
 		ID: "booking-1",
-		Decide: func(current booking.Booking) (booking.Booking, error) {
+		Decide: func(view booking.CancelView) (booking.CancelOutcome, error) {
 			decided = true
-			return current, nil
+			return booking.CancelOutcome{Booking: view.Current}, nil
 		},
 	}
 

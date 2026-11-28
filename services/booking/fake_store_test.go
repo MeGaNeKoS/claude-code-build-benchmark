@@ -98,17 +98,25 @@ func (f *fakeStore) roomName(id RoomID) string {
 	return ""
 }
 
-func (f *fakeStore) CancelBooking(_ context.Context, cancel BookingCancel) (Booking, error) {
+func (f *fakeStore) CancelBooking(ctx context.Context, cancel BookingCancel) (Booking, error) {
 	index, err := f.indexOf(cancel.ID)
 	if err != nil {
 		return Booking{}, err
 	}
-	next, err := cancel.Decide(f.bookings[index])
+	current := f.bookings[index]
+	room, err := f.RoomByID(ctx, current.RoomID)
 	if err != nil {
 		return Booking{}, err
 	}
-	f.bookings[index] = next
-	return next, nil
+	outcome, err := cancel.Decide(CancelView{Current: current, Vacated: f.slotQueue(room, current.Start, current.ID)})
+	if err != nil {
+		return Booking{}, err
+	}
+	if err := f.applyPromotion(outcome.Promotion); err != nil {
+		return Booking{}, err
+	}
+	f.bookings[index] = outcome.Booking
+	return outcome.Booking, nil
 }
 
 func (f *fakeStore) RescheduleBooking(ctx context.Context, move BookingMove) (Booking, error) {
@@ -117,6 +125,11 @@ func (f *fakeStore) RescheduleBooking(ctx context.Context, move BookingMove) (Bo
 		return Booking{}, err
 	}
 	view := MoveView{Current: f.bookings[index]}
+	vacatedRoom, err := f.RoomByID(ctx, view.Current.RoomID)
+	if err != nil {
+		return Booking{}, err
+	}
+	view.Vacated = f.slotQueue(vacatedRoom, view.Current.Start, view.Current.ID)
 	if room, err := f.RoomByID(ctx, move.RoomID); err == nil {
 		view.Target = &SlotView{
 			Room:          room,
@@ -130,6 +143,9 @@ func (f *fakeStore) RescheduleBooking(ctx context.Context, move BookingMove) (Bo
 		return Booking{}, err
 	}
 	if err := f.endEntries(outcome.Dropped); err != nil {
+		return Booking{}, err
+	}
+	if err := f.applyPromotion(outcome.Promotion); err != nil {
 		return Booking{}, err
 	}
 	f.bookings[index] = outcome.Booking

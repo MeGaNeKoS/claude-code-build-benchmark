@@ -40,9 +40,9 @@ func TestReplaceRoomRefusesMissingOrDeletedRoomWithoutDeciding(t *testing.T) {
 			_, err := fixture.store.ReplaceRoom(context.Background(), booking.RoomReplace{
 				ID:          row.roomID,
 				StartsAfter: editNow(),
-				Decide: func(booking.RoomEditView) (booking.Room, error) {
+				Decide: func(booking.RoomEditView) (booking.RoomReplaceOutcome, error) {
 					decided = true
-					return booking.Room{}, nil
+					return booking.RoomReplaceOutcome{}, nil
 				},
 			})
 
@@ -63,8 +63,8 @@ func TestReplaceRoomLeavesRoomUnchangedWhenDecideRefuses(t *testing.T) {
 	_, err := fixture.store.ReplaceRoom(context.Background(), booking.RoomReplace{
 		ID:          "room-1",
 		StartsAfter: editNow(),
-		Decide: func(booking.RoomEditView) (booking.Room, error) {
-			return booking.Room{ID: "room-1", Name: "Boardroom", Capacity: 9}, errRefusedByRule
+		Decide: func(booking.RoomEditView) (booking.RoomReplaceOutcome, error) {
+			return booking.RoomReplaceOutcome{Room: booking.Room{ID: "room-1", Name: "Boardroom", Capacity: 9}}, errRefusedByRule
 		},
 	})
 
@@ -88,10 +88,10 @@ func TestReplaceRoomRefusesNameHeldByLiveRoom(t *testing.T) {
 	_, err := fixture.store.ReplaceRoom(context.Background(), booking.RoomReplace{
 		ID:          "room-2",
 		StartsAfter: editNow(),
-		Decide: func(view booking.RoomEditView) (booking.Room, error) {
+		Decide: func(view booking.RoomEditView) (booking.RoomReplaceOutcome, error) {
 			room := view.Room
 			room.Name = "MEETING"
-			return room, nil
+			return booking.RoomReplaceOutcome{Room: room}, nil
 		},
 	})
 
@@ -118,9 +118,9 @@ func TestReplaceRoomReturnsStorageBusyWhileWriteLockIsHeld(t *testing.T) {
 			_, err := fixture.store.ReplaceRoom(context.Background(), booking.RoomReplace{
 				ID:          "room-1",
 				StartsAfter: editNow(),
-				Decide: func(view booking.RoomEditView) (booking.Room, error) {
+				Decide: func(view booking.RoomEditView) (booking.RoomReplaceOutcome, error) {
 					decided = true
-					return view.Room, nil
+					return booking.RoomReplaceOutcome{Room: view.Room}, nil
 				},
 			})
 			return err

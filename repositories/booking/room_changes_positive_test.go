@@ -36,9 +36,9 @@ func TestReplaceRoomPassesFutureConfirmedCountsAndWritesRoom(t *testing.T) {
 	replaced, err := fixture.store.ReplaceRoom(context.Background(), booking.RoomReplace{
 		ID:          "room-1",
 		StartsAfter: editNow(),
-		Decide: func(seen booking.RoomEditView) (booking.Room, error) {
+		Decide: func(seen booking.RoomEditView) (booking.RoomReplaceOutcome, error) {
 			view = seen
-			return changed, nil
+			return booking.RoomReplaceOutcome{Room: changed}, nil
 		},
 	})
 	if err != nil {
@@ -63,7 +63,7 @@ func TestReplaceRoomPassesFutureConfirmedCountsAndWritesRoom(t *testing.T) {
 		Hours:     changed.Hours,
 		CreatedAt: testRoom("room-1", "Meeting").CreatedAt,
 	}
-	if !reflect.DeepEqual(stored, want) || !reflect.DeepEqual(replaced, want) {
+	if !reflect.DeepEqual(stored, want) || !reflect.DeepEqual(replaced.Room, want) {
 		t.Fatalf("stored room = %+v, returned = %+v, want %+v", stored, replaced, want)
 	}
 }
@@ -73,11 +73,11 @@ func TestReplaceRoomAcceptsOwnNameInAnotherCaseAndFreedName(t *testing.T) {
 	mustCreateRoom(t, fixture.store, "room-1", "Meeting", 2)
 	mustCreateRoom(t, fixture.store, "room-2", "Board", 2)
 	mustSoftDeleteRoom(t, fixture.db, "room-2")
-	renamingTo := func(name string) func(booking.RoomEditView) (booking.Room, error) {
-		return func(view booking.RoomEditView) (booking.Room, error) {
+	renamingTo := func(name string) func(booking.RoomEditView) (booking.RoomReplaceOutcome, error) {
+		return func(view booking.RoomEditView) (booking.RoomReplaceOutcome, error) {
 			room := view.Room
 			room.Name = name
-			return room, nil
+			return booking.RoomReplaceOutcome{Room: room}, nil
 		}
 	}
 

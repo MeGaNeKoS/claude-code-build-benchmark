@@ -19,11 +19,12 @@ func TestCancelBookingHandsDecideTheStoredBookingAndWritesItsResult(t *testing.T
 	var seen booking.Booking
 	cancel := booking.BookingCancel{
 		ID: "booking-1",
-		Decide: func(current booking.Booking) (booking.Booking, error) {
-			seen = current
-			current.State = booking.StateCancelled
-			current.CancelledAt = cancelledAt
-			return current, nil
+		Decide: func(view booking.CancelView) (booking.CancelOutcome, error) {
+			seen = view.Current
+			cancelled := view.Current
+			cancelled.State = booking.StateCancelled
+			cancelled.CancelledAt = cancelledAt
+			return booking.CancelOutcome{Booking: cancelled}, nil
 		},
 	}
 

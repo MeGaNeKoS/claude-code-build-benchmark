@@ -83,8 +83,8 @@ func TestReplaceRoomCountsStartedSlotsWhenStartsAfterIsZero(t *testing.T) {
 		},
 	}
 	checked := mustCheckRoom(t, roomInput("Lab", 1, openEveryDay))
-	decide := func(view RoomEditView) (Room, error) {
-		return replacedRoom(view, checked, time.UTC)
+	decide := func(view RoomEditView) (RoomReplaceOutcome, error) {
+		return replacedRoom(view, checked, time.UTC, promotionClock{})
 	}
 	_, err := store.ReplaceRoom(context.Background(), RoomReplace{ID: "room-1", Decide: decide})
 	var stranded *EditStrandsBookingsError

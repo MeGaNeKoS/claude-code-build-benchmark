@@ -25,13 +25,21 @@ func (s *Store) CancelBooking(ctx context.Context, cancel booking.BookingCancel)
 	if err != nil {
 		return booking.Booking{}, err
 	}
-	cancelled, err = cancel.Decide(current)
+	vacated, err := loadVacatedQueue(ctx, tx, current)
 	if err != nil {
 		return booking.Booking{}, err
 	}
-	if err = updateBookingState(ctx, tx, cancelled); err != nil {
+	outcome, err := cancel.Decide(booking.CancelView{Current: current, Vacated: vacated})
+	if err != nil {
 		return booking.Booking{}, err
 	}
+	if err = updateBookingState(ctx, tx, outcome.Booking); err != nil {
+		return booking.Booking{}, err
+	}
+	if err = writePromotion(ctx, tx, outcome.Promotion); err != nil {
+		return booking.Booking{}, err
+	}
+	cancelled = outcome.Booking
 	return cancelled, storeError(tx.Commit())
 }
 
@@ -49,7 +57,11 @@ func (s *Store) RescheduleBooking(ctx context.Context, move booking.BookingMove)
 	if err != nil {
 		return booking.Booking{}, err
 	}
-	outcome, err := move.Decide(booking.MoveView{Current: current, Target: target})
+	vacated, err := loadVacatedQueue(ctx, tx, current)
+	if err != nil {
+		return booking.Booking{}, err
+	}
+	outcome, err := move.Decide(booking.MoveView{Current: current, Target: target, Vacated: vacated})
 	if err != nil {
 		return booking.Booking{}, err
 	}
@@ -58,6 +70,9 @@ func (s *Store) RescheduleBooking(ctx context.Context, move booking.BookingMove)
 		return booking.Booking{}, err
 	}
 	if err = endEntries(ctx, tx, outcome.Dropped); err != nil {
+		return booking.Booking{}, err
+	}
+	if err = writePromotion(ctx, tx, outcome.Promotion); err != nil {
 		return booking.Booking{}, err
 	}
 	return moved, storeError(tx.Commit())

@@ -13,23 +13,26 @@ const futureConfirmedSlotsQuery = `SELECT start_at, COUNT(*) FROM bookings
 		GROUP BY start_at
 		ORDER BY start_at`
 
-func (s *Store) ReplaceRoom(ctx context.Context, replace booking.RoomReplace) (room booking.Room, err error) {
+func (s *Store) ReplaceRoom(ctx context.Context, replace booking.RoomReplace) (replaced booking.RoomReplaceOutcome, err error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return booking.Room{}, storeError(err)
+		return booking.RoomReplaceOutcome{}, storeError(err)
 	}
 	defer rollbackUnlessCommitted(tx, &err)
 	view, err := loadRoomEditView(ctx, tx, replace.ID, replace.StartsAfter)
 	if err != nil {
-		return booking.Room{}, err
+		return booking.RoomReplaceOutcome{}, err
 	}
-	replaced, err := replace.Decide(view)
+	replaced, err = replace.Decide(view)
 	if err != nil {
-		return booking.Room{}, err
+		return booking.RoomReplaceOutcome{}, err
 	}
-	replaced.CreatedAt = view.Room.CreatedAt
-	if err = updateRoom(ctx, tx, replaced); err != nil {
-		return booking.Room{}, err
+	replaced.Room.CreatedAt = view.Room.CreatedAt
+	if err = updateRoom(ctx, tx, replaced.Room); err != nil {
+		return booking.RoomReplaceOutcome{}, err
+	}
+	if err = writePromotion(ctx, tx, replaced.Promotion); err != nil {
+		return booking.RoomReplaceOutcome{}, err
 	}
 	return replaced, storeError(tx.Commit())
 }
@@ -70,7 +73,11 @@ func loadRoomEditView(ctx context.Context, tx *sql.Tx, id booking.RoomID, starts
 	if err != nil {
 		return booking.RoomEditView{}, err
 	}
-	return booking.RoomEditView{Room: room, FutureSlots: slots, Waiting: waiting}, nil
+	queues, err := loadRoomQueues(ctx, tx, room, startsAfter)
+	if err != nil {
+		return booking.RoomEditView{}, err
+	}
+	return booking.RoomEditView{Room: room, FutureSlots: slots, Waiting: waiting, Queues: queues}, nil
 }
 
 func futureConfirmedSlots(ctx context.Context, tx *sql.Tx, id booking.RoomID, startsAfter time.Time) ([]booking.SlotCount, error) {

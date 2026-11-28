@@ -17,12 +17,18 @@ type RoomEditView struct {
 	Room        Room
 	FutureSlots []SlotCount
 	Waiting     []WaitingEntry
+	Queues      []SlotQueue
+}
+
+type RoomReplaceOutcome struct {
+	Room      Room
+	Promotion Promotion
 }
 
 type RoomReplace struct {
 	ID          RoomID
 	StartsAfter time.Time
-	Decide      func(view RoomEditView) (Room, error)
+	Decide      func(view RoomEditView) (RoomReplaceOutcome, error)
 }
 
 type RoomDelete struct {
@@ -46,10 +52,12 @@ func (s *Service) ReplaceRoom(ctx context.Context, id RoomID, input RoomInput) (
 	if err != nil {
 		return Room{}, err
 	}
-	decide := func(view RoomEditView) (Room, error) {
-		return replacedRoom(view, checked, s.location)
+	now := s.now()
+	decide := func(view RoomEditView) (RoomReplaceOutcome, error) {
+		return replacedRoom(view, checked, s.location, promotionClock{at: now, newID: s.newID})
 	}
-	return s.store.ReplaceRoom(ctx, RoomReplace{ID: id, StartsAfter: s.now(), Decide: decide})
+	outcome, err := s.store.ReplaceRoom(ctx, RoomReplace{ID: id, StartsAfter: now, Decide: decide})
+	return outcome.Room, err
 }
 
 func (s *Service) DeleteRoom(ctx context.Context, id RoomID) error {
@@ -77,13 +85,20 @@ func slotStranded(room Room, slot SlotCount, location *time.Location) bool {
 	return slot.Confirmed > room.Capacity || !slotOpen(room.Hours, slot.Start, location)
 }
 
-func replacedRoom(view RoomEditView, input RoomInput, location *time.Location) (Room, error) {
+func replacedRoom(view RoomEditView, input RoomInput, location *time.Location, clock promotionClock) (RoomReplaceOutcome, error) {
 	candidate := roomWithInput(view.Room, input)
 	stranded := strandedSlots(candidate, view.FutureSlots, location)
 	if len(stranded) > 0 {
-		return Room{}, newStrandsError(stranded)
+		return RoomReplaceOutcome{}, newStrandsError(stranded)
 	}
-	return candidate, nil
+	if candidate.Capacity <= view.Room.Capacity {
+		return RoomReplaceOutcome{Room: candidate}, nil
+	}
+	promotion, err := promoteQueues(view.Queues, candidate.Capacity, clock)
+	if err != nil {
+		return RoomReplaceOutcome{}, err
+	}
+	return RoomReplaceOutcome{Room: candidate, Promotion: promotion}, nil
 }
 
 func roomWithInput(room Room, input RoomInput) Room {

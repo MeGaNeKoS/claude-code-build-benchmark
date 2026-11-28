@@ -7,19 +7,31 @@ import (
 	"roombooking/services/accounts"
 )
 
+type CancelView struct {
+	Current Booking
+	Vacated SlotQueue
+}
+
+type CancelOutcome struct {
+	Booking   Booking
+	Promotion Promotion
+}
+
 type BookingCancel struct {
 	ID     BookingID
-	Decide func(current Booking) (Booking, error)
+	Decide func(view CancelView) (CancelOutcome, error)
 }
 
 type MoveView struct {
 	Current Booking
 	Target  *SlotView
+	Vacated SlotQueue
 }
 
 type MoveOutcome struct {
-	Booking Booking
-	Dropped []WaitingEntry
+	Booking   Booking
+	Dropped   []WaitingEntry
+	Promotion Promotion
 }
 
 type BookingMove struct {
@@ -35,12 +47,21 @@ type moveRequest struct {
 	start    time.Time
 	now      time.Time
 	location *time.Location
+	newID    func() string
 }
 
 func (s *Service) CancelBooking(ctx context.Context, caller accounts.Caller, id BookingID) (Booking, error) {
 	now := s.now()
-	decide := func(current Booking) (Booking, error) {
-		return cancelledBooking(current, caller.ID, now)
+	decide := func(view CancelView) (CancelOutcome, error) {
+		cancelled, err := cancelledBooking(view.Current, caller.ID, now)
+		if err != nil {
+			return CancelOutcome{}, err
+		}
+		promotion, err := promote(promotionRequest{queue: view.Vacated, capacity: view.Vacated.Room.Capacity, clock: promotionClock{at: now, newID: s.newID}})
+		if err != nil {
+			return CancelOutcome{}, err
+		}
+		return CancelOutcome{Booking: cancelled, Promotion: promotion}, nil
 	}
 	return s.store.CancelBooking(ctx, BookingCancel{ID: id, Decide: decide})
 }
@@ -48,7 +69,7 @@ func (s *Service) CancelBooking(ctx context.Context, caller accounts.Caller, id 
 func (s *Service) RescheduleBooking(ctx context.Context, caller accounts.Caller, id BookingID, roomID RoomID, start time.Time) (Booking, error) {
 	now := s.now()
 	decide := func(view MoveView) (MoveOutcome, error) {
-		return movedOutcome(view, moveRequest{account: caller.ID, roomID: roomID, start: start, now: now, location: s.location})
+		return movedOutcome(view, moveRequest{account: caller.ID, roomID: roomID, start: start, now: now, location: s.location, newID: s.newID})
 	}
 	return s.store.RescheduleBooking(ctx, BookingMove{ID: id, RoomID: roomID, Start: start, Decide: decide})
 }
@@ -77,7 +98,11 @@ func movedOutcome(view MoveView, request moveRequest) (MoveOutcome, error) {
 	if err != nil {
 		return MoveOutcome{}, err
 	}
-	return MoveOutcome{Booking: moved, Dropped: dropped}, nil
+	promotion, err := promote(promotionRequest{queue: view.Vacated, capacity: view.Vacated.Room.Capacity, clock: promotionClock{at: request.now, newID: request.newID}})
+	if err != nil {
+		return MoveOutcome{}, err
+	}
+	return MoveOutcome{Booking: moved, Dropped: dropped, Promotion: promotion}, nil
 }
 
 func movedBooking(view MoveView, request moveRequest) (Booking, error) {
