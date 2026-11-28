@@ -21,6 +21,7 @@ import (
 	accountsrepo "roombooking/repositories/accounts"
 	bookingrepo "roombooking/repositories/booking"
 	"roombooking/server/rest"
+	"roombooking/server/schedule"
 	"roombooking/services/accounts"
 	"roombooking/services/booking"
 )
@@ -60,12 +61,13 @@ func run(ctx context.Context, lookup config.LookupFunc, logOutput io.Writer) err
 		return err
 	}
 	readiness := rest.NewReadiness(db.PingContext)
+	bookingService := newBookingService(db, accountService, cfg.Location)
 	handler := rest.NewHandler(rest.Dependencies{
 		Logger:    logger,
 		Readiness: readiness,
 		Location:  cfg.Location,
 		Accounts:  accountService,
-		Booking:   newBookingService(db, accountService, cfg.Location),
+		Booking:   bookingService,
 	})
 	srv := serving{
 		server:    rest.NewHTTPServer(cfg.ListenAddr, handler),
@@ -74,7 +76,35 @@ func run(ctx context.Context, lookup config.LookupFunc, logOutput io.Writer) err
 		logger:    logger,
 		grace:     shutdownGrace,
 	}
-	return srv.untilStopped(ctx)
+	stopSchedule := startSchedule(ctx, schedule.Deps{
+		Clock:    schedule.SystemClock{},
+		Location: cfg.Location,
+		Logger:   logger,
+		Jobs:     hourlyJobs(bookingService, accountService),
+	})
+	err = srv.untilStopped(ctx)
+	stopSchedule()
+	return err
+}
+
+func startSchedule(ctx context.Context, deps schedule.Deps) (stop func()) {
+	scheduleCtx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		schedule.Run(scheduleCtx, deps)
+	}()
+	return func() {
+		cancel()
+		<-done
+	}
+}
+
+func hourlyJobs(bookingService *booking.Service, accountService *accounts.Service) []schedule.Job {
+	return []schedule.Job{
+		{Name: "expire waiting entries", Run: bookingService.ExpireStartedEntries},
+		{Name: "purge stale sign in records", Run: accountService.PurgeStale},
+	}
 }
 
 func newAccountService(db *sql.DB) (*accounts.Service, error) {

@@ -125,6 +125,33 @@ func (c *serverChild) awaitLogLine(t *testing.T, limit time.Duration, wanted fun
 	}
 }
 
+func (c *serverChild) awaitLogLinesUntil(t *testing.T, limit time.Duration, complete func([]map[string]any) bool) []map[string]any {
+	t.Helper()
+	var seen []map[string]any
+	deadline := time.After(limit)
+	for !complete(seen) {
+		select {
+		case raw, open := <-c.lines:
+			if !open {
+				t.Fatalf("stdout ended before the wanted lines; stderr: %s", c.stderr.String())
+			}
+			seen = append(seen, decodeJSONLine(t, raw))
+		case <-deadline:
+			t.Fatalf("wanted log lines not seen within %v", limit)
+		}
+	}
+	return seen
+}
+
+func anyRecord(records []map[string]any, wanted func(map[string]any) bool) bool {
+	for _, record := range records {
+		if wanted(record) {
+			return true
+		}
+	}
+	return false
+}
+
 func decodeJSONLine(t *testing.T, raw string) map[string]any {
 	t.Helper()
 	var line map[string]any
