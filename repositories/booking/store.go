@@ -1,7 +1,9 @@
 package booking
 
 import (
+	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 
 	"roombooking/infrastructure/sqlite"
@@ -18,6 +20,10 @@ func New(db *sql.DB) *Store {
 	return &Store{db: db}
 }
 
+type rowQuerier interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
 func storeError(err error) error {
 	switch {
 	case err == nil:
@@ -29,4 +35,32 @@ func storeError(err error) error {
 	default:
 		return fmt.Errorf("bookingrepo: %w", err)
 	}
+}
+
+func rollbackUnlessCommitted(tx *sql.Tx, err *error) {
+	if *err == nil {
+		return
+	}
+	if rollbackErr := tx.Rollback(); rollbackErr != nil && !errors.Is(rollbackErr, sql.ErrTxDone) {
+		*err = errors.Join(*err, rollbackErr)
+	}
+}
+
+func collectRows[T any](rows *sql.Rows, scanRow func(rowScanner) (T, error)) (items []T, err error) {
+	defer func() {
+		if closeErr := rows.Close(); err == nil && closeErr != nil {
+			items, err = nil, storeError(closeErr)
+		}
+	}()
+	for rows.Next() {
+		item, scanErr := scanRow(rows)
+		if scanErr != nil {
+			return nil, storeError(scanErr)
+		}
+		items = append(items, item)
+	}
+	if err = rows.Err(); err != nil {
+		return nil, storeError(err)
+	}
+	return items, nil
 }

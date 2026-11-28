@@ -45,7 +45,11 @@ func (s *Store) Rooms(ctx context.Context) (rooms []booking.Room, err error) {
 }
 
 func (s *Store) RoomByID(ctx context.Context, id booking.RoomID) (booking.Room, error) {
-	room, err := scanRoom(s.db.QueryRowContext(ctx, liveRoomsQuery+` AND id = ?`, string(id)))
+	return liveRoomByID(ctx, s.db, id)
+}
+
+func liveRoomByID(ctx context.Context, querier rowQuerier, id booking.RoomID) (booking.Room, error) {
+	room, err := scanRoom(querier.QueryRowContext(ctx, liveRoomsQuery+` AND id = ?`, string(id)))
 	if errors.Is(err, sql.ErrNoRows) {
 		return booking.Room{}, booking.ErrRoomNotFound
 	}

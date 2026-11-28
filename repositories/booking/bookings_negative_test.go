@@ -10,37 +10,122 @@ import (
 	"roombooking/services/booking"
 )
 
-func TestBookReturnsNotBuiltAndNeverDecides(t *testing.T) {
+var errRefusedByRule = errors.New("test: refused by rule")
+
+func TestBookLeavesNoRowWhenDecideRefuses(t *testing.T) {
 	fixture := openTestStore(t)
+	seedAccounts(t, fixture.db, "account-b")
+	mustCreateRoom(t, fixture.store, "room-1", "Meeting", 2)
+	write := booking.BookingWrite{
+		Booking: newBookingFor("booking-1", "room-1", accounts.AccountID("account-b"), slotAt(10)),
+		Decide:  func(booking.SlotView) error { return errRefusedByRule },
+	}
+
+	if err := fixture.store.Book(context.Background(), write); err != errRefusedByRule {
+		t.Fatalf("Book error = %v, want the Decide error unchanged", err)
+	}
+	if count := storedBookingCount(t, fixture.db, `SELECT COUNT(*) FROM bookings`); count != 0 {
+		t.Fatalf("stored bookings = %d, want 0", count)
+	}
+}
+
+func TestBookRefusesMissingOrDeletedRoomWithoutDeciding(t *testing.T) {
+	rooms := []struct {
+		label  string
+		roomID booking.RoomID
+		setup  func(t *testing.T, fixture testStore)
+	}{
+		{
+			label:  "missing room",
+			roomID: "room-missing",
+			setup:  func(t *testing.T, fixture testStore) {},
+		},
+		{
+			label:  "deleted room",
+			roomID: "room-1",
+			setup: func(t *testing.T, fixture testStore) {
+				mustCreateRoom(t, fixture.store, "room-1", "Meeting", 2)
+				mustSoftDeleteRoom(t, fixture.db, "room-1")
+			},
+		},
+	}
+	for _, row := range rooms {
+		t.Run(row.label, func(t *testing.T) {
+			fixture := openTestStore(t)
+			seedAccounts(t, fixture.db, "account-b")
+			row.setup(t, fixture)
+			decided := false
+			write := booking.BookingWrite{
+				Booking: newBookingFor("booking-1", row.roomID, accounts.AccountID("account-b"), slotAt(10)),
+				Decide: func(booking.SlotView) error {
+					decided = true
+					return nil
+				},
+			}
+
+			if err := fixture.store.Book(context.Background(), write); !errors.Is(err, booking.ErrRoomNotFound) {
+				t.Fatalf("Book error = %v, want ErrRoomNotFound", err)
+			}
+			if decided {
+				t.Fatal("Book called Decide for a room that is not live")
+			}
+		})
+	}
+}
+
+func TestBookMapsSecondHourBookingToAlreadyBooked(t *testing.T) {
+	fixture := openTestStore(t)
+	seedAccounts(t, fixture.db, "account-a")
+	mustCreateRoom(t, fixture.store, "room-1", "Meeting", 2)
+	mustCreateRoom(t, fixture.store, "room-2", "Lab", 2)
+	mustInsertBooking(t, fixture.db, bookingFixture{
+		id: "booking-1", roomID: "room-1", accountID: "account-a", startSeconds: slotAt(10).Unix(), state: "confirmed",
+	})
+	write := booking.BookingWrite{
+		Booking: newBookingFor("booking-2", "room-2", accounts.AccountID("account-a"), slotAt(10)),
+		Decide:  func(booking.SlotView) error { return nil },
+	}
+
+	if err := fixture.store.Book(context.Background(), write); !errors.Is(err, booking.ErrAlreadyBookedThisHour) {
+		t.Fatalf("Book error = %v, want ErrAlreadyBookedThisHour from the unique index", err)
+	}
+	if count := storedBookingCount(t, fixture.db, `SELECT COUNT(*) FROM bookings WHERE id = ?`, "booking-2"); count != 0 {
+		t.Fatalf("stored bookings for booking-2 = %d, want 0", count)
+	}
+}
+
+func TestBookReturnsStorageBusyWhileWriteLockIsHeld(t *testing.T) {
+	fixture := openTestStore(t)
+	seedAccounts(t, fixture.db, "account-b")
+	mustCreateRoom(t, fixture.store, "room-1", "Meeting", 2)
+	holdWriteLock(t, fixture.path)
 	decided := false
 	write := booking.BookingWrite{
-		Booking: booking.Booking{ID: "booking-1", RoomID: "room-1"},
+		Booking: newBookingFor("booking-1", "room-1", accounts.AccountID("account-b"), slotAt(10)),
 		Decide: func(booking.SlotView) error {
 			decided = true
 			return nil
 		},
 	}
 
-	err := fixture.store.Book(context.Background(), write)
-	if !errors.Is(err, ErrBookingsNotBuilt) {
-		t.Fatalf("Book error = %v, want ErrBookingsNotBuilt", err)
+	results := callsWithin(t, 15*time.Second, []func() error{
+		func() error { return fixture.store.Book(context.Background(), write) },
+	})
+
+	if !errors.Is(results[0], booking.ErrStorageBusy) {
+		t.Fatalf("Book error = %v, want ErrStorageBusy", results[0])
 	}
 	if decided {
-		t.Fatal("Book called Decide on the placeholder")
+		t.Fatal("Book called Decide without the write lock")
 	}
 }
 
-func TestBookingReadsReturnNotBuilt(t *testing.T) {
+func TestCreateRoomMapsDuplicateLiveNameToNameTaken(t *testing.T) {
 	fixture := openTestStore(t)
-	from := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
-	to := from.AddDate(0, 0, 1)
+	mustCreateRoom(t, fixture.store, "room-1", "Meeting", 2)
 
-	_, roomErr := fixture.store.ConfirmedBookingsInRoom(context.Background(), "room-1", from, to)
-	if !errors.Is(roomErr, ErrBookingsNotBuilt) {
-		t.Fatalf("ConfirmedBookingsInRoom error = %v, want ErrBookingsNotBuilt", roomErr)
-	}
-	_, ownErr := fixture.store.BookingsOf(context.Background(), accounts.AccountID("account-1"), from, to)
-	if !errors.Is(ownErr, ErrBookingsNotBuilt) {
-		t.Fatalf("BookingsOf error = %v, want ErrBookingsNotBuilt", ownErr)
+	err := fixture.store.CreateRoom(context.Background(), testRoom("room-2", "MEETING"))
+	if !errors.Is(err, booking.ErrRoomNameTaken) {
+		t.Fatalf("CreateRoom error = %v, want ErrRoomNameTaken", err)
 	}
 }

@@ -58,6 +58,34 @@ func testRoom(id booking.RoomID, name string) booking.Room {
 	}
 }
 
+func insertAccountRow(t *testing.T, db *sql.DB, id string) {
+	t.Helper()
+	_, err := db.ExecContext(context.Background(),
+		`INSERT INTO accounts (id, email, role, password_hash, created_at) VALUES (?, ?, 'member', 'hash', 0)`,
+		id, id+"@example.test")
+	if err != nil {
+		t.Fatalf("insert account %s: %v", id, err)
+	}
+}
+
+type bookingFixture struct {
+	id               string
+	roomID           string
+	accountID        string
+	startSeconds     int64
+	state            string
+	createdSeconds   int64
+	cancelledSeconds sql.NullInt64
+}
+
+func insertBookingRow(db *sql.DB, row bookingFixture) error {
+	_, err := db.ExecContext(context.Background(),
+		`INSERT INTO bookings (id, room_id, account_id, start_at, state, created_at, cancelled_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		row.id, row.roomID, row.accountID, row.startSeconds, row.state, row.createdSeconds, row.cancelledSeconds)
+	return err
+}
+
 func holdWriteLock(t *testing.T, path string) {
 	t.Helper()
 	holder, err := sqlite.Open(context.Background(), path)
