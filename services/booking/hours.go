@@ -6,8 +6,8 @@ import (
 )
 
 const (
-	firstHour Hour = 0
-	lastHour  Hour = 24
+	FirstHour Hour = 0
+	LastHour  Hour = 24
 )
 
 var weekdaysInOrder = []time.Weekday{
@@ -40,7 +40,7 @@ func checkOpeningHours(hours OpeningHours) []FieldProblem {
 }
 
 func (h DayHours) isValid() bool {
-	return firstHour <= h.Open && h.Open < h.Close && h.Close <= lastHour
+	return FirstHour <= h.Open && h.Open < h.Close && h.Close <= LastHour
 }
 
 func openingHoursField(day time.Weekday) string {

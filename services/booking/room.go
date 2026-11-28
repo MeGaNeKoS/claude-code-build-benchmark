@@ -15,6 +15,10 @@ const (
 
 type RoomID string
 
+func RoomNameKey(name string) string {
+	return strings.ToLower(name)
+}
+
 type RoomInput struct {
 	Name     string
 	Capacity int
