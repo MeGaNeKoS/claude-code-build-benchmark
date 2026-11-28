@@ -66,6 +66,10 @@ var sentinelProblems = []struct {
 	{booking.ErrBookingNotFound, BookingNotFound, "no booking of yours has this ID"},
 	{booking.ErrBookingCancelled, BookingCancelled, "the booking is already cancelled"},
 	{booking.ErrRescheduleUnchanged, RescheduleUnchanged, "the move keeps the same room and start"},
+	{booking.ErrSlotHasFreeSeats, SlotHasFreeSeats, "the slot has a free seat, book it directly"},
+	{booking.ErrAlreadyWaiting, AlreadyWaiting, "you already wait for this slot"},
+	{booking.ErrEntryNotFound, EntryNotFound, "no waiting entry of yours has this ID"},
+	{booking.ErrEntryNotWaiting, EntryNotWaiting, "the waiting entry has already ended"},
 }
 
 type ProblemCode struct {
@@ -104,6 +108,10 @@ var (
 	BookingNotFound       = ProblemCode{Code: "booking_not_found", Title: "Booking not found", Status: http.StatusNotFound}
 	BookingCancelled      = ProblemCode{Code: "booking_cancelled", Title: "Booking cancelled", Status: http.StatusConflict}
 	RescheduleUnchanged   = ProblemCode{Code: "reschedule_unchanged", Title: "Reschedule unchanged", Status: http.StatusUnprocessableEntity}
+	SlotHasFreeSeats      = ProblemCode{Code: "slot_has_free_seats", Title: "Slot has free seats", Status: http.StatusConflict}
+	AlreadyWaiting        = ProblemCode{Code: "already_waiting", Title: "Already waiting", Status: http.StatusConflict}
+	EntryNotFound         = ProblemCode{Code: "entry_not_found", Title: "Entry not found", Status: http.StatusNotFound}
+	EntryNotWaiting       = ProblemCode{Code: "entry_not_waiting", Title: "Entry not waiting", Status: http.StatusConflict}
 )
 
 type FieldError struct {

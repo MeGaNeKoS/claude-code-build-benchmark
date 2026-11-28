@@ -29,6 +29,10 @@ type WaitingEntry struct {
 	EndedAt  time.Time
 }
 
+func (e WaitingEntry) End() time.Time {
+	return e.Start.Add(slotLength)
+}
+
 type EntryListing struct {
 	Entry    WaitingEntry
 	RoomName string
