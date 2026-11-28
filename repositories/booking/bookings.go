@@ -17,7 +17,7 @@ const (
 
 	confirmedInRoomAtStartQuery = `SELECT COUNT(*) FROM bookings WHERE room_id = ? AND start_at = ? AND state = 'confirmed'`
 
-	accountHoldsStartQuery = `SELECT COUNT(*) FROM bookings WHERE account_id = ? AND start_at = ? AND state = 'confirmed'`
+	accountHoldsStartQuery = `SELECT COUNT(*) FROM bookings WHERE account_id = ? AND start_at = ? AND state = 'confirmed' AND id <> ?`
 
 	confirmedInRoomBetweenQuery = `SELECT ` + bookingColumns + ` FROM bookings
 		WHERE room_id = ? AND state = 'confirmed' AND start_at >= ? AND start_at < ?
@@ -73,7 +73,7 @@ func loadSlotView(ctx context.Context, tx *sql.Tx, b booking.Booking) (booking.S
 	if err != nil {
 		return booking.SlotView{}, err
 	}
-	holding, err := countRows(ctx, tx, accountHoldsStartQuery, string(b.Account), b.Start.Unix())
+	holding, err := countRows(ctx, tx, accountHoldsStartQuery, string(b.Account), b.Start.Unix(), string(b.ID))
 	if err != nil {
 		return booking.SlotView{}, err
 	}
@@ -92,6 +92,10 @@ func insertBooking(ctx context.Context, tx *sql.Tx, b booking.Booking) error {
 	_, err := tx.ExecContext(ctx, insertBookingQuery,
 		string(b.ID), string(b.RoomID), string(b.Account), b.Start.Unix(), string(b.State),
 		b.CreatedAt.Unix(), nullableSeconds(b.CancelledAt))
+	return bookingWriteError(err)
+}
+
+func bookingWriteError(err error) error {
 	if sqlite.IsUniqueViolation(err) {
 		return booking.ErrAlreadyBookedThisHour
 	}
