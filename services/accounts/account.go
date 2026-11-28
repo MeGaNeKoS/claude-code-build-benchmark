@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/mail"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -30,6 +31,7 @@ type Account struct {
 	Email        Email
 	Role         Role
 	PasswordHash PasswordHash
+	CreatedAt    time.Time
 }
 
 type Caller struct {

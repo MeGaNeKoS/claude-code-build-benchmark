@@ -22,6 +22,9 @@ func TestSignUpStoresMemberAccountWithVerifiableHashAndOpensNoSession(t *testing
 	if stored.ID != account.ID || stored.Role != RoleMember {
 		t.Fatalf("stored account = %+v, returned %+v; want the same member account", stored, account)
 	}
+	if !account.CreatedAt.Equal(testStart) {
+		t.Fatalf("CreatedAt = %v, want %v", account.CreatedAt, testStart)
+	}
 	matches, err := service.verifyPassword(ctx, stored.PasswordHash, "correct horse battery")
 	if err != nil || !matches {
 		t.Fatalf("stored hash verifies = %v, %v; want true, nil", matches, err)

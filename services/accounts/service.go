@@ -80,7 +80,7 @@ func (s *Service) SignUp(ctx context.Context, emailText, password string) (Accou
 	if err != nil {
 		return Account{}, err
 	}
-	account := Account{ID: id, Email: email, Role: RoleMember, PasswordHash: hash}
+	account := Account{ID: id, Email: email, Role: RoleMember, PasswordHash: hash, CreatedAt: s.now()}
 	if err := s.store.CreateAccount(ctx, account); err != nil {
 		return Account{}, err
 	}
