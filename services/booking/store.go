@@ -27,4 +27,7 @@ type Store interface {
 	DeleteRoom(ctx context.Context, del RoomDelete) error
 	CancelBooking(ctx context.Context, cancel BookingCancel) (Booking, error)
 	RescheduleBooking(ctx context.Context, move BookingMove) (Booking, error)
+	JoinWaitlist(ctx context.Context, join EntryJoin) error
+	WithdrawEntry(ctx context.Context, withdraw EntryWithdraw) (WaitingEntry, error)
+	EntriesOf(ctx context.Context, account accounts.AccountID, from, to time.Time) ([]EntryListing, error)
 }

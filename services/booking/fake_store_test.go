@@ -16,6 +16,8 @@ type fakeStore struct {
 	bookingsOfCalls int
 	replaces        []RoomReplace
 	deletes         []RoomDelete
+	entries         []WaitingEntry
+	entriesOfCalls  int
 }
 
 func (f *fakeStore) CreateRoom(_ context.Context, room Room) error {
