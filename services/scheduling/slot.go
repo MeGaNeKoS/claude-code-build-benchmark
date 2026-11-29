@@ -32,7 +32,7 @@ func parseSlotStart(raw time.Time, location *time.Location) (SlotStart, error) {
 }
 
 func checkSlotTiming(slot SlotStart, now time.Time, location *time.Location) error {
-	if !slot.at.After(now) {
+	if isSlotStarted(slot, now) {
 		return ErrSlotStarted
 	}
 	horizon := now.In(location).AddDate(0, 0, bookingHorizonDays)
@@ -40,6 +40,10 @@ func checkSlotTiming(slot SlotStart, now time.Time, location *time.Location) err
 		return ErrSlotBeyondHorizon
 	}
 	return nil
+}
+
+func isSlotStarted(slot SlotStart, now time.Time) bool {
+	return !slot.at.After(now)
 }
 
 func isWithinOpeningHours(hours OpeningHours, slot SlotStart, location *time.Location) bool {

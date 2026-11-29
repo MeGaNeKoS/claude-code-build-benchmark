@@ -25,6 +25,8 @@ type WriteTx interface {
 	HoldsBookingAt(ctx context.Context, account accounts.AccountID, slot SlotStart) (bool, error)
 	CountConfirmed(ctx context.Context, room RoomID, slot SlotStart) (int, error)
 	InsertBooking(ctx context.Context, booking NewBooking) (Booking, error)
+	FindBooking(ctx context.Context, id BookingID) (Booking, error)
+	SaveCancellation(ctx context.Context, booking Booking) error
 }
 
 type ServiceConfig struct {
@@ -142,6 +144,38 @@ func (s *Service) Book(ctx context.Context, caller accounts.Caller, input Bookin
 		return bookErr
 	})
 	return booking, err
+}
+
+func (s *Service) Cancel(ctx context.Context, caller accounts.Caller, id BookingID) (Booking, error) {
+	var cancelled Booking
+	err := s.store.InWriteTx(ctx, func(tx WriteTx) error {
+		var cancelErr error
+		cancelled, cancelErr = s.cancelInTx(ctx, tx, caller.AccountID, id)
+		return cancelErr
+	})
+	return cancelled, err
+}
+
+func (s *Service) cancelInTx(ctx context.Context, tx WriteTx, account accounts.AccountID, id BookingID) (Booking, error) {
+	now := s.now()
+	booking, err := tx.FindBooking(ctx, id)
+	if err != nil {
+		return Booking{}, err
+	}
+	if booking.AccountID != account {
+		return Booking{}, ErrBookingNotFound
+	}
+	cancelled, err := booking.cancelled(now)
+	if err != nil {
+		return Booking{}, err
+	}
+	if isSlotStarted(booking.Slot, now) {
+		return Booking{}, ErrSlotStarted
+	}
+	if err = tx.SaveCancellation(ctx, cancelled); err != nil {
+		return Booking{}, err
+	}
+	return cancelled, nil
 }
 
 func (s *Service) bookInTx(ctx context.Context, tx WriteTx, account accounts.AccountID, roomID RoomID, slot SlotStart) (Booking, error) {

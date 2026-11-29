@@ -32,6 +32,15 @@ const holdsBookingSQL = `SELECT EXISTS (
 SELECT 1 FROM bookings
 WHERE account_id = ? AND slot_start = ? AND status = 'confirmed')`
 
+const findBookingSQL = `SELECT bookings.id, bookings.room_id, rooms.name, bookings.account_id, bookings.slot_start,
+bookings.status, bookings.created_at, bookings.cancelled_at
+FROM bookings
+JOIN rooms ON rooms.id = bookings.room_id
+WHERE bookings.id = ?`
+
+const saveCancellationSQL = `UPDATE bookings SET status = 'cancelled', cancelled_at = ?
+WHERE id = ? AND status = 'confirmed'`
+
 type writeTx struct {
 	tx *sql.Tx
 }
@@ -108,8 +117,57 @@ func scanAccountBooking(rows *sql.Rows, account accounts.AccountID) (scheduling.
 	}, nil
 }
 
+type rowScanner interface {
+	Scan(dest ...any) error
+}
+
+func scanBooking(row rowScanner) (scheduling.Booking, error) {
+	var id, roomID, accountID, slotStart, createdAt int64
+	var roomName, status string
+	var cancelledAt sql.NullInt64
+	if err := row.Scan(&id, &roomID, &roomName, &accountID, &slotStart, &status, &createdAt, &cancelledAt); err != nil {
+		return scheduling.Booking{}, err
+	}
+	booking := scheduling.Booking{
+		ID:        scheduling.BookingID(id),
+		RoomID:    scheduling.RoomID(roomID),
+		RoomName:  scheduling.RoomName(roomName),
+		AccountID: accounts.AccountID(accountID),
+		Slot:      scheduling.StoredSlotStart(time.Unix(slotStart, 0)),
+		Status:    scheduling.BookingStatus(status),
+		CreatedAt: time.Unix(createdAt, 0).UTC(),
+	}
+	if cancelledAt.Valid {
+		booking.CancelledAt = time.Unix(cancelledAt.Int64, 0).UTC()
+	}
+	return booking, nil
+}
+
 func (t writeTx) FindRoom(ctx context.Context, id scheduling.RoomID) (scheduling.Room, error) {
 	return findRoom(ctx, t.tx, id)
+}
+
+func (t writeTx) FindBooking(ctx context.Context, id scheduling.BookingID) (scheduling.Booking, error) {
+	booking, err := scanBooking(t.tx.QueryRowContext(ctx, findBookingSQL, int64(id)))
+	if errors.Is(err, sql.ErrNoRows) {
+		return scheduling.Booking{}, scheduling.ErrBookingNotFound
+	}
+	return booking, err
+}
+
+func (t writeTx) SaveCancellation(ctx context.Context, booking scheduling.Booking) error {
+	result, err := t.tx.ExecContext(ctx, saveCancellationSQL, booking.CancelledAt.Unix(), int64(booking.ID))
+	if err != nil {
+		return err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected != 1 {
+		return scheduling.ErrBookingCancelled
+	}
+	return nil
 }
 
 func (t writeTx) HoldsBookingAt(ctx context.Context, account accounts.AccountID, slot scheduling.SlotStart) (bool, error) {

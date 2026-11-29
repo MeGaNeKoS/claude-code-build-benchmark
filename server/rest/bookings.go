@@ -2,6 +2,7 @@ package rest
 
 import (
 	"net/http"
+	"strconv"
 	"time"
 
 	"roombooking/services/accounts"
@@ -9,8 +10,12 @@ import (
 )
 
 const (
-	bookingsPath   = "/bookings"
-	myBookingsPath = "/me/bookings"
+	bookingsPath             = "/bookings"
+	myBookingsPath           = "/me/bookings"
+	bookingCancelPathPattern = bookingsPath + "/{id}/cancel"
+	bookingIDParam           = "id"
+	bookingIDBits            = 63
+	bookingCancelSegment     = "cancel"
 )
 
 type myBookingsResponse struct {
@@ -79,6 +84,30 @@ func handleMyBookings(service *scheduling.Service, location *time.Location) call
 			return
 		}
 		writeJSON(w, r, http.StatusOK, myBookingsResponse{Bookings: toBookingResponses(bookings, location)})
+	}
+}
+
+func parseBookingID(raw string) (scheduling.BookingID, error) {
+	id, err := strconv.ParseUint(raw, 10, bookingIDBits)
+	if err != nil || id == 0 || strconv.FormatUint(id, 10) != raw {
+		return 0, scheduling.ErrBookingNotFound
+	}
+	return scheduling.BookingID(id), nil
+}
+
+func handleCancel(service *scheduling.Service, location *time.Location) callerHandler {
+	return func(w http.ResponseWriter, r *http.Request, caller accounts.Caller) {
+		id, err := parseBookingID(r.PathValue(bookingIDParam))
+		if err != nil {
+			WriteProblem(w, r, err)
+			return
+		}
+		booking, err := service.Cancel(r.Context(), caller, id)
+		if err != nil {
+			WriteProblem(w, r, err)
+			return
+		}
+		writeJSON(w, r, http.StatusOK, toBookingResponse(booking, location))
 	}
 }
 

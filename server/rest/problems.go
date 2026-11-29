@@ -143,6 +143,18 @@ var (
 		Status: http.StatusConflict,
 		Type:   "urn:roombooking:problem:slot-full",
 	}
+	BookingNotFound = ProblemCode{
+		Code:   "booking_not_found",
+		Title:  "Booking not found",
+		Status: http.StatusNotFound,
+		Type:   "urn:roombooking:problem:booking-not-found",
+	}
+	BookingCancelled = ProblemCode{
+		Code:   "booking_cancelled",
+		Title:  "Booking cancelled",
+		Status: http.StatusConflict,
+		Type:   "urn:roombooking:problem:booking-cancelled",
+	}
 )
 
 type FieldError struct {
@@ -265,6 +277,10 @@ func schedulingAppError(err error) *AppError {
 		return NewAppError(AlreadyBookedThatHour, "you already hold a booking at this hour")
 	case errors.Is(err, scheduling.ErrSlotFull):
 		return NewAppError(SlotFull, "this slot has no seats left")
+	case errors.Is(err, scheduling.ErrBookingNotFound):
+		return NewAppError(BookingNotFound, "no booking of yours matches this id")
+	case errors.Is(err, scheduling.ErrBookingCancelled):
+		return NewAppError(BookingCancelled, "this booking is already cancelled")
 	}
 	return nil
 }

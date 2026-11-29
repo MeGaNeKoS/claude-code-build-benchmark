@@ -16,6 +16,9 @@ var (
 	ErrOutsideOpeningHours   = errors.New("outside opening hours")
 	ErrAlreadyBookedThatHour = errors.New("already booked that hour")
 	ErrSlotFull              = errors.New("slot full")
+
+	ErrBookingNotFound  = errors.New("booking not found")
+	ErrBookingCancelled = errors.New("booking cancelled")
 )
 
 type FieldProblem struct {

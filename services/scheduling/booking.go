@@ -26,6 +26,15 @@ type Booking struct {
 	CancelledAt time.Time
 }
 
+func (b Booking) cancelled(at time.Time) (Booking, error) {
+	if b.Status != BookingConfirmed {
+		return Booking{}, ErrBookingCancelled
+	}
+	b.Status = BookingCancelled
+	b.CancelledAt = at.UTC()
+	return b, nil
+}
+
 type BookingInput struct {
 	RoomID    RoomID
 	SlotStart time.Time
