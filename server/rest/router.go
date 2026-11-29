@@ -25,6 +25,7 @@ func NewHandler(deps Dependencies) http.Handler {
 	health := healthHandler{database: deps.Readiness, logger: deps.Logger, shuttingDown: deps.ShuttingDown}
 	signUps := accountsHandler{service: deps.Accounts, logger: deps.Logger, location: deps.Location}
 	rooms := roomsHandler{service: deps.Rooms, logger: deps.Logger}
+	bookings := bookingsHandler{service: deps.Rooms, logger: deps.Logger, location: deps.Location}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", health.serveLiveness)
 	mux.HandleFunc("GET /readyz", health.serveReadiness)
@@ -35,6 +36,7 @@ func NewHandler(deps Dependencies) http.Handler {
 	mux.HandleFunc("POST /v1/rooms", signUps.signedIn(rooms.create))
 	mux.HandleFunc("GET /v1/rooms", signUps.signedIn(rooms.list))
 	mux.HandleFunc("GET /v1/rooms/{roomID}", signUps.signedIn(rooms.get))
+	mux.HandleFunc("POST /v1/bookings", signUps.signedIn(bookings.create))
 
 	handler := routeOrProblem(mux, deps.Logger)
 	handler = withBodyLimit(deps.Logger, handler)

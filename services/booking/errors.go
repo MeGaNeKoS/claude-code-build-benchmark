@@ -3,9 +3,15 @@ package booking
 import "errors"
 
 var (
-	ErrAdminOnly     = errors.New("only an admin may do this")
-	ErrRoomNotFound  = errors.New("no live room has this id")
-	ErrRoomNameTaken = errors.New("a live room already has this name")
+	ErrAdminOnly             = errors.New("only an admin may do this")
+	ErrRoomNotFound          = errors.New("no live room has this id")
+	ErrRoomNameTaken         = errors.New("a live room already has this name")
+	ErrStartNotOnTheHour     = errors.New("the start is not on a local hour")
+	ErrSlotStarted           = errors.New("the slot has already started")
+	ErrBeyondBookingWindow   = errors.New("the slot is further ahead than the booking window")
+	ErrOutsideOpeningHours   = errors.New("the room is not open for this slot")
+	ErrSlotFull              = errors.New("the slot has no seat left")
+	ErrAlreadyBookedThisHour = errors.New("the person already holds a booking for this hour")
 )
 
 type FieldError struct {

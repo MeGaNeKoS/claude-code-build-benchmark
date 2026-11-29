@@ -36,6 +36,12 @@ const (
 	adminOnlyDetail             = "only an admin may do this"
 	roomNotFoundDetail          = "no live room has this id"
 	roomNameTakenDetail         = "a live room already has this name"
+	startNotOnTheHourDetail     = "the start must be on a whole local hour"
+	slotStartedDetail           = "the slot has already started"
+	beyondBookingWindowDetail   = "the slot is further ahead than the booking window allows"
+	outsideOpeningHoursDetail   = "the room is not open for this slot"
+	slotFullDetail              = "the slot has no seat left"
+	alreadyBookedThisHourDetail = "you already hold a booking for this hour"
 )
 
 type problemCode struct {
@@ -60,7 +66,26 @@ var (
 	adminOnly             = problemCode{code: "admin_only", title: "Admin only", status: http.StatusForbidden}
 	roomNotFound          = problemCode{code: "room_not_found", title: "Room not found", status: http.StatusNotFound}
 	roomNameTaken         = problemCode{code: "room_name_taken", title: "Room name taken", status: http.StatusConflict}
+	startNotOnTheHour     = problemCode{code: "start_not_on_the_hour", title: "Start not on the hour", status: http.StatusUnprocessableEntity}
+	slotStarted           = problemCode{code: "slot_started", title: "Slot started", status: http.StatusUnprocessableEntity}
+	beyondBookingWindow   = problemCode{code: "beyond_booking_window", title: "Beyond booking window", status: http.StatusUnprocessableEntity}
+	outsideOpeningHours   = problemCode{code: "outside_opening_hours", title: "Outside opening hours", status: http.StatusUnprocessableEntity}
+	slotFull              = problemCode{code: "slot_full", title: "Slot full", status: http.StatusConflict}
+	alreadyBookedThisHour = problemCode{code: "already_booked_this_hour", title: "Already booked this hour", status: http.StatusConflict}
 )
+
+var bookingRefusals = []struct {
+	err     error
+	problem problemCode
+	detail  string
+}{
+	{booking.ErrStartNotOnTheHour, startNotOnTheHour, startNotOnTheHourDetail},
+	{booking.ErrSlotStarted, slotStarted, slotStartedDetail},
+	{booking.ErrBeyondBookingWindow, beyondBookingWindow, beyondBookingWindowDetail},
+	{booking.ErrOutsideOpeningHours, outsideOpeningHours, outsideOpeningHoursDetail},
+	{booking.ErrSlotFull, slotFull, slotFullDetail},
+	{booking.ErrAlreadyBookedThisHour, alreadyBookedThisHour, alreadyBookedThisHourDetail},
+}
 
 func (c problemCode) typeURI() string {
 	return problemTypePrefix + strings.ReplaceAll(c.code, "_", "-")
@@ -138,6 +163,11 @@ func toProblem(err error) *problemError {
 	}
 	if errors.Is(err, booking.ErrRoomNameTaken) {
 		return newProblem(roomNameTaken, roomNameTakenDetail)
+	}
+	for _, refusal := range bookingRefusals {
+		if errors.Is(err, refusal.err) {
+			return newProblem(refusal.problem, refusal.detail)
+		}
 	}
 	return nil
 }

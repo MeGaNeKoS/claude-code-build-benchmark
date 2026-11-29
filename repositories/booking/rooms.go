@@ -79,7 +79,7 @@ func (s *Store) ListLiveRooms(ctx context.Context) ([]booking.Room, error) {
 		return nil, err
 	}
 	for index := range rooms {
-		hours, err := s.loadHours(ctx, rooms[index].ID)
+		hours, err := loadHours(ctx, s.db, rooms[index].ID)
 		if err != nil {
 			return nil, err
 		}
@@ -110,9 +110,13 @@ func (s *Store) scanLiveRooms(ctx context.Context) (rooms []booking.Room, err er
 }
 
 func (s *Store) FindLiveRoom(ctx context.Context, id booking.RoomID) (booking.Room, error) {
+	return findLiveRoom(ctx, s.db, id)
+}
+
+func findLiveRoom(ctx context.Context, q querier, id booking.RoomID) (booking.Room, error) {
 	var room booking.Room
 	var rawID int64
-	err := s.db.QueryRowContext(ctx, findLiveRoomQuery, int64(id)).Scan(&rawID, &room.Name, &room.Capacity)
+	err := q.QueryRowContext(ctx, findLiveRoomQuery, int64(id)).Scan(&rawID, &room.Name, &room.Capacity)
 	if errors.Is(err, sql.ErrNoRows) {
 		return booking.Room{}, booking.ErrRoomNotFound
 	}
@@ -120,18 +124,18 @@ func (s *Store) FindLiveRoom(ctx context.Context, id booking.RoomID) (booking.Ro
 		return booking.Room{}, fmt.Errorf("find live room: %w", err)
 	}
 	room.ID = booking.RoomID(rawID)
-	room.Hours, err = s.loadHours(ctx, room.ID)
+	room.Hours, err = loadHours(ctx, q, room.ID)
 	if err != nil {
 		return booking.Room{}, err
 	}
 	return room, nil
 }
 
-func (s *Store) loadHours(ctx context.Context, id booking.RoomID) (hours booking.WeeklyHours, err error) {
+func loadHours(ctx context.Context, q querier, id booking.RoomID) (hours booking.WeeklyHours, err error) {
 	for index := range hours {
 		hours[index].Closed = true
 	}
-	rows, err := s.db.QueryContext(ctx, roomHoursQuery, int64(id))
+	rows, err := q.QueryContext(ctx, roomHoursQuery, int64(id))
 	if err != nil {
 		return hours, fmt.Errorf("load room hours: %w", err)
 	}
