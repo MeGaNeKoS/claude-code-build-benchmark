@@ -239,7 +239,11 @@ func dayHoursResponseFrom(day booking.DayHours) *dayHoursResponse {
 }
 
 func parseRoomID(r *http.Request) (booking.RoomID, error) {
-	value, err := strconv.ParseInt(r.PathValue(roomIDPathValue), 10, 64)
+	return parseRoomIDValue(r.PathValue(roomIDPathValue))
+}
+
+func parseRoomIDValue(raw string) (booking.RoomID, error) {
+	value, err := strconv.ParseInt(raw, 10, 64)
 	if err != nil || value <= 0 {
 		return 0, booking.ErrRoomNotFound
 	}

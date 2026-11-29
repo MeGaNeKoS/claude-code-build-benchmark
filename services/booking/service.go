@@ -21,6 +21,8 @@ type Store interface {
 	ListOwnConfirmedEndingAfter(ctx context.Context, user accounts.UserID, endsAfter time.Time) ([]OwnBooking, error)
 	SlotOccupancy(ctx context.Context, room RoomID, from, to time.Time) (map[int64][]accounts.UserID, error)
 	ListOwnWaitlistStartingAfter(ctx context.Context, user accounts.UserID, after time.Time) ([]OwnWaitlistEntry, error)
+	CheckRoomExists(ctx context.Context, id RoomID) error
+	EachBookingForExport(ctx context.Context, window ExportWindow, each func([]ExportRow) error) error
 }
 
 type EmailDirectory interface {

@@ -35,7 +35,7 @@ func (h bookingsHandler) dayView(w http.ResponseWriter, r *http.Request, caller 
 		writeProblem(w, r, h.logger, err)
 		return
 	}
-	date, err := parseDayDate(r.PathValue(dayDatePathValue))
+	date, err := parseDayDate(r.PathValue(dayDatePathValue), dateField)
 	if err != nil {
 		writeProblem(w, r, h.logger, err)
 		return
@@ -48,10 +48,10 @@ func (h bookingsHandler) dayView(w http.ResponseWriter, r *http.Request, caller 
 	h.writeBody(w, r, http.StatusOK, toDayViewResponse(view, h.location))
 }
 
-func parseDayDate(raw string) (booking.LocalDate, error) {
+func parseDayDate(raw, field string) (booking.LocalDate, error) {
 	parsed, err := time.Parse(dateLayout, raw)
 	if err != nil || parsed.Format(dateLayout) != raw {
-		return booking.LocalDate{}, &booking.ValidationError{Fields: []booking.FieldError{{Field: dateField, Reason: dateNotCalendarDetail}}}
+		return booking.LocalDate{}, &booking.ValidationError{Fields: []booking.FieldError{{Field: field, Reason: dateNotCalendarDetail}}}
 	}
 	return booking.LocalDate{Year: parsed.Year(), Month: parsed.Month(), Day: parsed.Day()}, nil
 }

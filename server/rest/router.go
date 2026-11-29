@@ -46,6 +46,7 @@ func NewHandler(deps Dependencies) http.Handler {
 	mux.HandleFunc("GET /v1/rooms/{roomID}/days/{date}", signUps.signedIn(bookings.dayView))
 	mux.HandleFunc("POST /v1/waitlist", signUps.signedIn(waitlist.join))
 	mux.HandleFunc("GET /v1/me/waitlist", signUps.signedIn(waitlist.listOwn))
+	mux.HandleFunc("GET /v1/admin/bookings.csv", signUps.signedIn(bookings.exportBookings))
 
 	handler := routeOrProblem(mux, deps.Logger)
 	handler = withBodyLimit(deps.Logger, handler)
