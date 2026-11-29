@@ -19,6 +19,19 @@ func releaseSeat(ctx context.Context, tx Tx, roomID RoomID, slot Slot, now time.
 	return promoteWaiters(ctx, tx, promotionRequest{room: room, slot: slot, now: now})
 }
 
+func promoteIntoNewSeats(ctx context.Context, tx Tx, room Room, now time.Time) error {
+	slots, err := tx.SlotsWithWaiters(ctx, room.ID, now)
+	if err != nil {
+		return err
+	}
+	for _, slot := range slots {
+		if err := promoteWaiters(ctx, tx, promotionRequest{room: room, slot: slot, now: now}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func promoteWaiters(ctx context.Context, tx Tx, request promotionRequest) error {
 	taken, err := tx.CountConfirmed(ctx, request.room.ID, request.slot)
 	if err != nil {

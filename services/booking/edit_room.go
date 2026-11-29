@@ -48,7 +48,8 @@ func (s *Service) EditRoom(ctx context.Context, caller accounts.Caller, edit Roo
 }
 
 func (s *Service) editRoomInTransaction(ctx context.Context, tx Tx, update RoomUpdate) (Room, error) {
-	if _, err := tx.FindLiveRoom(ctx, update.ID); err != nil {
+	previous, err := tx.FindLiveRoom(ctx, update.ID)
+	if err != nil {
 		return Room{}, err
 	}
 	futureCounts, err := tx.FutureConfirmedCounts(ctx, update.ID, s.clock())
@@ -58,7 +59,16 @@ func (s *Service) editRoomInTransaction(ctx context.Context, tx Tx, update RoomU
 	if affected := strandedBookings(futureCounts, update.Input, s.location); affected > 0 {
 		return Room{}, &RoomEditStrandsBookingsError{Affected: affected}
 	}
-	return tx.UpdateRoom(ctx, update)
+	updated, err := tx.UpdateRoom(ctx, update)
+	if err != nil {
+		return Room{}, err
+	}
+	if updated.Capacity > previous.Capacity {
+		if err := promoteIntoNewSeats(ctx, tx, updated, s.clock()); err != nil {
+			return Room{}, err
+		}
+	}
+	return updated, nil
 }
 
 func strandedBookings(counts map[int64]int, input RoomInput, location *time.Location) int {

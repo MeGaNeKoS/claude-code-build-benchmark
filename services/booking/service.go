@@ -42,6 +42,7 @@ type Tx interface {
 	InsertWaitlistEntry(ctx context.Context, entry WaitlistEntry) error
 	FirstWaiter(ctx context.Context, room RoomID, slot Slot) (WaitlistEntry, bool, error)
 	DeleteWaitlistEntry(ctx context.Context, entry WaitlistEntry) error
+	SlotsWithWaiters(ctx context.Context, room RoomID, after time.Time) ([]Slot, error)
 }
 
 type Service struct {

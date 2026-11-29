@@ -17,7 +17,27 @@ const (
 	ownWaitlistStartingAfterQuery = `SELECT w.room_id, r.name, w.user_id, w.slot_start, w.joined_at FROM waitlist_entries AS w JOIN rooms AS r ON r.id = w.room_id WHERE w.user_id = ? AND w.slot_start > ? AND r.deleted_at IS NULL ORDER BY w.slot_start, w.room_id`
 	firstWaiterQuery              = `SELECT room_id, user_id, slot_start, joined_at FROM waitlist_entries WHERE room_id = ? AND slot_start = ? ORDER BY joined_at, id LIMIT 1`
 	deleteWaitlistEntryQuery      = `DELETE FROM waitlist_entries WHERE room_id = ? AND user_id = ? AND slot_start = ?`
+	slotsWithWaitersQuery         = `SELECT DISTINCT slot_start FROM waitlist_entries WHERE room_id = ? AND slot_start > ? ORDER BY slot_start`
 )
+
+func (t *bookingTx) SlotsWithWaiters(ctx context.Context, room booking.RoomID, after time.Time) (slots []booking.Slot, err error) {
+	rows, err := t.tx.QueryContext(ctx, slotsWithWaitersQuery, int64(room), after.Unix())
+	if err != nil {
+		return nil, fmt.Errorf("list slots with waiters: %w", err)
+	}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+	for rows.Next() {
+		var slotStart int64
+		if err := rows.Scan(&slotStart); err != nil {
+			return nil, fmt.Errorf("scan slot with waiters: %w", err)
+		}
+		slots = append(slots, booking.SlotAt(slotStart))
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read slots with waiters: %w", err)
+	}
+	return slots, nil
+}
 
 func (t *bookingTx) FirstWaiter(ctx context.Context, room booking.RoomID, slot booking.Slot) (booking.WaitlistEntry, bool, error) {
 	entry, err := scanWaitlistEntry(t.tx.QueryRowContext(ctx, firstWaiterQuery, int64(room), slot.UnixStart()))
