@@ -3,12 +3,14 @@ package rest
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
 
 	accountsservice "roombooking/services/accounts"
+	schedulingservice "roombooking/services/scheduling"
 )
 
 const (
@@ -38,18 +40,24 @@ func newProblemCode(code string, title string, status int) ProblemCode {
 }
 
 var (
-	ProblemCodeRequestInvalid     = newProblemCode("request_invalid", "Request is invalid", http.StatusBadRequest)
-	ProblemCodeNotFound           = newProblemCode("not_found", "Not found", http.StatusNotFound)
-	ProblemCodeMethodNotAllowed   = newProblemCode("method_not_allowed", "Method not allowed", http.StatusMethodNotAllowed)
-	ProblemCodePayloadTooLarge    = newProblemCode("payload_too_large", "Payload too large", http.StatusRequestEntityTooLarge)
-	ProblemCodeStorageUnavailable = newProblemCode("storage_unavailable", "Storage unavailable", http.StatusServiceUnavailable)
-	ProblemCodeInternalError      = newProblemCode("internal_error", "Internal error", http.StatusInternalServerError)
-	ProblemCodeInvalidEmail       = newProblemCode("invalid_email", "Invalid email", http.StatusUnprocessableEntity)
-	ProblemCodePasswordLength     = newProblemCode("password_length", "Password length", http.StatusUnprocessableEntity)
-	ProblemCodeEmailTaken         = newProblemCode("email_taken", "Email taken", http.StatusConflict)
-	ProblemCodeInvalidCredentials = newProblemCode("invalid_credentials", "Invalid credentials", http.StatusUnauthorized)
-	ProblemCodeUnauthenticated    = newProblemCode("unauthenticated", "Unauthenticated", http.StatusUnauthorized)
-	ProblemCodeSignInLocked       = newProblemCode("sign_in_locked", "Sign in locked", http.StatusTooManyRequests)
+	ProblemCodeRequestInvalid      = newProblemCode("request_invalid", "Request is invalid", http.StatusBadRequest)
+	ProblemCodeNotFound            = newProblemCode("not_found", "Not found", http.StatusNotFound)
+	ProblemCodeMethodNotAllowed    = newProblemCode("method_not_allowed", "Method not allowed", http.StatusMethodNotAllowed)
+	ProblemCodePayloadTooLarge     = newProblemCode("payload_too_large", "Payload too large", http.StatusRequestEntityTooLarge)
+	ProblemCodeStorageUnavailable  = newProblemCode("storage_unavailable", "Storage unavailable", http.StatusServiceUnavailable)
+	ProblemCodeInternalError       = newProblemCode("internal_error", "Internal error", http.StatusInternalServerError)
+	ProblemCodeInvalidEmail        = newProblemCode("invalid_email", "Invalid email", http.StatusUnprocessableEntity)
+	ProblemCodePasswordLength      = newProblemCode("password_length", "Password length", http.StatusUnprocessableEntity)
+	ProblemCodeEmailTaken          = newProblemCode("email_taken", "Email taken", http.StatusConflict)
+	ProblemCodeInvalidCredentials  = newProblemCode("invalid_credentials", "Invalid credentials", http.StatusUnauthorized)
+	ProblemCodeUnauthenticated     = newProblemCode("unauthenticated", "Unauthenticated", http.StatusUnauthorized)
+	ProblemCodeSignInLocked        = newProblemCode("sign_in_locked", "Sign in locked", http.StatusTooManyRequests)
+	ProblemCodeAdminOnly           = newProblemCode("admin_only", "Admin only", http.StatusForbidden)
+	ProblemCodeInvalidRoomName     = newProblemCode("invalid_room_name", "Invalid room name", http.StatusUnprocessableEntity)
+	ProblemCodeInvalidCapacity     = newProblemCode("invalid_capacity", "Invalid capacity", http.StatusUnprocessableEntity)
+	ProblemCodeInvalidOpeningHours = newProblemCode("invalid_opening_hours", "Invalid opening hours", http.StatusUnprocessableEntity)
+	ProblemCodeRoomNameTaken       = newProblemCode("room_name_taken", "Room name taken", http.StatusConflict)
+	ProblemCodeRoomNotFound        = newProblemCode("room_not_found", "Room not found", http.StatusNotFound)
 )
 
 type FieldError struct {
@@ -138,7 +146,20 @@ func toAppError(err error) error {
 		appErr.RetryAfter = locked.RetryAfter
 		return appErr
 	}
+	var badHours *schedulingservice.InvalidOpeningHoursError
+	if errors.As(err, &badHours) {
+		return NewAppError(ProblemCodeInvalidOpeningHours,
+			fmt.Sprintf("The opening hours for %s are not valid: %s.", badHours.Weekday, badHours.Reason))
+	}
 	switch {
+	case errors.Is(err, schedulingservice.ErrInvalidRoomName):
+		return NewAppError(ProblemCodeInvalidRoomName, "The room name must be 1 to 100 characters after trimming spaces.")
+	case errors.Is(err, schedulingservice.ErrInvalidCapacity):
+		return NewAppError(ProblemCodeInvalidCapacity, "The capacity must be from 1 to 1000.")
+	case errors.Is(err, schedulingservice.ErrRoomNameTaken):
+		return NewAppError(ProblemCodeRoomNameTaken, "An active room already has this name.")
+	case errors.Is(err, schedulingservice.ErrRoomNotFound):
+		return NewAppError(ProblemCodeRoomNotFound, "No active room has this id.")
 	case errors.Is(err, accountsservice.ErrInvalidEmail):
 		return NewAppError(ProblemCodeInvalidEmail, "The email is not a plain address.")
 	case errors.Is(err, accountsservice.ErrPasswordLength):

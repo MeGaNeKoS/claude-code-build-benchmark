@@ -14,8 +14,10 @@ import (
 	"roombooking/infrastructure/config"
 	"roombooking/infrastructure/sqlite"
 	accountsstore "roombooking/repositories/accounts"
+	schedulingstore "roombooking/repositories/scheduling"
 	"roombooking/server/rest"
 	accountsservice "roombooking/services/accounts"
+	schedulingservice "roombooking/services/scheduling"
 )
 
 type Clock interface {
@@ -48,7 +50,8 @@ func Build(ctx context.Context, cfg config.Config, clock Clock, logger *slog.Log
 	if err := accounts.EnsureAdmin(ctx, admin); err != nil {
 		return nil, closeAfterBuildFailure(db, adminConfigError(err))
 	}
-	handler := rest.NewHandler(rest.Dependencies{Logger: logger, Readiness: db, Accounts: accounts})
+	scheduling := schedulingservice.NewService(schedulingstore.NewStore(db), clock)
+	handler := rest.NewHandler(rest.Dependencies{Logger: logger, Readiness: db, Accounts: accounts, Scheduling: scheduling})
 	return &Program{Handler: handler, db: db}, nil
 }
 

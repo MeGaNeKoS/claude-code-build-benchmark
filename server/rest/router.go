@@ -5,12 +5,14 @@ import (
 	"net/http"
 
 	accountsservice "roombooking/services/accounts"
+	schedulingservice "roombooking/services/scheduling"
 )
 
 type Dependencies struct {
-	Logger    *slog.Logger
-	Readiness ReadinessChecker
-	Accounts  *accountsservice.Service
+	Logger     *slog.Logger
+	Readiness  ReadinessChecker
+	Accounts   *accountsservice.Service
+	Scheduling *schedulingservice.Service
 }
 
 func NewHandler(deps Dependencies) http.Handler {
@@ -20,6 +22,9 @@ func NewHandler(deps Dependencies) http.Handler {
 	routes.HandleFunc("POST /accounts", signUpHandler(deps.Accounts))
 	routes.HandleFunc("POST /sessions", signInHandler(deps.Accounts))
 	routes.Handle("DELETE /sessions/current", requireSignedIn(deps.Accounts, signOutHandler(deps.Accounts)))
+	routes.Handle("POST /rooms", requireSignedIn(deps.Accounts, requireAdmin(createRoomHandler(deps.Scheduling))))
+	routes.Handle("GET /rooms", requireSignedIn(deps.Accounts, listRoomsHandler(deps.Scheduling)))
+	routes.Handle("GET /rooms/{room_id}", requireSignedIn(deps.Accounts, getRoomHandler(deps.Scheduling)))
 	return assignRequestID(logRequests(deps.Logger, recoverPanics(deps.Logger, limitBodies(routeOrRefuse(routes)))))
 }
 
