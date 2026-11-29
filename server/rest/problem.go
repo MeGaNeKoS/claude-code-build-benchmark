@@ -73,6 +73,7 @@ var (
 	ProblemCodeAlreadyWaiting            = newProblemCode("already_waiting", "Already waiting", http.StatusConflict)
 	ProblemCodeRoomChangeStrandsBookings = newProblemCode("room_change_strands_bookings", "Room change strands bookings", http.StatusConflict)
 	ProblemCodeRoomHasFutureBookings     = newProblemCode("room_has_future_bookings", "Room has future bookings", http.StatusConflict)
+	ProblemCodeInvalidDateRange          = newProblemCode("invalid_date_range", "Invalid date range", http.StatusUnprocessableEntity)
 )
 
 type FieldError struct {
@@ -194,6 +195,8 @@ func toAppError(err error) error {
 		return NewAppError(ProblemCodeRoomNotFound, "No active room has this id.")
 	case errors.Is(err, schedulingservice.ErrRoomHasFutureBookings):
 		return NewAppError(ProblemCodeRoomHasFutureBookings, "The room has confirmed bookings in slots not started. Cancel them before deleting the room.")
+	case errors.Is(err, schedulingservice.ErrInvalidDateRange):
+		return NewAppError(ProblemCodeInvalidDateRange, "from must not be after to, and the range can be at most 366 days.")
 	case errors.Is(err, schedulingservice.ErrSlotNotOnHour):
 		return NewAppError(ProblemCodeSlotNotOnHour, "The slot start must be a whole hour written with the system zone's offset.")
 	case errors.Is(err, schedulingservice.ErrSlotStarted):

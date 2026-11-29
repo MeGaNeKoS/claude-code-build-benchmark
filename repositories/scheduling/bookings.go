@@ -27,6 +27,12 @@ const unstartedConfirmedBookingsOfRoomSQL = `SELECT id, room_id, account_id, slo
 WHERE room_id = ? AND status = ? AND slot_start > ?
 ORDER BY slot_start, id`
 
+const bookingsForExportSQL = `SELECT b.id, b.room_id, b.account_id, b.slot_start, b.status, b.created_at, b.cancelled_at, r.name
+FROM bookings b
+JOIN rooms r ON r.id = b.room_id
+WHERE b.slot_start >= ? AND b.slot_start < ? AND (? IS NULL OR b.room_id = ?)
+ORDER BY b.slot_start, b.id`
+
 const confirmedBookingsOfAccountSQL = `SELECT b.id, b.room_id, b.account_id, b.slot_start, b.created_at, r.name
 FROM bookings b
 JOIN rooms r ON r.id = b.room_id
@@ -152,6 +158,35 @@ func (t *transaction) UnstartedConfirmedBookingsOfRoom(ctx context.Context, room
 	)
 }
 
+func (t *transaction) BookingsForExport(ctx context.Context, from, to time.Time, room *schedulingservice.RoomID) (bookings []schedulingservice.BookingWithRoom, err error) {
+	roomFilter := sql.NullInt64{}
+	if room != nil {
+		roomFilter = sql.NullInt64{Int64: int64(*room), Valid: true}
+	}
+	rows, err := t.tx.QueryContext(ctx, bookingsForExportSQL,
+		from.UTC().Unix(),
+		to.UTC().Unix(),
+		roomFilter,
+		roomFilter,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("list bookings for export: %w", err)
+	}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+
+	for rows.Next() {
+		listed, err := scanExportBooking(rows)
+		if err != nil {
+			return nil, err
+		}
+		bookings = append(bookings, listed)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read bookings for export: %w", err)
+	}
+	return bookings, nil
+}
+
 func (t *transaction) queryBookings(ctx context.Context, query string, args ...any) (bookings []schedulingservice.Booking, err error) {
 	rows, err := t.tx.QueryContext(ctx, query, args...)
 	if err != nil {
@@ -223,12 +258,29 @@ func scanBookingRecord(scanner rowScanner) (schedulingservice.Booking, error) {
 	if err := scanner.Scan(&id, &roomID, &accountID, &slotStart, &status, &createdAt, &cancelledAt); err != nil {
 		return schedulingservice.Booking{}, err
 	}
+	return bookingRecordFrom(id, roomID, accountID, slotStart, createdAt, status, cancelledAt), nil
+}
+
+func scanExportBooking(scanner rowScanner) (schedulingservice.BookingWithRoom, error) {
+	var id, roomID, accountID, slotStart, createdAt int64
+	var status, roomName string
+	var cancelledAt sql.NullInt64
+	if err := scanner.Scan(&id, &roomID, &accountID, &slotStart, &status, &createdAt, &cancelledAt, &roomName); err != nil {
+		return schedulingservice.BookingWithRoom{}, fmt.Errorf("scan export booking: %w", err)
+	}
+	return schedulingservice.BookingWithRoom{
+		Booking:  bookingRecordFrom(id, roomID, accountID, slotStart, createdAt, status, cancelledAt),
+		RoomName: schedulingservice.RoomName(roomName),
+	}, nil
+}
+
+func bookingRecordFrom(id, roomID, accountID, slotStart, createdAt int64, status string, cancelledAt sql.NullInt64) schedulingservice.Booking {
 	booking := storedBooking(id, roomID, accountID, slotStart, createdAt)
 	booking.Status = schedulingservice.BookingStatus(status)
 	if cancelledAt.Valid {
 		booking.CancelledAt = time.Unix(cancelledAt.Int64, 0).UTC()
 	}
-	return booking, nil
+	return booking
 }
 
 func storedBooking(id, roomID, accountID, slotStart, createdAt int64) schedulingservice.Booking {

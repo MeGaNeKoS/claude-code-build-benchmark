@@ -26,6 +26,8 @@ WHERE id = ? AND status = ?`
 
 const deleteRoomHoursSQL = `DELETE FROM room_hours WHERE room_id = ?`
 
+const roomExistsSQL = `SELECT EXISTS (SELECT 1 FROM rooms WHERE id = ?)`
+
 const markRoomDeletedSQL = `UPDATE rooms SET status = ?, deleted_at = ?
 WHERE id = ? AND status = ?`
 
@@ -146,6 +148,14 @@ func (t *transaction) MarkRoomDeleted(ctx context.Context, id schedulingservice.
 		return schedulingservice.ErrRoomNotFound
 	}
 	return nil
+}
+
+func (t *transaction) RoomExists(ctx context.Context, id schedulingservice.RoomID) (bool, error) {
+	var exists bool
+	if err := t.tx.QueryRowContext(ctx, roomExistsSQL, int64(id)).Scan(&exists); err != nil {
+		return false, fmt.Errorf("check room exists: %w", err)
+	}
+	return exists, nil
 }
 
 func (t *transaction) writeRoomHours(ctx context.Context, roomID int64, hours schedulingservice.OpeningHours) error {

@@ -172,11 +172,15 @@ func hoursField(day string, bound string) string {
 }
 
 func roomIDFromPath(r *http.Request) (schedulingservice.RoomID, error) {
-	value, err := strconv.ParseUint(r.PathValue(roomIDPathParameter), 10, 63)
-	if err != nil || value == 0 {
+	return parseRoomID(r.PathValue(roomIDPathParameter))
+}
+
+func parseRoomID(value string) (schedulingservice.RoomID, error) {
+	parsed, err := strconv.ParseUint(value, 10, 63)
+	if err != nil || parsed == 0 {
 		return 0, schedulingservice.ErrRoomNotFound
 	}
-	return schedulingservice.RoomID(value), nil
+	return schedulingservice.RoomID(parsed), nil
 }
 
 func roomResponseFrom(room schedulingservice.Room) roomResponse {

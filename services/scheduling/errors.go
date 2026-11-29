@@ -12,6 +12,7 @@ var (
 	ErrRoomNotFound    = errors.New("no active room has this id")
 
 	ErrRoomHasFutureBookings = errors.New("the room has confirmed bookings in slots not started")
+	ErrInvalidDateRange      = errors.New("from is after to or the range is longer than 366 days")
 
 	ErrBookingNotFound    = errors.New("no booking of the caller has this id")
 	ErrBookingCancelled   = errors.New("booking is already cancelled")

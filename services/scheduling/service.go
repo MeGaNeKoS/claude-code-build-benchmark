@@ -34,6 +34,8 @@ type Tx interface {
 	WaitedSlotStartsOfRoom(ctx context.Context, room RoomID, now time.Time) ([]SlotStart, error)
 	ReplaceRoom(ctx context.Context, id RoomID, spec RoomSpec) (Room, error)
 	MarkRoomDeleted(ctx context.Context, id RoomID, deletedAt time.Time) error
+	RoomExists(ctx context.Context, id RoomID) (bool, error)
+	BookingsForExport(ctx context.Context, from, to time.Time, room *RoomID) ([]BookingWithRoom, error)
 }
 
 type AccountDirectory interface {
