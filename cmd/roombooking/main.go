@@ -46,13 +46,47 @@ func run() int {
 	}
 	defer closeProgram(program, logger)
 
+	jobCtx, cancelJob := context.WithCancel(ctx)
+	jobDone := startHousekeeping(jobCtx, program.Housekeeping, logger)
+
 	logger.Info("server starting", "addr", cfg.Addr)
-	if err := serveUntilStopped(ctx, program.Server); err != nil {
-		logger.Error("server stopped with an error", "error", err)
+	serveErr := serveUntilStopped(ctx, program.Server)
+	cancelJob()
+	waitForJob(jobDone, shutdownGrace, logger)
+	if serveErr != nil {
+		logger.Error("server stopped with an error", "error", serveErr)
 		return exitFailure
 	}
 	logger.Info("server stopped")
 	return exitSuccess
+}
+
+type backgroundJob interface {
+	Run(ctx context.Context)
+}
+
+func startHousekeeping(ctx context.Context, job backgroundJob, logger *slog.Logger) <-chan struct{} {
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		defer recoverJobPanic(logger)
+		job.Run(ctx)
+	}()
+	return done
+}
+
+func recoverJobPanic(logger *slog.Logger) {
+	if recovered := recover(); recovered != nil {
+		logger.Error("housekeeping job crashed", "cause", recovered)
+	}
+}
+
+func waitForJob(done <-chan struct{}, limit time.Duration, logger *slog.Logger) {
+	select {
+	case <-done:
+	case <-time.After(limit):
+		logger.Error("housekeeping job did not stop within the shutdown grace period", "limit", limit)
+	}
 }
 
 func serveUntilStopped(ctx context.Context, server *http.Server) error {

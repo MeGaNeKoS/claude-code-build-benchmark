@@ -35,6 +35,10 @@ WHERE (SELECT COUNT(*) FROM sign_in_failures WHERE email = ? AND failed_at > ?) 
 
 const deleteSignInFailuresSQL = `DELETE FROM sign_in_failures WHERE email = ?`
 
+const deleteSessionsExpiredBySQL = `DELETE FROM sessions WHERE expires_at <= ?`
+
+const deleteSignInFailuresBeforeSQL = `DELETE FROM sign_in_failures WHERE failed_at <= ?`
+
 type Store struct {
 	db *sql.DB
 }
@@ -169,4 +173,20 @@ func (s *Store) RecordSignInAttempt(ctx context.Context, attempt accounts.SignIn
 func (s *Store) ClearSignInFailures(ctx context.Context, email accounts.Email) error {
 	_, err := s.db.ExecContext(ctx, deleteSignInFailuresSQL, string(email))
 	return err
+}
+
+func (s *Store) DeleteSessionsExpiredBy(ctx context.Context, at time.Time) (int64, error) {
+	return s.execCount(ctx, deleteSessionsExpiredBySQL, at.UTC().Unix())
+}
+
+func (s *Store) DeleteSignInFailuresBefore(ctx context.Context, cutoff time.Time) (int64, error) {
+	return s.execCount(ctx, deleteSignInFailuresBeforeSQL, cutoff.UTC().Unix())
+}
+
+func (s *Store) execCount(ctx context.Context, query string, args ...any) (int64, error) {
+	result, err := s.db.ExecContext(ctx, query, args...)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }

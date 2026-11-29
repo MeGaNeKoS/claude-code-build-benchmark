@@ -16,6 +16,8 @@ type Store interface {
 	DeleteSession(ctx context.Context, key SessionKey) error
 	RecordSignInAttempt(ctx context.Context, attempt SignInAttempt) (bool, error)
 	ClearSignInFailures(ctx context.Context, email Email) error
+	DeleteSessionsExpiredBy(ctx context.Context, at time.Time) (int64, error)
+	DeleteSignInFailuresBefore(ctx context.Context, cutoff time.Time) (int64, error)
 }
 
 type ServiceConfig struct {

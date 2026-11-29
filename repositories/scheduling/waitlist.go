@@ -74,6 +74,19 @@ LIMIT 1`
 const saveWaitlistEndSQL = `UPDATE waitlist_entries SET status = ?, ended_at = ?
 WHERE id = ? AND status = 'waiting'`
 
+const expireStartedWaitingSQL = `UPDATE waitlist_entries SET status = ?, ended_at = ?
+WHERE status = ? AND slot_start <= ?`
+
+func (s *Store) ExpireWaitingStartedBy(ctx context.Context, startedBy, endedAt time.Time) (int64, error) {
+	result, err := s.db.ExecContext(ctx, expireStartedWaitingSQL,
+		string(scheduling.WaitlistExpired), endedAt.UTC().Unix(), string(scheduling.WaitlistWaiting), startedBy.UTC().Unix(),
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 func (t writeTx) FirstWaitingEntry(ctx context.Context, room scheduling.RoomID, slot scheduling.SlotStart) (scheduling.WaitlistEntry, bool, error) {
 	entry, err := scanWaitlistEntry(t.tx.QueryRowContext(ctx, firstWaitingEntrySQL, int64(room), slot.Time().Unix()))
 	if errors.Is(err, sql.ErrNoRows) {

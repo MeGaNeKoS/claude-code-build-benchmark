@@ -14,6 +14,7 @@ type Store interface {
 	ConfirmedBookingsBetween(ctx context.Context, room RoomID, start, end time.Time) ([]DayBooking, error)
 	BookingsOfAccountStartingAfter(ctx context.Context, account accounts.AccountID, startsAfter time.Time) ([]Booking, error)
 	WaitingEntriesOfAccountStartingAfter(ctx context.Context, account accounts.AccountID, startsAfter time.Time) ([]WaitlistEntry, error)
+	ExpireWaitingStartedBy(ctx context.Context, startedBy, endedAt time.Time) (int64, error)
 	InWriteTx(ctx context.Context, work func(tx WriteTx) error) error
 }
 
