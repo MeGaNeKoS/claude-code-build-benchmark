@@ -19,6 +19,12 @@ impl TicketId {
     }
 }
 
+impl From<Uuid> for TicketId {
+    fn from(id: Uuid) -> Self {
+        Self(id)
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TicketStatus {
     Open,
@@ -36,6 +42,22 @@ impl TicketStatus {
             Self::Closed => "closed",
         }
     }
+
+    pub fn parse(raw: &str) -> Option<TicketStatus> {
+        match raw {
+            "open" => Some(Self::Open),
+            "in_progress" => Some(Self::InProgress),
+            "resolved" => Some(Self::Resolved),
+            "closed" => Some(Self::Closed),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TicketScope {
+    OpenedBy(AccountId),
+    All,
 }
 
 pub struct NewTicket {
@@ -60,7 +82,35 @@ pub struct Ticket {
     closed_at: Option<OffsetDateTime>,
 }
 
+pub struct StoredTicket {
+    pub id: TicketId,
+    pub opened_by: AccountId,
+    pub assigned_to: Option<AccountId>,
+    pub title: Title,
+    pub description: Description,
+    pub status: TicketStatus,
+    pub created_at: OffsetDateTime,
+    pub updated_at: OffsetDateTime,
+    pub resolved_at: Option<OffsetDateTime>,
+    pub closed_at: Option<OffsetDateTime>,
+}
+
 impl Ticket {
+    pub fn from_stored(stored: StoredTicket) -> Ticket {
+        Ticket {
+            id: stored.id,
+            opened_by: stored.opened_by,
+            assigned_to: stored.assigned_to,
+            title: stored.title,
+            description: stored.description,
+            status: stored.status,
+            created_at: stored.created_at,
+            updated_at: stored.updated_at,
+            resolved_at: stored.resolved_at,
+            closed_at: stored.closed_at,
+        }
+    }
+
     pub fn open(ticket: NewTicket) -> Ticket {
         Ticket {
             id: ticket.id,

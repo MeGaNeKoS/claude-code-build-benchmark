@@ -39,3 +39,5 @@ impl fmt::Display for TitleError {
         }
     }
 }
+
+impl std::error::Error for TitleError {}

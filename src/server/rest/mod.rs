@@ -1,5 +1,6 @@
 pub mod accounts;
 pub mod authentication;
+pub mod cursor;
 pub mod json_body;
 pub mod problem;
 pub mod request_id;

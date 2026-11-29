@@ -28,6 +28,8 @@ impl Description {
     }
 }
 
+impl std::error::Error for DescriptionError {}
+
 impl fmt::Display for DescriptionError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {

@@ -2,10 +2,22 @@ use std::error::Error;
 
 use crate::services::accounts::store::StoreFuture;
 
-use super::ticket::Ticket;
+use super::ticket::{Ticket, TicketId, TicketScope};
 
 pub trait TicketStore: Send + Sync {
     fn insert_ticket(&self, ticket: &Ticket) -> StoreFuture<'_, Result<(), TicketStoreError>>;
+
+    fn list_tickets(
+        &self,
+        scope: TicketScope,
+        after: Option<TicketId>,
+        fetch_count: u32,
+    ) -> StoreFuture<'_, Result<Vec<Ticket>, TicketStoreError>>;
+
+    fn find_ticket(
+        &self,
+        id: TicketId,
+    ) -> StoreFuture<'_, Result<Option<Ticket>, TicketStoreError>>;
 }
 
 #[derive(Debug, thiserror::Error)]
