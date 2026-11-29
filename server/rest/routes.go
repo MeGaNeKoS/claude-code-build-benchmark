@@ -19,7 +19,7 @@ const (
 	postAllowHeader   = "POST"
 	deleteAllowHeader = "DELETE"
 	roomsAllowHeader  = "GET, HEAD, POST"
-	roomAllowHeader   = "GET, HEAD, PUT"
+	roomAllowHeader   = "GET, HEAD, PUT, DELETE"
 )
 
 type ReadinessProbe interface {
@@ -46,6 +46,7 @@ func NewHandler(deps Dependencies) http.Handler {
 	mux.HandleFunc("GET "+roomsPath, authenticated(deps.Accounts, handleListRooms(deps.Scheduling)))
 	mux.HandleFunc("GET "+roomPathPattern, authenticated(deps.Accounts, handleGetRoom(deps.Scheduling)))
 	mux.HandleFunc("PUT "+roomPathPattern, authenticated(deps.Accounts, handleEditRoom(deps.Scheduling, deps.Location)))
+	mux.HandleFunc("DELETE "+roomPathPattern, authenticated(deps.Accounts, handleDeleteRoom(deps.Scheduling)))
 	mux.HandleFunc("GET "+roomDayPathPattern, authenticated(deps.Accounts, handleDayView(deps.Scheduling, deps.Location)))
 	mux.HandleFunc("POST "+bookingsPath, authenticated(deps.Accounts, handleBook(deps.Scheduling, deps.Location)))
 	mux.HandleFunc("GET "+myBookingsPath, authenticated(deps.Accounts, handleMyBookings(deps.Scheduling, deps.Location)))

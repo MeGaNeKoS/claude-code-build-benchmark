@@ -37,6 +37,7 @@ type WriteTx interface {
 	FutureSlotCounts(ctx context.Context, room RoomID, startsAfter time.Time) ([]SlotCount, error)
 	FutureWaitingSlots(ctx context.Context, room RoomID, startsAfter time.Time) ([]SlotStart, error)
 	UpdateRoom(ctx context.Context, room Room, nameKey string) error
+	MarkRoomDeleted(ctx context.Context, room RoomID) error
 }
 
 type ServiceConfig struct {

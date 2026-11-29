@@ -114,6 +114,12 @@ var (
 		Status: http.StatusConflict,
 		Type:   "urn:roombooking:problem:room-edit-strands-bookings",
 	}
+	RoomHasFutureBookings = ProblemCode{
+		Code:   "room_has_future_bookings",
+		Title:  "Room has future bookings",
+		Status: http.StatusConflict,
+		Type:   "urn:roombooking:problem:room-has-future-bookings",
+	}
 	SlotNotOnGrid = ProblemCode{
 		Code:   "slot_not_on_grid",
 		Title:  "Slot not on grid",
@@ -290,6 +296,8 @@ func schedulingAppError(err error) *AppError {
 		return NewAppError(RoomNotFound, "no room matches this id")
 	case errors.Is(err, scheduling.ErrRoomNameTaken):
 		return NewAppError(RoomNameTaken, "a room with this name already exists")
+	case errors.Is(err, scheduling.ErrRoomHasFutureBookings):
+		return NewAppError(RoomHasFutureBookings, "the room has confirmed bookings in future slots")
 	case errors.Is(err, scheduling.ErrSlotNotOnGrid):
 		return NewAppError(SlotNotOnGrid, "a slot starts on a whole hour in the system time zone")
 	case errors.Is(err, scheduling.ErrSlotStarted):

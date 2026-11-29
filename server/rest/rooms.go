@@ -136,6 +136,16 @@ func handleEditRoom(service *scheduling.Service, location *time.Location) caller
 	}
 }
 
+func handleDeleteRoom(service *scheduling.Service) callerHandler {
+	return func(w http.ResponseWriter, r *http.Request, caller accounts.Caller) {
+		if err := service.DeleteRoom(r.Context(), caller, roomIDOf(r.PathValue(roomIDParam))); err != nil {
+			WriteProblem(w, r, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
 func handleCreateRoom(service *scheduling.Service) callerHandler {
 	return func(w http.ResponseWriter, r *http.Request, caller accounts.Caller) {
 		var request roomRequest

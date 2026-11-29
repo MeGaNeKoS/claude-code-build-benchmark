@@ -27,6 +27,7 @@ var (
 	ErrWaitlistTransition = errors.New("waitlist transition refused")
 
 	ErrRoomEditStrandsBookings = errors.New("room edit strands bookings")
+	ErrRoomHasFutureBookings   = errors.New("room has future bookings")
 )
 
 type StrandedBookingsError struct {

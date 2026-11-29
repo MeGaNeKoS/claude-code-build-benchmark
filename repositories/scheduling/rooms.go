@@ -115,6 +115,23 @@ WHERE other.name_key = ? AND other.state = 'active' AND other.id <> rooms.id)`
 
 const deleteOpeningHoursSQL = `DELETE FROM room_opening_hours WHERE room_id = ?`
 
+const markRoomDeletedSQL = `UPDATE rooms SET state = 'deleted' WHERE id = ? AND state = 'active'`
+
+func (t writeTx) MarkRoomDeleted(ctx context.Context, room scheduling.RoomID) error {
+	result, err := t.tx.ExecContext(ctx, markRoomDeletedSQL, int64(room))
+	if err != nil {
+		return err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected != 1 {
+		return scheduling.ErrRoomNotFound
+	}
+	return nil
+}
+
 func (t writeTx) UpdateRoom(ctx context.Context, room scheduling.Room, nameKey string) error {
 	result, err := t.tx.ExecContext(ctx, updateRoomSQL,
 		string(room.Name), nameKey, int(room.Capacity), int64(room.ID), nameKey,
