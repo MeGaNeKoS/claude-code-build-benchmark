@@ -140,6 +140,14 @@ pub const PERMISSION_REQUIRED: ErrorCode = ErrorCode {
     detail: "Agents do not open tickets.",
 };
 
+pub const TICKET_CLOSED: ErrorCode = ErrorCode {
+    name: "ticket_closed",
+    title: "Ticket is closed",
+    status: StatusCode::CONFLICT,
+    problem_type: "urn:ticket-desk:problem:ticket-closed",
+    detail: "This ticket is closed; nothing on it changes.",
+};
+
 pub const RATE_LIMITED: ErrorCode = ErrorCode {
     name: "rate_limited",
     title: "Too many failed sign ins",

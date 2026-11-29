@@ -10,21 +10,21 @@ use tracing::error;
 use uuid::Uuid;
 
 use crate::services::tickets::description::Description;
-use crate::services::tickets::page::{Page, PageSize, PageSizeError};
+use crate::services::tickets::page::Page;
 use crate::services::tickets::service::{OpenTicketError, SeeTicketError};
 use crate::services::tickets::ticket::{Ticket, TicketId};
 use crate::services::tickets::title::Title;
 
 use super::RestState;
 use super::authentication::CurrentActor;
-use super::cursor::{decode_ticket_cursor, encode_ticket_cursor};
 use super::json_body::{field_error, invalid_fields, rejected_body};
+use super::paging::{
+    INVALID_CURSOR_RULE, ListQuery, encode_cursor, parse_list_query, query_unreadable,
+};
 use super::problem::{AppError, INTERNAL_ERROR, NOT_FOUND, PERMISSION_REQUIRED, ProblemFieldError};
 
-const TICKET_NOT_FOUND_DETAIL: &str = "No ticket with this id is visible to you.";
+pub(super) const TICKET_NOT_FOUND_DETAIL: &str = "No ticket with this id is visible to you.";
 const INVALID_ID_RULE: &str = "id must be a ticket id";
-const INVALID_CURSOR_RULE: &str = "cursor must be a cursor from a previous page";
-const QUERY_UNREADABLE_RULE: &str = "the query string could not be read";
 
 pub fn ticket_routes() -> Router<RestState> {
     Router::new()
@@ -36,12 +36,6 @@ pub fn ticket_routes() -> Router<RestState> {
 struct OpenTicketBody {
     title: String,
     description: String,
-}
-
-#[derive(Deserialize)]
-struct ListQuery {
-    limit: Option<String>,
-    cursor: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -89,10 +83,10 @@ impl TryFrom<&Ticket> for TicketBody {
     }
 }
 
-impl TryFrom<&Page<Ticket>> for TicketPageBody {
+impl TryFrom<&Page<Ticket, TicketId>> for TicketPageBody {
     type Error = time::error::Format;
 
-    fn try_from(page: &Page<Ticket>) -> Result<Self, Self::Error> {
+    fn try_from(page: &Page<Ticket, TicketId>) -> Result<Self, Self::Error> {
         let items = page
             .items
             .iter()
@@ -100,7 +94,7 @@ impl TryFrom<&Page<Ticket>> for TicketPageBody {
             .collect::<Result<Vec<_>, _>>()?;
         Ok(Self {
             items,
-            next_cursor: page.next_after.map(encode_ticket_cursor),
+            next_cursor: page.next_after.map(|id| encode_cursor(id.as_uuid())),
         })
     }
 }
@@ -130,7 +124,7 @@ async fn list_tickets(
     let (page_size, after) = parse_list_query(query).map_err(invalid_fields)?;
     let page = state
         .tickets
-        .list_tickets(&actor, after, page_size)
+        .list_tickets(&actor, after.map(TicketId::from), page_size)
         .await
         .map_err(see_ticket_problem)?;
     let body = TicketPageBody::try_from(&page).map_err(response_format_failed)?;
@@ -171,50 +165,14 @@ fn parse_ticket_fields(
     }
 }
 
-fn parse_list_query(
-    query: ListQuery,
-) -> Result<(PageSize, Option<TicketId>), Vec<ProblemFieldError>> {
-    let page_size = parse_limit(query.limit.as_deref());
-    let after = parse_cursor(query.cursor.as_deref());
-    match (page_size, after) {
-        (Ok(page_size), Ok(after)) => Ok((page_size, after)),
-        (page_size, after) => {
-            let field_errors = [page_size.err(), after.err()]
-                .into_iter()
-                .flatten()
-                .collect();
-            Err(field_errors)
-        }
-    }
-}
-
-fn parse_limit(raw: Option<&str>) -> Result<PageSize, ProblemFieldError> {
-    let count = raw
-        .map(str::parse::<u32>)
-        .transpose()
-        .map_err(|_| field_error("limit", PageSizeError))?;
-    PageSize::parse(count).map_err(|rule| field_error("limit", rule))
-}
-
-fn parse_cursor(raw: Option<&str>) -> Result<Option<TicketId>, ProblemFieldError> {
-    raw.map(|raw| {
-        decode_ticket_cursor(raw).ok_or_else(|| field_error("cursor", INVALID_CURSOR_RULE))
-    })
-    .transpose()
-}
-
-fn parse_ticket_id(raw: &str) -> Result<TicketId, ProblemFieldError> {
+pub(super) fn parse_ticket_id(raw: &str) -> Result<TicketId, ProblemFieldError> {
     Uuid::parse_str(raw)
         .map(TicketId::from)
         .map_err(|_| field_error("id", INVALID_ID_RULE))
 }
 
-fn invalid_path_id() -> AppError {
+pub(super) fn invalid_path_id() -> AppError {
     invalid_fields(vec![field_error("id", INVALID_ID_RULE)])
-}
-
-fn query_unreadable(_rejection: QueryRejection) -> AppError {
-    invalid_fields(vec![field_error("limit", QUERY_UNREADABLE_RULE)])
 }
 
 fn open_ticket_problem(failure: OpenTicketError) -> AppError {
@@ -240,7 +198,7 @@ fn see_ticket_problem(failure: SeeTicketError) -> AppError {
     }
 }
 
-fn response_format_failed(cause: time::error::Format) -> AppError {
+pub(super) fn response_format_failed(cause: time::error::Format) -> AppError {
     error!(%cause, "formatting the ticket response failed");
     INTERNAL_ERROR.error()
 }

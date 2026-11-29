@@ -2,10 +2,26 @@ use std::error::Error;
 
 use crate::services::accounts::store::StoreFuture;
 
+use super::comment::{Comment, CommentId};
 use super::ticket::{Ticket, TicketId, TicketScope};
 
 pub trait TicketStore: Send + Sync {
     fn insert_ticket(&self, ticket: &Ticket) -> StoreFuture<'_, Result<(), TicketStoreError>>;
+
+    fn insert_comment(&self, comment: &Comment) -> StoreFuture<'_, Result<(), TicketStoreError>>;
+
+    fn has_comment(
+        &self,
+        ticket_id: TicketId,
+        id: CommentId,
+    ) -> StoreFuture<'_, Result<bool, TicketStoreError>>;
+
+    fn list_comments(
+        &self,
+        ticket_id: TicketId,
+        after: Option<CommentId>,
+        fetch_count: u32,
+    ) -> StoreFuture<'_, Result<Vec<Comment>, TicketStoreError>>;
 
     fn list_tickets(
         &self,

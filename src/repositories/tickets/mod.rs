@@ -7,10 +7,15 @@ use uuid::Uuid;
 
 use crate::services::accounts::account::AccountId;
 use crate::services::accounts::store::StoreFuture;
+use crate::services::tickets::comment::{Comment, CommentId};
 use crate::services::tickets::description::Description;
 use crate::services::tickets::store::{TicketStore, TicketStoreError};
 use crate::services::tickets::ticket::{StoredTicket, Ticket, TicketId, TicketScope, TicketStatus};
 use crate::services::tickets::title::Title;
+
+use comments::CommentRow;
+
+mod comments;
 
 const INSERT_TICKET_SQL: &str = "INSERT INTO tickets \
      (id, opened_by, assigned_to, title, description, status, created_at, updated_at, resolved_at, closed_at) \
@@ -56,6 +61,36 @@ impl TicketStore for SqliteTicketStore {
                 .map_err(unavailable)?;
             Ok(())
         })
+    }
+
+    fn insert_comment(&self, comment: &Comment) -> StoreFuture<'_, Result<(), TicketStoreError>> {
+        let row = CommentRow::from_comment(comment);
+        Box::pin(async move {
+            let row = row.map_err(unavailable)?;
+            comments::insert_comment(&self.pool, row).await
+        })
+    }
+
+    fn has_comment(
+        &self,
+        ticket_id: TicketId,
+        id: CommentId,
+    ) -> StoreFuture<'_, Result<bool, TicketStoreError>> {
+        Box::pin(comments::has_comment(&self.pool, ticket_id, id))
+    }
+
+    fn list_comments(
+        &self,
+        ticket_id: TicketId,
+        after: Option<CommentId>,
+        fetch_count: u32,
+    ) -> StoreFuture<'_, Result<Vec<Comment>, TicketStoreError>> {
+        Box::pin(comments::list_comments(
+            &self.pool,
+            ticket_id,
+            after,
+            fetch_count,
+        ))
     }
 
     fn list_tickets(

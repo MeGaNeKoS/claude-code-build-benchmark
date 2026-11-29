@@ -1,7 +1,8 @@
 pub mod accounts;
 pub mod authentication;
-pub mod cursor;
+pub mod comments;
 pub mod json_body;
+pub mod paging;
 pub mod problem;
 pub mod request_id;
 pub mod sessions;
@@ -52,6 +53,7 @@ pub fn v1_routes(state: RestState) -> Router {
         accounts::account_routes()
             .merge(sessions::session_routes())
             .merge(tickets::ticket_routes())
+            .merge(comments::comment_routes())
             .with_state(state),
     )
 }

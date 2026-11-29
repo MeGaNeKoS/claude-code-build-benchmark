@@ -1,5 +1,3 @@
-use super::ticket::{Ticket, TicketId};
-
 pub const DEFAULT_PAGE_SIZE: u32 = 50;
 pub const MAX_PAGE_SIZE: u32 = 100;
 
@@ -27,17 +25,17 @@ impl PageSize {
     }
 }
 
-pub struct Page<T> {
+pub struct Page<T, Id> {
     pub items: Vec<T>,
-    pub next_after: Option<TicketId>,
+    pub next_after: Option<Id>,
 }
 
-impl Page<Ticket> {
-    pub fn from_fetched(mut fetched: Vec<Ticket>, size: PageSize) -> Page<Ticket> {
+impl<T, Id> Page<T, Id> {
+    pub fn from_fetched(mut fetched: Vec<T>, size: PageSize, id_of: fn(&T) -> Id) -> Page<T, Id> {
         let has_more = fetched.len() > size.count();
         fetched.truncate(size.count());
         let next_after = if has_more {
-            fetched.last().map(Ticket::id)
+            fetched.last().map(id_of)
         } else {
             None
         };

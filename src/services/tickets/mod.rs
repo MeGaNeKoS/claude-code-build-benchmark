@@ -1,4 +1,6 @@
+pub mod comment;
 pub mod description;
+pub mod lifecycle;
 pub mod page;
 pub mod permissions;
 pub mod service;

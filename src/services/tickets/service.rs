@@ -4,7 +4,9 @@ use std::sync::Arc;
 use crate::pkg::clock::Clock;
 use crate::services::accounts::actor::Actor;
 
+use super::comment::{Comment, CommentBody, CommentId, NewComment};
 use super::description::Description;
+use super::lifecycle;
 use super::page::{Page, PageSize};
 use super::permissions;
 use super::store::{TicketStore, TicketStoreError};
@@ -60,7 +62,7 @@ impl TicketService {
         actor: &Actor,
         after: Option<TicketId>,
         page_size: PageSize,
-    ) -> Result<Page<Ticket>, SeeTicketError> {
+    ) -> Result<Page<Ticket, TicketId>, SeeTicketError> {
         if let Some(after) = after {
             self.require_issued_cursor(actor, after).await?;
         }
@@ -69,7 +71,62 @@ impl TicketService {
             .store
             .list_tickets(scope, after, page_size.fetch_count())
             .await?;
-        Ok(Page::from_fetched(fetched, page_size))
+        Ok(Page::from_fetched(fetched, page_size, Ticket::id))
+    }
+
+    pub async fn add_comment(
+        &self,
+        actor: &Actor,
+        ticket_id: TicketId,
+        body: CommentBody,
+    ) -> Result<Comment, CommentError> {
+        let ticket = self.visible_ticket(actor, ticket_id).await?;
+        let now = self.clock.now();
+        if !lifecycle::accepts_writes(&ticket, now) {
+            return Err(CommentError::TicketClosed);
+        }
+        let comment = Comment::write(NewComment {
+            id: CommentId::new_v7(),
+            ticket_id,
+            author_id: actor.account_id,
+            author_role: actor.role,
+            body,
+            created_at: now,
+        });
+        self.store.insert_comment(&comment).await?;
+        Ok(comment)
+    }
+
+    pub async fn list_comments(
+        &self,
+        actor: &Actor,
+        ticket_id: TicketId,
+        after: Option<CommentId>,
+        page_size: PageSize,
+    ) -> Result<Page<Comment, CommentId>, CommentError> {
+        self.visible_ticket(actor, ticket_id).await?;
+        if let Some(after) = after
+            && !self.store.has_comment(ticket_id, after).await?
+        {
+            return Err(CommentError::CursorUnknown);
+        }
+        let fetched = self
+            .store
+            .list_comments(ticket_id, after, page_size.fetch_count())
+            .await?;
+        Ok(Page::from_fetched(fetched, page_size, Comment::id))
+    }
+
+    async fn visible_ticket(&self, actor: &Actor, id: TicketId) -> Result<Ticket, CommentError> {
+        let ticket = self
+            .store
+            .find_ticket(id)
+            .await?
+            .ok_or(CommentError::NotFound)?;
+        if !permissions::may_see_ticket(actor, &ticket) {
+            return Err(CommentError::NotFound);
+        }
+        Ok(ticket)
     }
 
     async fn require_issued_cursor(
@@ -109,6 +166,26 @@ pub enum SeeTicketError {
     CursorUnknown,
     #[error("ticket reading is unavailable: {0}")]
     Unavailable(#[source] Box<dyn Error + Send + Sync>),
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum CommentError {
+    #[error("no ticket is visible to this actor with this id")]
+    NotFound,
+    #[error("cursor does not name a comment on this ticket")]
+    CursorUnknown,
+    #[error("the ticket does not accept comments")]
+    TicketClosed,
+    #[error("comment storage is unavailable: {0}")]
+    Unavailable(#[source] Box<dyn Error + Send + Sync>),
+}
+
+impl From<TicketStoreError> for CommentError {
+    fn from(error: TicketStoreError) -> Self {
+        match error {
+            TicketStoreError::Unavailable(cause) => Self::Unavailable(cause),
+        }
+    }
 }
 
 impl From<TicketStoreError> for OpenTicketError {
