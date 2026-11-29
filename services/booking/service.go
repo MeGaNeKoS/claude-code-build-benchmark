@@ -20,6 +20,7 @@ type Store interface {
 	Atomically(ctx context.Context, work func(Tx) error) error
 	ListOwnConfirmedEndingAfter(ctx context.Context, user accounts.UserID, endsAfter time.Time) ([]OwnBooking, error)
 	SlotOccupancy(ctx context.Context, room RoomID, from, to time.Time) (map[int64][]accounts.UserID, error)
+	ListOwnWaitlistStartingAfter(ctx context.Context, user accounts.UserID, after time.Time) ([]OwnWaitlistEntry, error)
 }
 
 type EmailDirectory interface {
@@ -38,6 +39,7 @@ type Tx interface {
 	UpdateRoom(ctx context.Context, update RoomUpdate) (Room, error)
 	HasFutureConfirmed(ctx context.Context, room RoomID, after time.Time) (bool, error)
 	MarkRoomDeleted(ctx context.Context, room RoomID, at time.Time) error
+	InsertWaitlistEntry(ctx context.Context, entry WaitlistEntry) error
 }
 
 type Service struct {

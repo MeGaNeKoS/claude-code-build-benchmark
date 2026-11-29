@@ -48,6 +48,8 @@ const (
 	sameSlotDetail              = "the booking already holds this room and slot"
 	roomEditStrandsDetail       = "the new hours or capacity would leave confirmed bookings outside the room"
 	roomHasFutureBookingsDetail = "the room has confirmed bookings for slots not yet started"
+	slotHasFreeSeatsDetail      = "the slot has a free seat, so it cannot be waited for"
+	alreadyWaitlistedDetail     = "you already wait for this room and slot"
 )
 
 type problemCode struct {
@@ -84,6 +86,8 @@ var (
 	sameSlot              = problemCode{code: "same_slot", title: "Same slot", status: http.StatusUnprocessableEntity}
 	roomEditStrands       = problemCode{code: "room_edit_strands_bookings", title: "Room edit strands bookings", status: http.StatusConflict}
 	roomHasFutureBookings = problemCode{code: "room_has_future_bookings", title: "Room has future bookings", status: http.StatusConflict}
+	slotHasFreeSeats      = problemCode{code: "slot_has_free_seats", title: "Slot has free seats", status: http.StatusConflict}
+	alreadyWaitlisted     = problemCode{code: "already_waitlisted", title: "Already waitlisted", status: http.StatusConflict}
 )
 
 var bookingRefusals = []struct {
@@ -101,6 +105,8 @@ var bookingRefusals = []struct {
 	{booking.ErrBookingCancelled, bookingCancelled, bookingCancelledDetail},
 	{booking.ErrBookingStarted, bookingStarted, bookingStartedDetail},
 	{booking.ErrSameSlot, sameSlot, sameSlotDetail},
+	{booking.ErrSlotHasFreeSeats, slotHasFreeSeats, slotHasFreeSeatsDetail},
+	{booking.ErrAlreadyWaitlisted, alreadyWaitlisted, alreadyWaitlistedDetail},
 }
 
 func (c problemCode) typeURI() string {
