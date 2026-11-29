@@ -108,6 +108,12 @@ var (
 		Status: http.StatusConflict,
 		Type:   "urn:roombooking:problem:room-name-taken",
 	}
+	ExportRangeTooLong = ProblemCode{
+		Code:   "export_range_too_long",
+		Title:  "Export range too long",
+		Status: http.StatusUnprocessableEntity,
+		Type:   "urn:roombooking:problem:export-range-too-long",
+	}
 	RoomEditStrandsBookings = ProblemCode{
 		Code:   "room_edit_strands_bookings",
 		Title:  "Room edit strands bookings",
@@ -296,6 +302,8 @@ func schedulingAppError(err error) *AppError {
 		return NewAppError(RoomNotFound, "no room matches this id")
 	case errors.Is(err, scheduling.ErrRoomNameTaken):
 		return NewAppError(RoomNameTaken, "a room with this name already exists")
+	case errors.Is(err, scheduling.ErrExportRangeTooLong):
+		return NewAppError(ExportRangeTooLong, "an export covers at most 366 days")
 	case errors.Is(err, scheduling.ErrRoomHasFutureBookings):
 		return NewAppError(RoomHasFutureBookings, "the room has confirmed bookings in future slots")
 	case errors.Is(err, scheduling.ErrSlotNotOnGrid):

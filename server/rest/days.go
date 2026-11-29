@@ -28,11 +28,11 @@ type daySlotResponse struct {
 	Bookers    *[]string `json:"bookers,omitempty"`
 }
 
-func parseDate(raw string) (scheduling.Date, error) {
+func parseDate(raw, field string) (scheduling.Date, error) {
 	day, err := time.Parse(dateLayout, raw)
 	if err != nil {
 		return scheduling.Date{}, invalidFieldAppError([]FieldError{
-			newFieldError("date", "must be a YYYY-MM-DD calendar date"),
+			newFieldError(field, "must be a YYYY-MM-DD calendar date"),
 		})
 	}
 	return scheduling.Date{Year: day.Year(), Month: day.Month(), Day: day.Day()}, nil
@@ -83,7 +83,7 @@ func handleDayView(service *scheduling.Service, location *time.Location) callerH
 			WriteProblem(w, r, err)
 			return
 		}
-		date, err := parseDate(r.PathValue(dayParam))
+		date, err := parseDate(r.PathValue(dayParam), dayParam)
 		if err != nil {
 			WriteProblem(w, r, err)
 			return

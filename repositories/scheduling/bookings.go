@@ -87,6 +87,42 @@ func (s *Store) ConfirmedBookingsBetween(ctx context.Context, room scheduling.Ro
 	return bookings, nil
 }
 
+const bookingsBetweenSQL = `SELECT bookings.id, bookings.room_id, rooms.name, bookings.account_id, bookings.slot_start,
+bookings.status, bookings.created_at, bookings.cancelled_at
+FROM bookings
+JOIN rooms ON rooms.id = bookings.room_id
+WHERE bookings.slot_start >= ? AND bookings.slot_start < ?
+AND (? IS NULL OR bookings.room_id = ?)
+ORDER BY bookings.slot_start, rooms.name_key, bookings.created_at, bookings.id`
+
+func (s *Store) BookingsBetween(ctx context.Context, room *scheduling.RoomID, start, end time.Time) (bookings []scheduling.Booking, err error) {
+	roomFilter := optionalRoomID(room)
+	rows, err := s.db.QueryContext(ctx, bookingsBetweenSQL, start.Unix(), end.Unix(), roomFilter, roomFilter)
+	if err != nil {
+		return nil, err
+	}
+	defer closeRows(rows, &err)
+	bookings = []scheduling.Booking{}
+	for rows.Next() {
+		booking, scanErr := scanBooking(rows)
+		if scanErr != nil {
+			return nil, scanErr
+		}
+		bookings = append(bookings, booking)
+	}
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+	return bookings, nil
+}
+
+func optionalRoomID(room *scheduling.RoomID) sql.NullInt64 {
+	if room == nil {
+		return sql.NullInt64{}
+	}
+	return sql.NullInt64{Int64: int64(*room), Valid: true}
+}
+
 func (s *Store) BookingsOfAccountStartingAfter(ctx context.Context, account accounts.AccountID, startsAfter time.Time) (bookings []scheduling.Booking, err error) {
 	rows, err := s.db.QueryContext(ctx, bookingsOfAccountSQL, int64(account), startsAfter.Unix())
 	if err != nil {

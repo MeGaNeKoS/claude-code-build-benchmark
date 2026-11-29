@@ -28,6 +28,8 @@ var (
 
 	ErrRoomEditStrandsBookings = errors.New("room edit strands bookings")
 	ErrRoomHasFutureBookings   = errors.New("room has future bookings")
+
+	ErrExportRangeTooLong = errors.New("export range too long")
 )
 
 type StrandedBookingsError struct {

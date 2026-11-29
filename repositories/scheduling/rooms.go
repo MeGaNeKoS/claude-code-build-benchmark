@@ -107,6 +107,14 @@ func (s *Store) FindRoom(ctx context.Context, id scheduling.RoomID) (scheduling.
 	return findRoom(ctx, s.db, id)
 }
 
+const roomEverExistedSQL = `SELECT EXISTS (SELECT 1 FROM rooms WHERE id = ?)`
+
+func (s *Store) RoomEverExisted(ctx context.Context, id scheduling.RoomID) (bool, error) {
+	var exists bool
+	err := s.db.QueryRowContext(ctx, roomEverExistedSQL, int64(id)).Scan(&exists)
+	return exists, err
+}
+
 const updateRoomSQL = `UPDATE rooms SET name = ?, name_key = ?, capacity = ?
 WHERE id = ? AND state = 'active'
 AND NOT EXISTS (
