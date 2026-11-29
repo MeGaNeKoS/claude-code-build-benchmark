@@ -1,9 +1,10 @@
 import { characterCount } from "../accounts/accounts.rules.js";
 import type { Actor, RuleViolation } from "../accounts/accounts.types.js";
-import type { Description, PageSize, Ticket, Title } from "./tickets.types.js";
+import type { CommentBody, Description, PageSize, Ticket, Title } from "./tickets.types.js";
 
 const TITLE_MAX_CHARACTERS = 200;
 const DESCRIPTION_MAX_CHARACTERS = 10_000;
+const COMMENT_BODY_MAX_CHARACTERS = 5_000;
 const PAGE_SIZE_DEFAULT = 20;
 const PAGE_SIZE_MIN = 1;
 const PAGE_SIZE_MAX = 100;
@@ -50,4 +51,18 @@ export function parseDescription(raw: string): Description | RuleViolation {
     };
   }
   return trimmed as Description;
+}
+
+export function parseCommentBody(raw: string): CommentBody | RuleViolation {
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) {
+    return { code: "empty", detail: "the body is empty" };
+  }
+  if (characterCount(trimmed) > COMMENT_BODY_MAX_CHARACTERS) {
+    return {
+      code: "too_long",
+      detail: `the body is longer than ${COMMENT_BODY_MAX_CHARACTERS} characters`,
+    };
+  }
+  return trimmed as CommentBody;
 }

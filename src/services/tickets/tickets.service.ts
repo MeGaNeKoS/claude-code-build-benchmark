@@ -2,6 +2,9 @@ import type { Actor } from "../accounts/accounts.types.js";
 import type { Clock } from "../../pkg/clock/clock.js";
 import { canSeeTicket } from "./tickets.rules.js";
 import type {
+  AddCommentInput,
+  AddCommentResult,
+  Comment,
   ListTicketsRequest,
   ListTicketsResult,
   OpenTicket,
@@ -26,15 +29,46 @@ export function createTicketsService(deps: TicketsDependencies): TicketsService 
     openTicket: (actor, input) => openTicket(deps, actor, input),
     listTickets: (actor, request) => listTickets(deps, actor, request),
     viewTicket: (actor, ticketId) => viewTicket(deps, actor, ticketId),
+    addComment: (actor, ticketId, input) => addComment(deps, actor, ticketId, input),
   };
 }
 
 function viewTicket(deps: TicketsDependencies, actor: Actor, ticketId: TicketId): ViewTicketResult {
-  const ticket = deps.tickets.findTicket(ticketId);
-  if (ticket === undefined || !canSeeTicket(actor, ticket)) {
+  const ticket = findVisibleTicket(deps, actor, ticketId);
+  if (ticket === undefined) {
     return { ok: false, error: { kind: "ticket_not_found" } };
   }
   return { ok: true, ticket, comments: deps.tickets.listComments(ticket.id) };
+}
+
+function addComment(
+  deps: TicketsDependencies,
+  actor: Actor,
+  ticketId: TicketId,
+  input: AddCommentInput,
+): AddCommentResult {
+  const ticket = findVisibleTicket(deps, actor, ticketId);
+  if (ticket === undefined) {
+    return { ok: false, error: { kind: "ticket_not_found" } };
+  }
+  const comment: Comment = {
+    id: deps.newId(),
+    ticketId: ticket.id,
+    authorId: actor.userId,
+    authorRole: actor.role,
+    body: input.body,
+    createdAt: deps.clock.nowMilliseconds(),
+  };
+  deps.tickets.insertComment(comment);
+  return { ok: true, comment };
+}
+
+function findVisibleTicket(deps: TicketsDependencies, actor: Actor, ticketId: TicketId): Ticket | undefined {
+  const ticket = deps.tickets.findTicket(ticketId);
+  if (ticket === undefined || !canSeeTicket(actor, ticket)) {
+    return undefined;
+  }
+  return ticket;
 }
 
 function listTickets(deps: TicketsDependencies, actor: Actor, request: ListTicketsRequest): ListTicketsResult {

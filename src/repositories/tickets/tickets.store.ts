@@ -48,7 +48,25 @@ export function createTicketsStore(db: DatabaseConnection): TicketStore {
   const listCommentsStatement = db.prepare<{ ticketId: TicketId }, CommentRow>(
     `SELECT ${COMMENT_COLUMNS} FROM comments WHERE ticket_id = @ticketId ORDER BY created_at ASC, id ASC`,
   );
+  const insertCommentStatement = db.prepare(
+    "INSERT INTO comments (id, ticket_id, author_id, author_role, body, created_at) VALUES (@id, @ticketId, @authorId, @authorRole, @body, @createdAt)",
+  );
+  const touchTicketStatement = db.prepare("UPDATE tickets SET updated_at = @updatedAt WHERE id = @ticketId");
   return {
+    insertComment: db.transaction((comment: Comment) => {
+      insertCommentStatement.run({
+        id: comment.id,
+        ticketId: comment.ticketId,
+        authorId: comment.authorId,
+        authorRole: comment.authorRole,
+        body: comment.body,
+        createdAt: comment.createdAt,
+      });
+      const touched = touchTicketStatement.run({ ticketId: comment.ticketId, updatedAt: comment.createdAt });
+      if (touched.changes !== 1) {
+        throw new Error(`comment ${comment.id} names ticket ${comment.ticketId}, which matched ${touched.changes} rows`);
+      }
+    }),
     findTicket: (id: TicketId) => {
       const row = findTicketStatement.get({ id });
       return row === undefined ? undefined : ticketFromRow(row);

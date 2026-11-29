@@ -1,17 +1,23 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { AccountsService } from "../../services/accounts/accounts.types.js";
-import { parseDescription, parsePageSize, parseTitle } from "../../services/tickets/tickets.rules.js";
+import {
+  parseCommentBody,
+  parseDescription,
+  parsePageSize,
+  parseTitle,
+} from "../../services/tickets/tickets.rules.js";
 import type {
+  AddCommentInput,
   Comment,
   ListTicketsRequest,
   OpenTicketInput,
   PageSize,
   Ticket,
+  TicketNotFoundError,
   TicketPosition,
   TicketsError,
   TicketsService,
-  ViewTicketError,
 } from "../../services/tickets/tickets.types.js";
 import { actorOf, requireActor } from "./authentication.js";
 import { decodeField, invalidRequestProblem, notStringError, type FieldResult } from "./field.decoding.js";
@@ -20,15 +26,18 @@ import { NOT_OBJECT_BODY_ERROR, writeProblem, type FieldError, type ProblemReque
 
 const TICKETS_PATH = "/tickets";
 const TICKET_PATH = "/tickets/:id";
+const TICKET_COMMENTS_PATH = "/tickets/:id/comments";
 const CREATED_STATUS = 201;
 const OK_STATUS = 200;
 const TICKET_NOT_FOUND_DETAIL = "no ticket matches this id";
 
 const ticketBodyObject = z.object({ title: z.unknown().optional(), description: z.unknown().optional() });
 const listQueryObject = z.object({ limit: z.unknown().optional(), cursor: z.unknown().optional() });
+const commentBodyObject = z.object({ body: z.unknown().optional() });
 
 type TicketDecoding = { ok: true; input: OpenTicketInput } | { ok: false; errors: FieldError[] };
 type ListDecoding = { ok: true; input: ListTicketsRequest } | { ok: false; errors: FieldError[] };
+type CommentDecoding = { ok: true; input: AddCommentInput } | { ok: false; errors: FieldError[] };
 
 type TicketSummaryBody = {
   id: string;
@@ -71,10 +80,26 @@ export function registerTicketRoutes(
   app.get<{ Params: { id: string } }>(TICKET_PATH, { onRequest: requireActor(accounts) }, async (request, reply) => {
     const result = tickets.viewTicket(actorOf(request), request.params.id);
     if (!result.ok) {
-      return writeProblem(reply, problemForViewError(result.error, request.id));
+      return writeProblem(reply, problemForTicketNotFound(result.error, request.id));
     }
     return reply.code(OK_STATUS).send(ticketDetail(result.ticket, result.comments));
   });
+
+  app.post<{ Params: { id: string } }>(
+    TICKET_COMMENTS_PATH,
+    { onRequest: requireActor(accounts) },
+    async (request, reply) => {
+      const decoding = decodeCommentInput(request.body);
+      if (!decoding.ok) {
+        return writeProblem(reply, invalidRequestProblem(request.id, decoding.errors));
+      }
+      const result = tickets.addComment(actorOf(request), request.params.id, decoding.input);
+      if (!result.ok) {
+        return writeProblem(reply, problemForTicketNotFound(result.error, request.id));
+      }
+      return reply.code(CREATED_STATUS).send(commentBody(result.comment));
+    },
+  );
 
   app.get(TICKETS_PATH, { onRequest: requireActor(accounts) }, async (request, reply) => {
     const decoding = decodeListQuery(request.query);
@@ -103,6 +128,18 @@ function decodeOpenTicketInput(body: unknown): TicketDecoding {
     ok: false,
     errors: [title, description].flatMap((field) => (field.ok ? [] : [field.error])),
   };
+}
+
+function decodeCommentInput(body: unknown): CommentDecoding {
+  const shape = commentBodyObject.safeParse(body);
+  if (!shape.success) {
+    return { ok: false, errors: [NOT_OBJECT_BODY_ERROR] };
+  }
+  const text = decodeField("body", shape.data.body, parseCommentBody);
+  if (!text.ok) {
+    return { ok: false, errors: [text.error] };
+  }
+  return { ok: true, input: { body: text.value } };
 }
 
 function decodeListQuery(query: unknown): ListDecoding {
@@ -165,7 +202,7 @@ function problemForTicketsError(error: TicketsError, requestId: string): Problem
   }
 }
 
-function problemForViewError(error: ViewTicketError, requestId: string): ProblemRequest {
+function problemForTicketNotFound(error: TicketNotFoundError, requestId: string): ProblemRequest {
   switch (error.kind) {
     case "ticket_not_found":
       return { code: "not_found", requestId, detail: TICKET_NOT_FOUND_DETAIL };

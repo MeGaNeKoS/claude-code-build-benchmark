@@ -6,6 +6,8 @@ export type Title = string & { readonly brand: "Title" };
 
 export type Description = string & { readonly brand: "Description" };
 
+export type CommentBody = string & { readonly brand: "CommentBody" };
+
 type TicketBase = {
   id: TicketId;
   title: Title;
@@ -69,6 +71,7 @@ export type TicketStore = {
   listPage(query: TicketPageQuery): TicketPage;
   findTicket(id: TicketId): Ticket | undefined;
   listComments(ticketId: TicketId): Comment[];
+  insertComment(comment: Comment): void;
 };
 
 export type ListTicketsRequest = {
@@ -90,14 +93,21 @@ export type TicketsError = { kind: "customers_only" };
 
 export type OpenTicketResult = { ok: true; ticket: OpenTicket } | { ok: false; error: TicketsError };
 
-export type ViewTicketError = { kind: "ticket_not_found" };
+export type TicketNotFoundError = { kind: "ticket_not_found" };
 
 export type ViewTicketResult =
   | { ok: true; ticket: Ticket; comments: Comment[] }
-  | { ok: false; error: ViewTicketError };
+  | { ok: false; error: TicketNotFoundError };
+
+export type AddCommentInput = {
+  body: CommentBody;
+};
+
+export type AddCommentResult = { ok: true; comment: Comment } | { ok: false; error: TicketNotFoundError };
 
 export type TicketsService = {
   openTicket(actor: Actor, input: OpenTicketInput): OpenTicketResult;
   listTickets(actor: Actor, request: ListTicketsRequest): ListTicketsResult;
   viewTicket(actor: Actor, ticketId: TicketId): ViewTicketResult;
+  addComment(actor: Actor, ticketId: TicketId, input: AddCommentInput): AddCommentResult;
 };
