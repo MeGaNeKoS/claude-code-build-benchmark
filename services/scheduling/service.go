@@ -22,6 +22,7 @@ type Tx interface {
 	SlotOccupancy(ctx context.Context, room RoomID, slot SlotStart, caller accountsservice.AccountID) (SlotOccupancy, error)
 	InsertBooking(ctx context.Context, booking NewBooking) (Booking, error)
 	ConfirmedBookingsBetween(ctx context.Context, room RoomID, from, to time.Time) ([]Booking, error)
+	ConfirmedBookingsOfAccount(ctx context.Context, account accountsservice.AccountID, slotStartAfter time.Time) ([]BookingWithRoom, error)
 }
 
 type AccountDirectory interface {

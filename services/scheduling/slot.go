@@ -74,6 +74,10 @@ type LocalDate struct {
 	Day   int
 }
 
+func earliestUnendedSlotStart(now time.Time) time.Time {
+	return now.Add(-slotLength)
+}
+
 func SlotStartFromStored(instant time.Time) SlotStart {
 	return SlotStart{instant: instant.UTC()}
 }

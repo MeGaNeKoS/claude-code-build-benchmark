@@ -22,6 +22,12 @@ const confirmedBookingsBetweenSQL = `SELECT id, room_id, account_id, slot_start,
 WHERE room_id = ? AND status = ? AND slot_start >= ? AND slot_start < ?
 ORDER BY slot_start, id`
 
+const confirmedBookingsOfAccountSQL = `SELECT b.id, b.room_id, b.account_id, b.slot_start, b.created_at, r.name
+FROM bookings b
+JOIN rooms r ON r.id = b.room_id
+WHERE b.account_id = ? AND b.status = ? AND b.slot_start > ?
+ORDER BY b.slot_start, b.id`
+
 func (t *transaction) SlotOccupancy(ctx context.Context, room schedulingservice.RoomID, slot schedulingservice.SlotStart, caller accountsservice.AccountID) (schedulingservice.SlotOccupancy, error) {
 	slotUnix := slot.Time().Unix()
 	confirmed := string(schedulingservice.BookingConfirmed)
@@ -89,11 +95,51 @@ func (t *transaction) ConfirmedBookingsBetween(ctx context.Context, room schedul
 	return bookings, nil
 }
 
+func (t *transaction) ConfirmedBookingsOfAccount(ctx context.Context, account accountsservice.AccountID, slotStartAfter time.Time) (bookings []schedulingservice.BookingWithRoom, err error) {
+	rows, err := t.tx.QueryContext(ctx, confirmedBookingsOfAccountSQL,
+		int64(account),
+		string(schedulingservice.BookingConfirmed),
+		slotStartAfter.UTC().Unix(),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("list account bookings: %w", err)
+	}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+
+	for rows.Next() {
+		booking, err := scanBookingWithRoom(rows)
+		if err != nil {
+			return nil, err
+		}
+		bookings = append(bookings, booking)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read account bookings: %w", err)
+	}
+	return bookings, nil
+}
+
+func scanBookingWithRoom(scanner rowScanner) (schedulingservice.BookingWithRoom, error) {
+	var id, roomID, accountID, slotStart, createdAt int64
+	var roomName string
+	if err := scanner.Scan(&id, &roomID, &accountID, &slotStart, &createdAt, &roomName); err != nil {
+		return schedulingservice.BookingWithRoom{}, fmt.Errorf("scan account booking: %w", err)
+	}
+	return schedulingservice.BookingWithRoom{
+		Booking:  storedBooking(id, roomID, accountID, slotStart, createdAt),
+		RoomName: schedulingservice.RoomName(roomName),
+	}, nil
+}
+
 func scanBooking(scanner rowScanner) (schedulingservice.Booking, error) {
 	var id, roomID, accountID, slotStart, createdAt int64
 	if err := scanner.Scan(&id, &roomID, &accountID, &slotStart, &createdAt); err != nil {
 		return schedulingservice.Booking{}, fmt.Errorf("scan booking: %w", err)
 	}
+	return storedBooking(id, roomID, accountID, slotStart, createdAt), nil
+}
+
+func storedBooking(id, roomID, accountID, slotStart, createdAt int64) schedulingservice.Booking {
 	return schedulingservice.Booking{
 		ID:        schedulingservice.BookingID(id),
 		RoomID:    schedulingservice.RoomID(roomID),
@@ -101,5 +147,5 @@ func scanBooking(scanner rowScanner) (schedulingservice.Booking, error) {
 		SlotStart: schedulingservice.SlotStartFromStored(time.Unix(slotStart, 0)),
 		Status:    schedulingservice.BookingConfirmed,
 		CreatedAt: time.Unix(createdAt, 0).UTC(),
-	}, nil
+	}
 }
