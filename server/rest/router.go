@@ -1,0 +1,54 @@
+package rest
+
+import (
+	"log/slog"
+	"net/http"
+)
+
+type Dependencies struct {
+	Logger    *slog.Logger
+	Readiness ReadinessChecker
+}
+
+func NewHandler(deps Dependencies) http.Handler {
+	routes := http.NewServeMux()
+	routes.HandleFunc("GET /healthz", handleHealth)
+	routes.HandleFunc("GET /readyz", readinessHandler(deps.Readiness))
+	return assignRequestID(logRequests(deps.Logger, recoverPanics(deps.Logger, limitBodies(routeOrRefuse(routes)))))
+}
+
+func routeOrRefuse(routes *http.ServeMux) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, pattern := routes.Handler(r); pattern != "" {
+			routes.ServeHTTP(w, r)
+			return
+		}
+		refuseUnroutedRequest(w, r, routes)
+	})
+}
+
+func refuseUnroutedRequest(w http.ResponseWriter, r *http.Request, routes *http.ServeMux) {
+	fallback := &headerProbe{header: make(http.Header)}
+	routes.ServeHTTP(fallback, r)
+	allowedMethods := fallback.header.Get("Allow")
+	if allowedMethods == "" {
+		WriteProblem(w, r, NewAppError(ProblemCodeNotFound, "No route matches this path."))
+		return
+	}
+	w.Header().Set("Allow", allowedMethods)
+	WriteProblem(w, r, NewAppError(ProblemCodeMethodNotAllowed, "This route does not accept this method."))
+}
+
+type headerProbe struct {
+	header http.Header
+}
+
+func (p *headerProbe) Header() http.Header {
+	return p.header
+}
+
+func (p *headerProbe) Write(body []byte) (int, error) {
+	return len(body), nil
+}
+
+func (p *headerProbe) WriteHeader(int) {}
