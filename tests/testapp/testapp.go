@@ -40,20 +40,28 @@ func (c *Clock) Set(instant time.Time) {
 	c.now = instant
 }
 
+type Options struct {
+	LogWriter io.Writer
+}
+
 type Program struct {
 	App    *app.App
 	Server *httptest.Server
 	Clock  *Clock
 }
 
-func New(t testing.TB) *Program {
+func New(t testing.TB, options Options) *Program {
 	t.Helper()
+	logWriter := options.LogWriter
+	if logWriter == nil {
+		logWriter = io.Discard
+	}
 	clock := NewClock(startOfTests)
 	cfg := config.Config{DBPath: filepath.Join(t.TempDir(), databaseFileName)}
 	built, err := app.Build(context.Background(), cfg, app.Dependencies{
 		Clock:  clock.Now,
 		Random: rand.Reader,
-		Logger: slog.New(slog.NewJSONHandler(io.Discard, nil)),
+		Logger: slog.New(slog.NewJSONHandler(logWriter, nil)),
 	})
 	if err != nil {
 		t.Fatalf("build program: %v", err)

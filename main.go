@@ -15,12 +15,10 @@ import (
 
 	"roombooking/app"
 	"roombooking/infrastructure/config"
+	"roombooking/server/rest"
 )
 
-const (
-	exitFailure       = 1
-	readHeaderTimeout = 5 * time.Second
-)
+const exitFailure = 1
 
 func main() {
 	os.Exit(run(context.Background(), os.LookupEnv, os.Stdout, os.Stderr))
@@ -43,8 +41,7 @@ func run(ctx context.Context, lookupEnv func(string) (string, bool), stdout, std
 		return closeAndFail(ctx, logger, program)
 	}
 	logger.InfoContext(ctx, "listening", "addr", listener.Addr().String())
-	server := &http.Server{Handler: program.Handler(), ReadHeaderTimeout: readHeaderTimeout}
-	serveErr := server.Serve(listener)
+	serveErr := rest.NewServer(program.Handler(), logger).Serve(listener)
 	if closeErr := program.Close(); closeErr != nil {
 		logger.ErrorContext(ctx, "close failed", "error", closeErr)
 	}

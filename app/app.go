@@ -33,7 +33,12 @@ func Build(ctx context.Context, cfg config.Config, deps Dependencies) (*App, err
 	if err := sqlite.Migrate(ctx, database); err != nil {
 		return nil, errors.Join(err, database.Close())
 	}
-	handler := rest.NewHandler(rest.Dependencies{Readiness: database, Logger: deps.Logger})
+	handler := rest.NewHandler(rest.Dependencies{
+		Readiness: database,
+		Logger:    deps.Logger,
+		Random:    deps.Random,
+		Now:       deps.Clock,
+	})
 	return &App{database: database, handler: handler}, nil
 }
 

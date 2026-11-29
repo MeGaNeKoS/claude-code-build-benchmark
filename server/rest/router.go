@@ -1,13 +1,17 @@
 package rest
 
 import (
+	"io"
 	"log/slog"
 	"net/http"
+	"time"
 )
 
 type Dependencies struct {
 	Readiness Pinger
 	Logger    *slog.Logger
+	Random    io.Reader
+	Now       func() time.Time
 }
 
 func NewHandler(deps Dependencies) http.Handler {
@@ -15,5 +19,46 @@ func NewHandler(deps Dependencies) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", health.serveLiveness)
 	mux.HandleFunc("GET /readyz", health.serveReadiness)
-	return mux
+
+	handler := routeOrProblem(mux, deps.Logger)
+	handler = withBodyLimit(deps.Logger, handler)
+	handler = withRecovery(deps.Logger, handler)
+	handler = withRequestLog(deps.Logger, deps.Now, handler)
+	return withRequestID(deps.Logger, deps.Random, handler)
 }
+
+func routeOrProblem(mux *http.ServeMux, logger *slog.Logger) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, pattern := mux.Handler(r); pattern != "" {
+			mux.ServeHTTP(w, r)
+			return
+		}
+		writeUnmatched(w, r, logger, mux)
+	})
+}
+
+func writeUnmatched(w http.ResponseWriter, r *http.Request, logger *slog.Logger, mux *http.ServeMux) {
+	fallback, _ := mux.Handler(r)
+	probe := &headerProbe{header: make(http.Header)}
+	fallback.ServeHTTP(probe, r)
+	if allowed := probe.header.Get("Allow"); allowed != "" {
+		w.Header().Set("Allow", allowed)
+		writeProblem(w, r, logger, newProblem(methodNotAllowed, methodNotAllowedDetail))
+		return
+	}
+	writeProblem(w, r, logger, newProblem(notFound, routeNotFoundDetail))
+}
+
+type headerProbe struct {
+	header http.Header
+}
+
+func (p *headerProbe) Header() http.Header {
+	return p.header
+}
+
+func (p *headerProbe) Write(data []byte) (int, error) {
+	return len(data), nil
+}
+
+func (p *headerProbe) WriteHeader(int) {}

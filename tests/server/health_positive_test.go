@@ -13,7 +13,7 @@ const (
 )
 
 func TestHealthRoutesAnswerWhileRunning(t *testing.T) {
-	program := testapp.New(t)
+	program := testapp.New(t, testapp.Options{})
 
 	cases := []struct {
 		path string

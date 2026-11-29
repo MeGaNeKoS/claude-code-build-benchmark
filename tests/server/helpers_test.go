@@ -39,6 +39,8 @@ func environmentList(vars map[string]string) []string {
 type reply struct {
 	status      int
 	contentType string
+	requestID   string
+	allow       string
 	body        []byte
 }
 
@@ -61,5 +63,11 @@ func get(t testing.TB, url string) reply {
 	if err != nil {
 		t.Fatalf("read body of GET %s: %v", url, err)
 	}
-	return reply{status: response.StatusCode, contentType: response.Header.Get("Content-Type"), body: body}
+	return reply{
+		status:      response.StatusCode,
+		contentType: response.Header.Get("Content-Type"),
+		requestID:   response.Header.Get("X-Request-ID"),
+		allow:       response.Header.Get("Allow"),
+		body:        body,
+	}
 }
