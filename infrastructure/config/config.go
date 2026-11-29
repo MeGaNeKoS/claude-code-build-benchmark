@@ -12,8 +12,8 @@ const (
 	addrVariable          = "ROOMBOOKING_ADDR"
 	dbPathVariable        = "ROOMBOOKING_DB_PATH"
 	timezoneVariable      = "ROOMBOOKING_TIMEZONE"
-	adminEmailVariable    = "ROOMBOOKING_ADMIN_EMAIL"
-	adminPasswordVariable = "ROOMBOOKING_ADMIN_PASSWORD"
+	AdminEmailVariable    = "ROOMBOOKING_ADMIN_EMAIL"
+	AdminPasswordVariable = "ROOMBOOKING_ADMIN_PASSWORD"
 
 	defaultAddr = "127.0.0.1:8080"
 	maxPort     = 65535
@@ -50,11 +50,11 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	adminEmail, err := readRequired(lookup, adminEmailVariable)
+	adminEmail, err := readRequired(lookup, AdminEmailVariable)
 	if err != nil {
 		return Config{}, err
 	}
-	adminPassword, err := readRequired(lookup, adminPasswordVariable)
+	adminPassword, err := readRequired(lookup, AdminPasswordVariable)
 	if err != nil {
 		return Config{}, err
 	}

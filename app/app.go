@@ -4,6 +4,8 @@ import (
 	"context"
 	"crypto/rand"
 	"database/sql"
+	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"runtime"
@@ -42,6 +44,27 @@ func Build(ctx context.Context, cfg config.Config, clock Clock, logger *slog.Log
 	}
 	hasher := accountsservice.NewPasswordHasher(runtime.NumCPU(), rand.Reader)
 	accounts := accountsservice.NewService(accountsstore.NewStore(db), hasher, clock, rand.Reader)
+	admin := accountsservice.AdminCredentials{Email: cfg.AdminEmail, Password: cfg.AdminPassword}
+	if err := accounts.EnsureAdmin(ctx, admin); err != nil {
+		return nil, closeAfterBuildFailure(db, adminConfigError(err))
+	}
 	handler := rest.NewHandler(rest.Dependencies{Logger: logger, Readiness: db, Accounts: accounts})
 	return &Program{Handler: handler, db: db}, nil
+}
+
+func adminConfigError(err error) error {
+	switch {
+	case errors.Is(err, accountsservice.ErrInvalidEmail):
+		return config.VariableError{Name: config.AdminEmailVariable, Reason: "is not a plain email address"}
+	case errors.Is(err, accountsservice.ErrPasswordLength):
+		return config.VariableError{Name: config.AdminPasswordVariable, Reason: "must be 12 to 128 characters"}
+	}
+	return fmt.Errorf("ensure admin account: %w", err)
+}
+
+func closeAfterBuildFailure(db *sql.DB, cause error) error {
+	if closeErr := db.Close(); closeErr != nil {
+		return errors.Join(cause, fmt.Errorf("close database: %w", closeErr))
+	}
+	return cause
 }

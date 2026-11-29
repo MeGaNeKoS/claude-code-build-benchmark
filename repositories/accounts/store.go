@@ -37,6 +37,12 @@ const insertSignInFailureSQL = `INSERT INTO sign_in_failures (email, failed_at) 
 
 const deleteSignInFailuresSQL = `DELETE FROM sign_in_failures WHERE email = ?`
 
+const ensureAdminSQL = `INSERT INTO accounts (email, password_hash, role, created_at)
+VALUES (?, ?, ?, ?)
+ON CONFLICT (email) DO UPDATE SET role = excluded.role`
+
+const demoteOtherAdminsSQL = `UPDATE accounts SET role = ? WHERE role = ? AND email <> ?`
+
 type Store struct {
 	db *sql.DB
 }
@@ -131,7 +137,7 @@ func (s *Store) RecordSignInAttempt(ctx context.Context, attempt accountsservice
 	if err != nil {
 		return fmt.Errorf("begin sign in attempt: %w", err)
 	}
-	defer func() { err = settleSignInAttempt(tx, err) }()
+	defer func() { err = settleTransaction(tx, err) }()
 
 	email := string(attempt.Email)
 	if _, err := tx.ExecContext(ctx, deleteStaleSignInFailuresSQL, email, attempt.Since.UTC().Unix()); err != nil {
@@ -153,12 +159,12 @@ func (s *Store) RecordSignInAttempt(ctx context.Context, attempt accountsservice
 	return nil
 }
 
-func settleSignInAttempt(tx *sql.Tx, err error) error {
+func settleTransaction(tx *sql.Tx, err error) error {
 	rollbackErr := tx.Rollback()
 	if rollbackErr == nil || errors.Is(rollbackErr, sql.ErrTxDone) {
 		return err
 	}
-	return errors.Join(err, fmt.Errorf("roll back sign in attempt: %w", rollbackErr))
+	return errors.Join(err, fmt.Errorf("roll back transaction: %w", rollbackErr))
 }
 
 func loadRecentSignInFailures(ctx context.Context, tx *sql.Tx, email string) (failures []time.Time, err error) {
@@ -184,6 +190,35 @@ func loadRecentSignInFailures(ctx context.Context, tx *sql.Tx, email string) (fa
 func (s *Store) ClearSignInFailures(ctx context.Context, email accountsservice.Email) error {
 	if _, err := s.db.ExecContext(ctx, deleteSignInFailuresSQL, string(email)); err != nil {
 		return fmt.Errorf("clear sign in failures: %w", err)
+	}
+	return nil
+}
+
+func (s *Store) EnsureAdmin(ctx context.Context, admin accountsservice.NewAdmin) (err error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin admin account: %w", err)
+	}
+	defer func() { err = settleTransaction(tx, err) }()
+
+	email := string(admin.Email)
+	if _, err := tx.ExecContext(ctx, ensureAdminSQL,
+		email,
+		string(admin.PasswordHash),
+		string(accountsservice.RoleAdmin),
+		admin.CreatedAt.UTC().Unix(),
+	); err != nil {
+		return fmt.Errorf("ensure admin account: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, demoteOtherAdminsSQL,
+		string(accountsservice.RolePerson),
+		string(accountsservice.RoleAdmin),
+		email,
+	); err != nil {
+		return fmt.Errorf("demote other admins: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit admin account: %w", err)
 	}
 	return nil
 }

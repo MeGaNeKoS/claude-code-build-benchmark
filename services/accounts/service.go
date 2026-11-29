@@ -20,6 +20,7 @@ type Store interface {
 	DeleteSession(ctx context.Context, tokenHash TokenHash) error
 	RecordSignInAttempt(ctx context.Context, attempt SignInAttempt, admit func(recentFailures []time.Time) error) error
 	ClearSignInFailures(ctx context.Context, email Email) error
+	EnsureAdmin(ctx context.Context, admin NewAdmin) error
 }
 
 type Service struct {
