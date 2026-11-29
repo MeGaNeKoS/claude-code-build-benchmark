@@ -15,6 +15,11 @@ export type User = {
 
 export type NewUser = User & { passwordHash: string };
 
+export type Credentials = {
+  user: User;
+  passwordHash: string;
+};
+
 export type RuleViolation = {
   code: string;
   detail: string;
@@ -24,15 +29,35 @@ export type InsertUserOutcome = "inserted" | "email_taken";
 
 export type UserStore = {
   insertUser(record: NewUser): InsertUserOutcome;
+  findCredentialsByEmail(email: Email): Credentials | undefined;
+};
+
+export type NewSession = {
+  tokenHash: string;
+  userId: UserId;
+  createdAt: number;
+  expiresAt: number;
+};
+
+export type SessionStore = {
+  insertSession(record: NewSession): void;
 };
 
 export type HashOutcome = { kind: "hashed"; hash: string } | { kind: "overloaded" };
 
+export type VerifyOutcome = { kind: "match" } | { kind: "mismatch" } | { kind: "overloaded" };
+
 export type PasswordHasher = {
   hash(password: string): Promise<HashOutcome>;
+  verify(password: string, storedHash: string): Promise<VerifyOutcome>;
+  verifyWithoutHash(password: string): Promise<VerifyOutcome>;
 };
 
-export type AccountsError = { kind: "email_taken" } | { kind: "overloaded" };
+export type AccountsError =
+  | { kind: "email_taken" }
+  | { kind: "overloaded" }
+  | { kind: "invalid_credentials" }
+  | { kind: "too_many_attempts"; retryAfterSeconds: number };
 
 export type SignUpInput = {
   email: Email;
@@ -41,6 +66,14 @@ export type SignUpInput = {
 
 export type SignUpResult = { ok: true; user: User } | { ok: false; error: AccountsError };
 
+export type SignInInput = {
+  email: Email;
+  password: string;
+};
+
+export type SignInResult = { ok: true; token: string; expiresAt: number } | { ok: false; error: AccountsError };
+
 export type AccountsService = {
   signUp(input: SignUpInput): Promise<SignUpResult>;
+  signIn(input: SignInInput): Promise<SignInResult>;
 };

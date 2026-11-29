@@ -9,22 +9,19 @@ const WWW_AUTHENTICATE_CHALLENGE = "Bearer";
 
 const CATEGORIES = {
   request_invalid: { title: "Request invalid", status: 400, detail: "the request is invalid" },
+  invalid_credentials: { title: "Invalid credentials", status: 401, detail: "the email or password is wrong" },
   not_found: { title: "Not found", status: 404, detail: "no route matches this request" },
   request_timeout: { title: "Request timeout", status: 408, detail: "the request was not received in time" },
   email_taken: { title: "Email taken", status: 409, detail: "that email already has an account" },
   payload_too_large: { title: "Payload too large", status: 413, detail: "the request body is larger than 65536 bytes" },
   uri_too_long: { title: "URI too long", status: 414, detail: "the request URI is longer than the server accepts" },
   unsupported_media_type: { title: "Unsupported media type", status: 415, detail: "the request content type is not supported" },
+  too_many_attempts: { title: "Too many attempts", status: 429, detail: "too many failed sign ins for this email, try again later" },
   request_header_too_large: { title: "Request header too large", status: 431, detail: "the request headers are larger than the server accepts" },
   internal_error: { title: "Internal error", status: 500, detail: "internal server error" },
   shutting_down: { title: "Shutting down", status: 503, detail: "the service is stopping and takes no new requests" },
   overloaded: { title: "Overloaded", status: 503, detail: "the service is busy, retry shortly" },
 } as const;
-
-const RETRY_AFTER_SECONDS: Partial<Record<ProblemCategoryCode, number>> = {
-  shutting_down: 1,
-  overloaded: 1,
-};
 
 export type ProblemCategoryCode = keyof typeof CATEGORIES;
 
@@ -39,6 +36,7 @@ export type ProblemRequest = {
   requestId: string;
   detail?: string;
   errors?: FieldError[];
+  retryAfterSeconds?: number;
 };
 
 export type ProblemBody = {
@@ -109,9 +107,8 @@ export function writeProblem(reply: FastifyReply, problem: ProblemRequest): Fast
   if (body.status === UNAUTHORIZED_STATUS) {
     reply.header("WWW-Authenticate", WWW_AUTHENTICATE_CHALLENGE);
   }
-  const retryAfterSeconds = RETRY_AFTER_SECONDS[problem.code];
-  if (retryAfterSeconds !== undefined) {
-    reply.header("Retry-After", String(retryAfterSeconds));
+  if (problem.retryAfterSeconds !== undefined) {
+    reply.header("Retry-After", String(problem.retryAfterSeconds));
   }
   return reply
     .serializer((value) => JSON.stringify(value))

@@ -30,3 +30,13 @@ export function parsePassword(raw: string): Password | RuleViolation {
   }
   return raw as Password;
 }
+
+export function parseSignInPassword(raw: string): string | RuleViolation {
+  if (raw.length === 0) {
+    return { code: "empty", detail: "the password is empty" };
+  }
+  if (characterCount(raw) > PASSWORD_MAX_CHARACTERS) {
+    return { code: "too_long", detail: `the password is longer than ${PASSWORD_MAX_CHARACTERS} characters` };
+  }
+  return raw;
+}

@@ -1,17 +1,38 @@
 import type { DatabaseConnection } from "../../infrastructure/database/database.js";
-import type { UserStore } from "../../services/accounts/accounts.types.js";
+import type {
+  Credentials,
+  Email,
+  NewSession,
+  Role,
+  SessionStore,
+  UserStore,
+} from "../../services/accounts/accounts.types.js";
 
 const UNIQUE_VIOLATION_CODE = "SQLITE_CONSTRAINT_UNIQUE";
 const EMAIL_UNIQUE_VIOLATION_MESSAGE = "UNIQUE constraint failed: users.email";
 
-export function createAccountsStore(db: DatabaseConnection): UserStore {
-  const insertStatement = db.prepare(
+type UserRow = {
+  id: string;
+  email: string;
+  role: Role;
+  created_at: number;
+  password_hash: string;
+};
+
+export function createAccountsStore(db: DatabaseConnection): UserStore & SessionStore {
+  const insertUserStatement = db.prepare(
     "INSERT INTO users (id, email, password_hash, role, created_at) VALUES (@id, @email, @passwordHash, @role, @createdAt)",
+  );
+  const findUserStatement = db.prepare<[string], UserRow>(
+    "SELECT id, email, role, created_at, password_hash FROM users WHERE email = ?",
+  );
+  const insertSessionStatement = db.prepare(
+    "INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (@tokenHash, @userId, @createdAt, @expiresAt)",
   );
   return {
     insertUser: (record) => {
       try {
-        insertStatement.run(record);
+        insertUserStatement.run(record);
         return "inserted";
       } catch (error) {
         if (isEmailUniqueViolation(error)) {
@@ -20,6 +41,25 @@ export function createAccountsStore(db: DatabaseConnection): UserStore {
         throw error;
       }
     },
+    findCredentialsByEmail: (email) => {
+      const row = findUserStatement.get(email);
+      return row === undefined ? undefined : credentialsFromRow(row);
+    },
+    insertSession: (record: NewSession) => {
+      insertSessionStatement.run(record);
+    },
+  };
+}
+
+function credentialsFromRow(row: UserRow): Credentials {
+  return {
+    user: {
+      id: row.id,
+      email: row.email as Email,
+      role: row.role,
+      createdAt: row.created_at,
+    },
+    passwordHash: row.password_hash,
   };
 }
 

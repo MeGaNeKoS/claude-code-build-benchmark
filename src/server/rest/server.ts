@@ -18,6 +18,7 @@ const HEADERS_TIMEOUT_MILLISECONDS = 10_000;
 const REQUEST_TIMEOUT_MILLISECONDS = 30_000;
 const KEEP_ALIVE_TIMEOUT_MILLISECONDS = 72_000;
 const CONNECTION_CHECK_INTERVAL_MILLISECONDS = 1_000;
+const SHUTDOWN_RETRY_AFTER_SECONDS = 1;
 const BODY_PARSE_ERROR_CODES: ReadonlySet<string> = new Set([
   "FST_ERR_CTP_INVALID_JSON_BODY",
   "FST_ERR_CTP_EMPTY_JSON_BODY",
@@ -100,7 +101,11 @@ export function buildRestServer(options: RestServerOptions): RestServer {
       return;
     }
     reply.header("Connection", "close");
-    return writeProblem(reply, { code: "shutting_down", requestId: request.id });
+    return writeProblem(reply, {
+      code: "shutting_down",
+      requestId: request.id,
+      retryAfterSeconds: SHUTDOWN_RETRY_AFTER_SECONDS,
+    });
   });
 
   app.setNotFoundHandler((request, reply) => {
