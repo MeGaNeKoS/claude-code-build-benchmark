@@ -1,9 +1,27 @@
 import { characterCount } from "../accounts/accounts.rules.js";
 import type { RuleViolation } from "../accounts/accounts.types.js";
-import type { Description, Title } from "./tickets.types.js";
+import type { Description, PageSize, Title } from "./tickets.types.js";
 
 const TITLE_MAX_CHARACTERS = 200;
 const DESCRIPTION_MAX_CHARACTERS = 10_000;
+const PAGE_SIZE_DEFAULT = 20;
+const PAGE_SIZE_MIN = 1;
+const PAGE_SIZE_MAX = 100;
+const WHOLE_NUMBER_PATTERN = /^\d+$/;
+
+export function parsePageSize(raw: string | undefined): PageSize | RuleViolation {
+  if (raw === undefined) {
+    return PAGE_SIZE_DEFAULT as PageSize;
+  }
+  if (!WHOLE_NUMBER_PATTERN.test(raw)) {
+    return { code: "not_whole_number", detail: "limit must be a whole number" };
+  }
+  const size = Number(raw);
+  if (size < PAGE_SIZE_MIN || size > PAGE_SIZE_MAX) {
+    return { code: "out_of_range", detail: `limit must be from ${PAGE_SIZE_MIN} to ${PAGE_SIZE_MAX}` };
+  }
+  return size as PageSize;
+}
 
 export function parseTitle(raw: string): Title | RuleViolation {
   const trimmed = raw.trim();

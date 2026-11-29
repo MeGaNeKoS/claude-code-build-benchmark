@@ -35,8 +35,37 @@ export type ResolvedTicket<Status extends "resolved" | "closed"> = TicketBase & 
 
 export type Ticket = OpenTicket | InProgressTicket | ResolvedTicket<"resolved"> | ResolvedTicket<"closed">;
 
+export type PageSize = number & { readonly brand: "PageSize" };
+
+export type TicketPosition = {
+  createdAt: number;
+  id: TicketId;
+};
+
+export type TicketPageQuery = {
+  ownerId?: UserId;
+  limit: PageSize;
+  after?: TicketPosition;
+};
+
+export type TicketPage = {
+  items: Ticket[];
+  more: boolean;
+};
+
 export type TicketStore = {
   insertTicket(ticket: Ticket): void;
+  listPage(query: TicketPageQuery): TicketPage;
+};
+
+export type ListTicketsRequest = {
+  limit: PageSize;
+  after?: TicketPosition;
+};
+
+export type ListTicketsResult = {
+  items: Ticket[];
+  next: TicketPosition | null;
 };
 
 export type OpenTicketInput = {
@@ -50,4 +79,5 @@ export type OpenTicketResult = { ok: true; ticket: OpenTicket } | { ok: false; e
 
 export type TicketsService = {
   openTicket(actor: Actor, input: OpenTicketInput): OpenTicketResult;
+  listTickets(actor: Actor, request: ListTicketsRequest): ListTicketsResult;
 };

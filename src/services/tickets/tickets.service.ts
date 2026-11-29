@@ -1,10 +1,14 @@
 import type { Actor } from "../accounts/accounts.types.js";
 import type { Clock } from "../../pkg/clock/clock.js";
 import type {
+  ListTicketsRequest,
+  ListTicketsResult,
   OpenTicket,
   OpenTicketInput,
   OpenTicketResult,
+  Ticket,
   TicketId,
+  TicketPosition,
   TicketsService,
   TicketStore,
 } from "./tickets.types.js";
@@ -18,7 +22,22 @@ export type TicketsDependencies = {
 export function createTicketsService(deps: TicketsDependencies): TicketsService {
   return {
     openTicket: (actor, input) => openTicket(deps, actor, input),
+    listTickets: (actor, request) => listTickets(deps, actor, request),
   };
+}
+
+function listTickets(deps: TicketsDependencies, actor: Actor, request: ListTicketsRequest): ListTicketsResult {
+  const scope = actor.role === "customer" ? { ownerId: actor.userId } : {};
+  const page = deps.tickets.listPage({ ...scope, limit: request.limit, after: request.after });
+  return { items: page.items, next: page.more ? positionAfter(page.items) : null };
+}
+
+function positionAfter(items: Ticket[]): TicketPosition {
+  const last = items.at(-1);
+  if (last === undefined) {
+    throw new Error("a page that has more tickets must hold at least one ticket");
+  }
+  return { createdAt: last.createdAt, id: last.id };
 }
 
 function openTicket(deps: TicketsDependencies, actor: Actor, input: OpenTicketInput): OpenTicketResult {
