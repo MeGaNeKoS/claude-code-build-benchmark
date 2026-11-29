@@ -46,6 +46,7 @@ func Build(ctx context.Context, cfg config.Config, deps Dependencies) (*App, err
 		Now:          deps.Clock,
 		ShuttingDown: built.shuttingDown.Load,
 		Accounts:     accountService,
+		Location:     cfg.Location,
 	})
 	return built, nil
 }

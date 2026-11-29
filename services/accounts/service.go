@@ -16,6 +16,11 @@ type NewUser struct {
 
 type Store interface {
 	CreateUser(ctx context.Context, user NewUser) (Account, error)
+	FindUserByEmail(ctx context.Context, email Email) (StoredUser, error)
+	CreateSession(ctx context.Context, session NewSession) error
+	DeleteExpiredSessions(ctx context.Context, userID UserID, now time.Time) error
+	FindSession(ctx context.Context, tokenHash [tokenDigestSize]byte) (SessionOwner, error)
+	DeleteSession(ctx context.Context, tokenHash [tokenDigestSize]byte) error
 }
 
 type Service struct {

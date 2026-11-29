@@ -13,6 +13,7 @@ const signUpPath = "/v1/accounts"
 
 type reply struct {
 	status int
+	header http.Header
 	body   []byte
 }
 

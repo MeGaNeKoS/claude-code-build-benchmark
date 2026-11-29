@@ -16,15 +16,19 @@ type Dependencies struct {
 	Now          func() time.Time
 	ShuttingDown func() bool
 	Accounts     *accounts.Service
+	Location     *time.Location
 }
 
 func NewHandler(deps Dependencies) http.Handler {
 	health := healthHandler{database: deps.Readiness, logger: deps.Logger, shuttingDown: deps.ShuttingDown}
-	signUps := accountsHandler{service: deps.Accounts, logger: deps.Logger}
+	signUps := accountsHandler{service: deps.Accounts, logger: deps.Logger, location: deps.Location}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", health.serveLiveness)
 	mux.HandleFunc("GET /readyz", health.serveReadiness)
 	mux.HandleFunc("POST /v1/accounts", signUps.signUp)
+	mux.HandleFunc("POST /v1/sessions", signUps.signIn)
+	mux.HandleFunc("DELETE /v1/sessions/current", signUps.signedIn(signUps.signOut))
+	mux.HandleFunc("GET /v1/me", signUps.signedIn(signUps.me))
 
 	handler := routeOrProblem(mux, deps.Logger)
 	handler = withBodyLimit(deps.Logger, handler)

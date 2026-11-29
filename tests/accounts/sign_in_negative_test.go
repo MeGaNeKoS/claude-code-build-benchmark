@@ -1,0 +1,173 @@
+package accounts
+
+import (
+	"encoding/json"
+	"net/http"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"roombooking/tests/testapp"
+)
+
+const (
+	signInRefusedCode         = "invalid_credentials"
+	authorizationRequiredCode = "authorization_required"
+	authorizationInvalidCode  = "authorization_invalid"
+	bearerChallengeHeader     = "Bearer"
+	unknownToken              = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+)
+
+func TestSignInRefusesWrongPasswordUnknownEmailAndMalformedEmailAlike(t *testing.T) {
+	rows := []struct {
+		name     string
+		email    string
+		password string
+	}{
+		{name: "wrong password", email: testEmail, password: "wrong password text"},
+		{name: "unknown email", email: "zed@example.com", password: testPassword},
+		{name: "malformed email", email: "not an address", password: testPassword},
+	}
+	program := testapp.New(t, testapp.Options{})
+	signUp(t, program.Server.URL, testEmail, testPassword)
+	var baseline map[string]any
+
+	for _, row := range rows {
+		t.Run(row.name, func(t *testing.T) {
+			got := signIn(t, program.Server.URL, row.email, row.password)
+
+			if got.status != http.StatusUnauthorized {
+				t.Fatalf("status = %d, want %d; body %s", got.status, http.StatusUnauthorized, got.body)
+			}
+			if challenge := got.header.Get("WWW-Authenticate"); challenge != bearerChallengeHeader {
+				t.Errorf("WWW-Authenticate = %q, want %q", challenge, bearerChallengeHeader)
+			}
+			if code := decodeProblem(t, got).Code; code != signInRefusedCode {
+				t.Errorf("code = %q, want %s", code, signInRefusedCode)
+			}
+			body := withoutPerRequestMembers(t, got.body)
+			if baseline == nil {
+				baseline = body
+				return
+			}
+			if !reflect.DeepEqual(body, baseline) {
+				t.Errorf("body = %v, want %v", body, baseline)
+			}
+		})
+	}
+}
+
+func withoutPerRequestMembers(t *testing.T, encoded []byte) map[string]any {
+	t.Helper()
+	var body map[string]any
+	if err := json.Unmarshal(encoded, &body); err != nil {
+		t.Fatalf("decode problem body %s: %v", encoded, err)
+	}
+	delete(body, "instance")
+	delete(body, "request_id")
+	return body
+}
+
+func TestSignInTakesAsLongForAnUnknownEmailAsForAWrongPassword(t *testing.T) {
+	program := testapp.New(t, testapp.Options{})
+	signUp(t, program.Server.URL, testEmail, testPassword)
+
+	wrongStarted := time.Now()
+	wrong := signIn(t, program.Server.URL, testEmail, "wrong password text")
+	wrongElapsed := time.Since(wrongStarted)
+	unknownStarted := time.Now()
+	unknown := signIn(t, program.Server.URL, "zed@example.com", testPassword)
+	unknownElapsed := time.Since(unknownStarted)
+
+	if wrong.status != http.StatusUnauthorized || unknown.status != http.StatusUnauthorized {
+		t.Fatalf("statuses = %d and %d, want both %d", wrong.status, unknown.status, http.StatusUnauthorized)
+	}
+	if unknownElapsed < wrongElapsed/2 {
+		t.Errorf("unknown email took %s, wrong password took %s; the unknown email must take at least half as long", unknownElapsed, wrongElapsed)
+	}
+}
+
+func TestMeRefusesMissingOrInvalidAuthorization(t *testing.T) {
+	rows := []struct {
+		name          string
+		authorization string
+		wantCode      string
+	}{
+		{name: "no header", authorization: "", wantCode: authorizationRequiredCode},
+		{name: "basic scheme", authorization: "Basic abc", wantCode: authorizationInvalidCode},
+		{name: "scheme without token", authorization: "Bearer", wantCode: authorizationInvalidCode},
+		{name: "token with a space", authorization: "Bearer a b", wantCode: authorizationInvalidCode},
+		{name: "unknown token", authorization: bearer(unknownToken), wantCode: authorizationInvalidCode},
+	}
+	for _, row := range rows {
+		t.Run(row.name, func(t *testing.T) {
+			program := testapp.New(t, testapp.Options{})
+
+			got := getMe(t, program.Server.URL, row.authorization)
+
+			assertUnauthorized(t, got, row.wantCode)
+		})
+	}
+}
+
+func TestMeRefusesATokenOnlyAfterItsLifetime(t *testing.T) {
+	rows := []struct {
+		name      string
+		elapsed   time.Duration
+		wantState int
+	}{
+		{name: "one second before twenty four hours", elapsed: sessionLifetime - time.Second, wantState: http.StatusOK},
+		{name: "twenty four hours", elapsed: sessionLifetime, wantState: http.StatusUnauthorized},
+	}
+	for _, row := range rows {
+		t.Run(row.name, func(t *testing.T) {
+			program := testapp.New(t, testapp.Options{})
+			signUp(t, program.Server.URL, testEmail, testPassword)
+			token := issuedToken(t, program.Server.URL, testEmail, testPassword)
+			program.Clock.Set(program.Clock.Now().Add(row.elapsed))
+
+			got := getMe(t, program.Server.URL, bearer(token))
+
+			if got.status != row.wantState {
+				t.Fatalf("status = %d, want %d; body %s", got.status, row.wantState, got.body)
+			}
+			if row.wantState == http.StatusUnauthorized {
+				assertUnauthorized(t, got, authorizationInvalidCode)
+			}
+		})
+	}
+}
+
+func TestSignOutRefusesAMissingOrUnknownToken(t *testing.T) {
+	rows := []struct {
+		name          string
+		authorization string
+		wantCode      string
+	}{
+		{name: "no header", authorization: "", wantCode: authorizationRequiredCode},
+		{name: "unknown token", authorization: bearer(strings.Repeat("A", 43)), wantCode: authorizationInvalidCode},
+	}
+	for _, row := range rows {
+		t.Run(row.name, func(t *testing.T) {
+			program := testapp.New(t, testapp.Options{})
+
+			got := signOut(t, program.Server.URL, row.authorization)
+
+			assertUnauthorized(t, got, row.wantCode)
+		})
+	}
+}
+
+func assertUnauthorized(t *testing.T, got reply, wantCode string) {
+	t.Helper()
+	if got.status != http.StatusUnauthorized {
+		t.Fatalf("status = %d, want %d; body %s", got.status, http.StatusUnauthorized, got.body)
+	}
+	if challenge := got.header.Get("WWW-Authenticate"); challenge != bearerChallengeHeader {
+		t.Errorf("WWW-Authenticate = %q, want %q", challenge, bearerChallengeHeader)
+	}
+	if code := decodeProblem(t, got).Code; code != wantCode {
+		t.Errorf("code = %q, want %s", code, wantCode)
+	}
+}

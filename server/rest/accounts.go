@@ -3,11 +3,12 @@ package rest
 import (
 	"log/slog"
 	"net/http"
+	"time"
 
 	"roombooking/services/accounts"
 )
 
-type signUpRequest struct {
+type credentialsRequest struct {
 	Email    string `json:"email"`
 	Password string `json:"password"`
 }
@@ -19,12 +20,13 @@ type accountResponse struct {
 }
 
 type accountsHandler struct {
-	service *accounts.Service
-	logger  *slog.Logger
+	service  *accounts.Service
+	logger   *slog.Logger
+	location *time.Location
 }
 
 func (h accountsHandler) signUp(w http.ResponseWriter, r *http.Request) {
-	var request signUpRequest
+	var request credentialsRequest
 	if err := decodeJSON(r, &request); err != nil {
 		writeProblem(w, r, h.logger, err)
 		return

@@ -24,6 +24,10 @@ const (
 	validationFailedDetail = "one or more fields break a rule"
 	emailTakenDetail       = "the email is already registered"
 	invalidFieldCode       = "invalid"
+
+	signInRefusedDetail         = "the email or password is wrong"
+	authorizationRequiredDetail = "the request needs a bearer token"
+	authorizationInvalidDetail  = "the bearer token is unknown, expired, or signed out"
 )
 
 type problemCode struct {
@@ -33,14 +37,17 @@ type problemCode struct {
 }
 
 var (
-	notFound         = problemCode{code: "not_found", title: "Not found", status: http.StatusNotFound}
-	methodNotAllowed = problemCode{code: "method_not_allowed", title: "Method not allowed", status: http.StatusMethodNotAllowed}
-	payloadTooLarge  = problemCode{code: "payload_too_large", title: "Payload too large", status: http.StatusRequestEntityTooLarge}
-	notReady         = problemCode{code: "not_ready", title: "Not ready", status: http.StatusServiceUnavailable}
-	internalError    = problemCode{code: "internal_error", title: "Internal error", status: http.StatusInternalServerError}
-	requestInvalid   = problemCode{code: "request_invalid", title: "Request invalid", status: http.StatusBadRequest}
-	validationFailed = problemCode{code: "validation_failed", title: "Validation failed", status: http.StatusUnprocessableEntity}
-	emailTaken       = problemCode{code: "email_taken", title: "Email taken", status: http.StatusConflict}
+	notFound              = problemCode{code: "not_found", title: "Not found", status: http.StatusNotFound}
+	methodNotAllowed      = problemCode{code: "method_not_allowed", title: "Method not allowed", status: http.StatusMethodNotAllowed}
+	payloadTooLarge       = problemCode{code: "payload_too_large", title: "Payload too large", status: http.StatusRequestEntityTooLarge}
+	notReady              = problemCode{code: "not_ready", title: "Not ready", status: http.StatusServiceUnavailable}
+	internalError         = problemCode{code: "internal_error", title: "Internal error", status: http.StatusInternalServerError}
+	requestInvalid        = problemCode{code: "request_invalid", title: "Request invalid", status: http.StatusBadRequest}
+	validationFailed      = problemCode{code: "validation_failed", title: "Validation failed", status: http.StatusUnprocessableEntity}
+	emailTaken            = problemCode{code: "email_taken", title: "Email taken", status: http.StatusConflict}
+	invalidCredentials    = problemCode{code: "invalid_credentials", title: "Invalid credentials", status: http.StatusUnauthorized}
+	authorizationRequired = problemCode{code: "authorization_required", title: "Authorization required", status: http.StatusUnauthorized}
+	authorizationInvalid  = problemCode{code: "authorization_invalid", title: "Authorization invalid", status: http.StatusUnauthorized}
 )
 
 func (c problemCode) typeURI() string {
@@ -93,6 +100,12 @@ func toProblem(err error) *problemError {
 	}
 	if errors.Is(err, accounts.ErrEmailTaken) {
 		return newProblem(emailTaken, emailTakenDetail)
+	}
+	if errors.Is(err, accounts.ErrInvalidCredentials) {
+		return newProblem(invalidCredentials, signInRefusedDetail)
+	}
+	if errors.Is(err, accounts.ErrUnauthenticated) {
+		return newProblem(authorizationInvalid, authorizationInvalidDetail)
 	}
 	return nil
 }

@@ -42,6 +42,7 @@ func (c *Clock) Set(instant time.Time) {
 
 type Options struct {
 	LogWriter io.Writer
+	Location  *time.Location
 }
 
 type Program struct {
@@ -59,7 +60,11 @@ func New(t testing.TB, options Options) *Program {
 	}
 	clock := NewClock(startOfTests)
 	databasePath := filepath.Join(t.TempDir(), databaseFileName)
-	cfg := config.Config{DBPath: databasePath}
+	location := options.Location
+	if location == nil {
+		location = time.UTC
+	}
+	cfg := config.Config{DBPath: databasePath, Location: location}
 	built, err := app.Build(context.Background(), cfg, app.Dependencies{
 		Clock:  clock.Now,
 		Random: rand.Reader,

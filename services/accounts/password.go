@@ -27,6 +27,8 @@ const (
 
 var errMalformedPasswordHash = errors.New("malformed password hash")
 
+const dummyPasswordHash = "pbkdf2-sha256$600000$o7h0JR7QcjIrWmIOe8D2Ug$6U9legvP69H2nH+OmgpngK5kndW1DN5T6vN+4sngUG4" //nolint:gosec // hash of a random password that no account holds; spends the same hashing time on an unknown email
+
 func checkPassword(raw string) error {
 	runes := utf8.RuneCountInString(raw)
 	if runes < minPasswordRunes {
