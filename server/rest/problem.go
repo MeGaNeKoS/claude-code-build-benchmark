@@ -66,6 +66,8 @@ var (
 	ProblemCodeAlreadyBookedThisHour = newProblemCode("already_booked_this_hour", "Already booked this hour", http.StatusConflict)
 	ProblemCodeSlotFull              = newProblemCode("slot_full", "Slot full", http.StatusConflict)
 	ProblemCodeInvalidDate           = newProblemCode("invalid_date", "Invalid date", http.StatusBadRequest)
+	ProblemCodeBookingNotFound       = newProblemCode("booking_not_found", "Booking not found", http.StatusNotFound)
+	ProblemCodeBookingCancelled      = newProblemCode("booking_cancelled", "Booking cancelled", http.StatusConflict)
 )
 
 type FieldError struct {
@@ -180,6 +182,10 @@ func toAppError(err error) error {
 		return NewAppError(ProblemCodeAlreadyBookedThisHour, "You already hold a booking at this hour.")
 	case errors.Is(err, schedulingservice.ErrSlotFull):
 		return NewAppError(ProblemCodeSlotFull, "This slot is full. Its waitlist is open.")
+	case errors.Is(err, schedulingservice.ErrBookingNotFound):
+		return NewAppError(ProblemCodeBookingNotFound, "No booking of yours has this id.")
+	case errors.Is(err, schedulingservice.ErrBookingCancelled):
+		return NewAppError(ProblemCodeBookingCancelled, "This booking is already cancelled.")
 	case errors.Is(err, accountsservice.ErrInvalidEmail):
 		return NewAppError(ProblemCodeInvalidEmail, "The email is not a plain address.")
 	case errors.Is(err, accountsservice.ErrPasswordLength):

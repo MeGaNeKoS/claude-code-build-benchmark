@@ -2,6 +2,7 @@ package scheduling
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"time"
@@ -27,6 +28,43 @@ FROM bookings b
 JOIN rooms r ON r.id = b.room_id
 WHERE b.account_id = ? AND b.status = ? AND b.slot_start > ?
 ORDER BY b.slot_start, b.id`
+
+const findBookingSQL = `SELECT id, room_id, account_id, slot_start, status, created_at, cancelled_at
+FROM bookings WHERE id = ?`
+
+const saveCancellationSQL = `UPDATE bookings SET status = ?, cancelled_at = ?
+WHERE id = ? AND status = ?`
+
+func (t *transaction) FindBooking(ctx context.Context, id schedulingservice.BookingID) (schedulingservice.Booking, error) {
+	booking, err := scanBookingRecord(t.tx.QueryRowContext(ctx, findBookingSQL, int64(id)))
+	if errors.Is(err, sql.ErrNoRows) {
+		return schedulingservice.Booking{}, schedulingservice.ErrBookingNotFound
+	}
+	if err != nil {
+		return schedulingservice.Booking{}, fmt.Errorf("find booking: %w", err)
+	}
+	return booking, nil
+}
+
+func (t *transaction) SaveCancellation(ctx context.Context, booking schedulingservice.Booking) error {
+	result, err := t.tx.ExecContext(ctx, saveCancellationSQL,
+		string(schedulingservice.BookingCancelled),
+		booking.CancelledAt.UTC().Unix(),
+		int64(booking.ID),
+		string(schedulingservice.BookingConfirmed),
+	)
+	if err != nil {
+		return fmt.Errorf("save cancellation: %w", err)
+	}
+	rowsChanged, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("count cancelled bookings: %w", err)
+	}
+	if rowsChanged != 1 {
+		return fmt.Errorf("save cancellation of booking %d changed %d rows, want 1", booking.ID, rowsChanged)
+	}
+	return nil
+}
 
 func (t *transaction) SlotOccupancy(ctx context.Context, room schedulingservice.RoomID, slot schedulingservice.SlotStart, caller accountsservice.AccountID) (schedulingservice.SlotOccupancy, error) {
 	slotUnix := slot.Time().Unix()
@@ -137,6 +175,21 @@ func scanBooking(scanner rowScanner) (schedulingservice.Booking, error) {
 		return schedulingservice.Booking{}, fmt.Errorf("scan booking: %w", err)
 	}
 	return storedBooking(id, roomID, accountID, slotStart, createdAt), nil
+}
+
+func scanBookingRecord(scanner rowScanner) (schedulingservice.Booking, error) {
+	var id, roomID, accountID, slotStart, createdAt int64
+	var status string
+	var cancelledAt sql.NullInt64
+	if err := scanner.Scan(&id, &roomID, &accountID, &slotStart, &status, &createdAt, &cancelledAt); err != nil {
+		return schedulingservice.Booking{}, err
+	}
+	booking := storedBooking(id, roomID, accountID, slotStart, createdAt)
+	booking.Status = schedulingservice.BookingStatus(status)
+	if cancelledAt.Valid {
+		booking.CancelledAt = time.Unix(cancelledAt.Int64, 0).UTC()
+	}
+	return booking, nil
 }
 
 func storedBooking(id, roomID, accountID, slotStart, createdAt int64) schedulingservice.Booking {

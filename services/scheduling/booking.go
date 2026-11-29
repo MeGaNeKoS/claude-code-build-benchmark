@@ -1,6 +1,7 @@
 package scheduling
 
 import (
+	"fmt"
 	"time"
 
 	accountsservice "roombooking/services/accounts"
@@ -35,6 +36,33 @@ type NewBooking struct {
 type SlotOccupancy struct {
 	ConfirmedSeats       int
 	CallerBookedThisHour bool
+}
+
+func isOwnedBy(booking Booking, caller accountsservice.AccountID) bool {
+	return booking.AccountID == caller
+}
+
+func cancelBooking(booking Booking, now time.Time) (Booking, error) {
+	if err := checkChangeable(booking, now); err != nil {
+		return Booking{}, err
+	}
+	booking.Status = BookingCancelled
+	booking.CancelledAt = now.UTC()
+	return booking, nil
+}
+
+func checkChangeable(booking Booking, now time.Time) error {
+	switch booking.Status {
+	case BookingCancelled:
+		return ErrBookingCancelled
+	case BookingConfirmed:
+		if hasStarted(booking.SlotStart, now) {
+			return ErrSlotStarted
+		}
+		return nil
+	default:
+		return fmt.Errorf("booking %d has unknown status %q", booking.ID, booking.Status)
+	}
 }
 
 func checkSeatForCaller(occupancy SlotOccupancy, capacity Capacity) error {

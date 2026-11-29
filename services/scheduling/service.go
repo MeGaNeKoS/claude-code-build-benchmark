@@ -23,6 +23,8 @@ type Tx interface {
 	InsertBooking(ctx context.Context, booking NewBooking) (Booking, error)
 	ConfirmedBookingsBetween(ctx context.Context, room RoomID, from, to time.Time) ([]Booking, error)
 	ConfirmedBookingsOfAccount(ctx context.Context, account accountsservice.AccountID, slotStartAfter time.Time) ([]BookingWithRoom, error)
+	FindBooking(ctx context.Context, id BookingID) (Booking, error)
+	SaveCancellation(ctx context.Context, booking Booking) error
 }
 
 type AccountDirectory interface {
