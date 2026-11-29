@@ -27,7 +27,7 @@ func Build(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Progra
 		return nil, err
 	}
 	accounts := accountsservice.NewService(accountsstore.NewStore(db), rand.Reader, time.Now, runtime.GOMAXPROCS(0))
-	handler := rest.NewHandler(rest.Dependencies{Logger: logger, Readiness: db, Now: time.Now, Accounts: accounts})
+	handler := rest.NewHandler(rest.Dependencies{Logger: logger, Readiness: db, Now: time.Now, Location: cfg.Location, Accounts: accounts})
 	return &Program{
 		Server:   rest.NewServer(cfg.Addr, handler, logger),
 		database: db,

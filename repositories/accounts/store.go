@@ -14,6 +14,18 @@ VALUES (?, ?, ?)
 ON CONFLICT (email) DO NOTHING
 RETURNING id, created_at`
 
+const findCredentialsSQL = `SELECT id, password_hash FROM accounts WHERE email = ?`
+
+const insertSessionSQL = `INSERT INTO sessions (token_hash, account_id, created_at, expires_at)
+VALUES (?, ?, ?, ?)`
+
+const findSessionSQL = `SELECT sessions.account_id, accounts.email, sessions.expires_at
+FROM sessions
+JOIN accounts ON accounts.id = sessions.account_id
+WHERE sessions.token_hash = ?`
+
+const deleteSessionSQL = `DELETE FROM sessions WHERE token_hash = ?`
+
 type Store struct {
 	db *sql.DB
 }
@@ -39,4 +51,50 @@ func (s *Store) CreateAccount(ctx context.Context, account accounts.NewAccount) 
 		Email:     account.Email,
 		CreatedAt: time.Unix(createdAtUnix, 0).UTC(),
 	}, nil
+}
+
+func (s *Store) FindCredentials(ctx context.Context, email accounts.Email) (accounts.Credentials, error) {
+	var id int64
+	var passwordHash string
+	err := s.db.QueryRowContext(ctx, findCredentialsSQL, string(email)).Scan(&id, &passwordHash)
+	if errors.Is(err, sql.ErrNoRows) {
+		return accounts.Credentials{}, accounts.ErrAccountNotFound
+	}
+	if err != nil {
+		return accounts.Credentials{}, err
+	}
+	return accounts.Credentials{
+		AccountID:    accounts.AccountID(id),
+		PasswordHash: accounts.PasswordHash(passwordHash),
+	}, nil
+}
+
+func (s *Store) CreateSession(ctx context.Context, session accounts.NewSession) error {
+	_, err := s.db.ExecContext(ctx, insertSessionSQL,
+		string(session.Key), int64(session.AccountID), session.CreatedAt.UTC().Unix(), session.ExpiresAt.UTC().Unix(),
+	)
+	return err
+}
+
+func (s *Store) FindSession(ctx context.Context, key accounts.SessionKey) (accounts.SessionRecord, error) {
+	var accountID int64
+	var email string
+	var expiresAtUnix int64
+	err := s.db.QueryRowContext(ctx, findSessionSQL, string(key)).Scan(&accountID, &email, &expiresAtUnix)
+	if errors.Is(err, sql.ErrNoRows) {
+		return accounts.SessionRecord{}, accounts.ErrSessionNotFound
+	}
+	if err != nil {
+		return accounts.SessionRecord{}, err
+	}
+	return accounts.SessionRecord{
+		AccountID: accounts.AccountID(accountID),
+		Email:     accounts.Email(email),
+		ExpiresAt: time.Unix(expiresAtUnix, 0).UTC(),
+	}, nil
+}
+
+func (s *Store) DeleteSession(ctx context.Context, key accounts.SessionKey) error {
+	_, err := s.db.ExecContext(ctx, deleteSessionSQL, string(key))
+	return err
 }

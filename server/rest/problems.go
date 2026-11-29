@@ -70,6 +70,18 @@ var (
 		Status: http.StatusConflict,
 		Type:   "urn:roombooking:problem:email-taken",
 	}
+	InvalidCredentials = ProblemCode{
+		Code:   "invalid_credentials",
+		Title:  "Invalid credentials",
+		Status: http.StatusUnauthorized,
+		Type:   "urn:roombooking:problem:invalid-credentials",
+	}
+	Unauthenticated = ProblemCode{
+		Code:   "unauthenticated",
+		Title:  "Unauthenticated",
+		Status: http.StatusUnauthorized,
+		Type:   "urn:roombooking:problem:unauthenticated",
+	}
 )
 
 type FieldError struct {
@@ -151,6 +163,12 @@ func toAppError(err error, requestID string) *AppError {
 	}
 	if errors.Is(err, accounts.ErrEmailTaken) {
 		return NewAppError(EmailTaken, "email is already registered")
+	}
+	if errors.Is(err, accounts.ErrInvalidCredentials) {
+		return NewAppError(InvalidCredentials, "email or password is incorrect")
+	}
+	if errors.Is(err, accounts.ErrUnauthenticated) {
+		return NewAppError(Unauthenticated, "a valid bearer token is required")
 	}
 	slog.Error("unhandled error", "request_id", requestID, "error", err)
 	return NewAppError(InternalError, "internal server error")

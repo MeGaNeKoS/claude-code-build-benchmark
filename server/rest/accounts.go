@@ -18,6 +18,10 @@ type accountResponse struct {
 	Email string `json:"email"`
 }
 
+func writeMissingCredentials(w http.ResponseWriter, r *http.Request) {
+	WriteProblem(w, r, NewAppError(InvalidRequest, "email and password are required"))
+}
+
 func handleSignUp(service *accounts.Service) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var request signUpRequest
@@ -26,7 +30,7 @@ func handleSignUp(service *accounts.Service) http.HandlerFunc {
 			return
 		}
 		if request.Email == nil || request.Password == nil {
-			WriteProblem(w, r, NewAppError(InvalidRequest, "email and password are required"))
+			writeMissingCredentials(w, r)
 			return
 		}
 		account, err := service.SignUp(r.Context(), accounts.SignUpInput{Email: *request.Email, Password: *request.Password})

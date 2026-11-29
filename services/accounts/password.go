@@ -8,7 +8,7 @@ import (
 const (
 	minPasswordCharacters = 12
 	maxPasswordCharacters = 128
-	redactedPassword      = "[redacted]"
+	redactedValue         = "[redacted]"
 )
 
 type Password struct {
@@ -24,9 +24,9 @@ func ParsePassword(raw string) (Password, error) {
 }
 
 func (p Password) String() string {
-	return redactedPassword
+	return redactedValue
 }
 
 func (p Password) LogValue() slog.Value {
-	return slog.StringValue(redactedPassword)
+	return slog.StringValue(redactedValue)
 }

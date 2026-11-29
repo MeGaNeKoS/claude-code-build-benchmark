@@ -10,11 +10,12 @@ import (
 )
 
 const (
-	healthPath       = "/healthz"
-	readyPath        = "/readyz"
-	unmatchedPattern = "/"
-	getAllowHeader   = "GET, HEAD"
-	postAllowHeader  = "POST"
+	healthPath        = "/healthz"
+	readyPath         = "/readyz"
+	unmatchedPattern  = "/"
+	getAllowHeader    = "GET, HEAD"
+	postAllowHeader   = "POST"
+	deleteAllowHeader = "DELETE"
 )
 
 type ReadinessProbe interface {
@@ -25,6 +26,7 @@ type Dependencies struct {
 	Logger    *slog.Logger
 	Readiness ReadinessProbe
 	Now       func() time.Time
+	Location  *time.Location
 	Accounts  *accounts.Service
 }
 
@@ -33,6 +35,8 @@ func NewHandler(deps Dependencies) http.Handler {
 	mux.HandleFunc("GET "+healthPath, handleHealth)
 	mux.HandleFunc("GET "+readyPath, handleReady(deps.Readiness, deps.Logger))
 	mux.HandleFunc("POST "+accountsPath, handleSignUp(deps.Accounts))
+	mux.HandleFunc("POST "+sessionsPath, handleSignIn(deps.Accounts, deps.Location))
+	mux.HandleFunc("DELETE "+currentSessionPath, authenticated(deps.Accounts, handleSignOut(deps.Accounts)))
 	mux.HandleFunc(unmatchedPattern, handleUnmatched)
 	return assignRequestID(logRequest(deps.Logger, deps.Now)(recoverPanic(deps.Logger)(limitBody(mux))))
 }
@@ -51,8 +55,10 @@ func allowedMethods(path string) (string, bool) {
 	switch path {
 	case healthPath, readyPath:
 		return getAllowHeader, true
-	case accountsPath:
+	case accountsPath, sessionsPath:
 		return postAllowHeader, true
+	case currentSessionPath:
+		return deleteAllowHeader, true
 	}
 	return "", false
 }

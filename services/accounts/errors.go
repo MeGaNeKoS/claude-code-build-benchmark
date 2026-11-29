@@ -5,7 +5,13 @@ import (
 	"strings"
 )
 
-var ErrEmailTaken = errors.New("email already registered")
+var (
+	ErrEmailTaken         = errors.New("email already registered")
+	ErrInvalidCredentials = errors.New("invalid credentials")
+	ErrUnauthenticated    = errors.New("unauthenticated")
+	ErrAccountNotFound    = errors.New("account not found")
+	ErrSessionNotFound    = errors.New("session not found")
+)
 
 type FieldProblem struct {
 	Field  string
