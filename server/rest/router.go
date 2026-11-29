@@ -3,17 +3,21 @@ package rest
 import (
 	"log/slog"
 	"net/http"
+
+	accountsservice "roombooking/services/accounts"
 )
 
 type Dependencies struct {
 	Logger    *slog.Logger
 	Readiness ReadinessChecker
+	Accounts  *accountsservice.Service
 }
 
 func NewHandler(deps Dependencies) http.Handler {
 	routes := http.NewServeMux()
 	routes.HandleFunc("GET /healthz", handleHealth)
 	routes.HandleFunc("GET /readyz", readinessHandler(deps.Readiness))
+	routes.HandleFunc("POST /accounts", signUpHandler(deps.Accounts))
 	return assignRequestID(logRequests(deps.Logger, recoverPanics(deps.Logger, limitBodies(routeOrRefuse(routes)))))
 }
 

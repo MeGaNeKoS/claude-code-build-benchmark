@@ -5,6 +5,8 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+
+	accountsservice "roombooking/services/accounts"
 )
 
 const (
@@ -39,6 +41,9 @@ var (
 	ProblemCodePayloadTooLarge    = newProblemCode("payload_too_large", "Payload too large", http.StatusRequestEntityTooLarge)
 	ProblemCodeStorageUnavailable = newProblemCode("storage_unavailable", "Storage unavailable", http.StatusServiceUnavailable)
 	ProblemCodeInternalError      = newProblemCode("internal_error", "Internal error", http.StatusInternalServerError)
+	ProblemCodeInvalidEmail       = newProblemCode("invalid_email", "Invalid email", http.StatusUnprocessableEntity)
+	ProblemCodePasswordLength     = newProblemCode("password_length", "Password length", http.StatusUnprocessableEntity)
+	ProblemCodeEmailTaken         = newProblemCode("email_taken", "Email taken", http.StatusConflict)
 )
 
 type FieldError struct {
@@ -113,5 +118,13 @@ func appErrorFor(r *http.Request, err error) *AppError {
 }
 
 func toAppError(err error) error {
+	switch {
+	case errors.Is(err, accountsservice.ErrInvalidEmail):
+		return NewAppError(ProblemCodeInvalidEmail, "The email is not a plain address.")
+	case errors.Is(err, accountsservice.ErrPasswordLength):
+		return NewAppError(ProblemCodePasswordLength, "The password must be 12 to 128 characters.")
+	case errors.Is(err, accountsservice.ErrEmailTaken):
+		return NewAppError(ProblemCodeEmailTaken, "An account with this email already exists.")
+	}
 	return err
 }
