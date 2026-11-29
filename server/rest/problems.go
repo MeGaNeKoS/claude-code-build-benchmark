@@ -42,6 +42,9 @@ const (
 	outsideOpeningHoursDetail   = "the room is not open for this slot"
 	slotFullDetail              = "the slot has no seat left"
 	alreadyBookedThisHourDetail = "you already hold a booking for this hour"
+	bookingNotFoundDetail       = "no booking of yours has this id"
+	bookingCancelledDetail      = "the booking is already cancelled"
+	bookingStartedDetail        = "the booking's slot has already started"
 )
 
 type problemCode struct {
@@ -72,6 +75,9 @@ var (
 	outsideOpeningHours   = problemCode{code: "outside_opening_hours", title: "Outside opening hours", status: http.StatusUnprocessableEntity}
 	slotFull              = problemCode{code: "slot_full", title: "Slot full", status: http.StatusConflict}
 	alreadyBookedThisHour = problemCode{code: "already_booked_this_hour", title: "Already booked this hour", status: http.StatusConflict}
+	bookingNotFound       = problemCode{code: "booking_not_found", title: "Booking not found", status: http.StatusNotFound}
+	bookingCancelled      = problemCode{code: "booking_cancelled", title: "Booking cancelled", status: http.StatusConflict}
+	bookingStarted        = problemCode{code: "slot_started", title: "Slot started", status: http.StatusConflict}
 )
 
 var bookingRefusals = []struct {
@@ -85,6 +91,9 @@ var bookingRefusals = []struct {
 	{booking.ErrOutsideOpeningHours, outsideOpeningHours, outsideOpeningHoursDetail},
 	{booking.ErrSlotFull, slotFull, slotFullDetail},
 	{booking.ErrAlreadyBookedThisHour, alreadyBookedThisHour, alreadyBookedThisHourDetail},
+	{booking.ErrBookingNotFound, bookingNotFound, bookingNotFoundDetail},
+	{booking.ErrBookingCancelled, bookingCancelled, bookingCancelledDetail},
+	{booking.ErrBookingStarted, bookingStarted, bookingStartedDetail},
 }
 
 func (c problemCode) typeURI() string {

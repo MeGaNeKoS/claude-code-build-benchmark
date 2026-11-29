@@ -12,6 +12,9 @@ var (
 	ErrOutsideOpeningHours   = errors.New("the room is not open for this slot")
 	ErrSlotFull              = errors.New("the slot has no seat left")
 	ErrAlreadyBookedThisHour = errors.New("the person already holds a booking for this hour")
+	ErrBookingNotFound       = errors.New("no booking of the caller has this id")
+	ErrBookingCancelled      = errors.New("the booking is already cancelled")
+	ErrBookingStarted        = errors.New("the booking's slot has already started")
 )
 
 type FieldError struct {

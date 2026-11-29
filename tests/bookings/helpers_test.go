@@ -17,24 +17,25 @@ import (
 )
 
 const (
-	roomsPath          = "/v1/rooms"
-	bookingsPath       = "/v1/bookings"
-	ownBookingsPath    = "/v1/me/bookings"
-	roomIDField        = "room_id"
-	startField         = "start"
-	openHour           = 8
-	closeHour          = 18
-	fullDayClose       = 24
-	slotStart          = "2026-01-02T10:00:00Z"
-	createdOutcome     = "created"
-	newYorkZone        = "America/New_York"
-	validationCode     = "validation_failed"
-	slotFullCode       = "slot_full"
-	alreadyBookedCode  = "already_booked_this_hour"
-	roomNotFoundCode   = "room_not_found"
-	authorizationCode  = "authorization_required"
-	bookingStatusKept  = "confirmed"
-	unauthorizedStatus = http.StatusUnauthorized
+	roomsPath              = "/v1/rooms"
+	bookingsPath           = "/v1/bookings"
+	ownBookingsPath        = "/v1/me/bookings"
+	roomIDField            = "room_id"
+	startField             = "start"
+	openHour               = 8
+	closeHour              = 18
+	fullDayClose           = 24
+	slotStart              = "2026-01-02T10:00:00Z"
+	createdOutcome         = "created"
+	newYorkZone            = "America/New_York"
+	validationCode         = "validation_failed"
+	slotFullCode           = "slot_full"
+	alreadyBookedCode      = "already_booked_this_hour"
+	roomNotFoundCode       = "room_not_found"
+	authorizationCode      = "authorization_required"
+	bookingStatusKept      = "confirmed"
+	bookingStatusCancelled = "cancelled"
+	unauthorizedStatus     = http.StatusUnauthorized
 )
 
 var weekdays = []string{"monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"}
@@ -45,12 +46,13 @@ type reply struct {
 }
 
 type bookingReply struct {
-	ID        int64  `json:"id"`
-	RoomID    int64  `json:"room_id"`
-	Start     string `json:"start"`
-	End       string `json:"end"`
-	Status    string `json:"status"`
-	CreatedAt string `json:"created_at"`
+	ID          int64   `json:"id"`
+	RoomID      int64   `json:"room_id"`
+	Start       string  `json:"start"`
+	End         string  `json:"end"`
+	Status      string  `json:"status"`
+	CreatedAt   string  `json:"created_at"`
+	CancelledAt *string `json:"cancelled_at"`
 }
 
 type roomReply struct {
@@ -301,6 +303,41 @@ func getDay(t testing.TB, baseURL, token string, roomID int64, date string) dayV
 		t.Fatalf("decode day view from %s: %v", got.body, err)
 	}
 	return view
+}
+
+func bookingPath(bookingID int64) string {
+	return fmt.Sprintf("%s/%d", bookingsPath, bookingID)
+}
+
+func cancelPath(bookingID int64) string {
+	return bookingPath(bookingID) + "/cancel"
+}
+
+func cancelBooking(t testing.TB, baseURL, token string, bookingID int64) reply {
+	t.Helper()
+	return send(t, http.MethodPost, baseURL+cancelPath(bookingID), token, nil)
+}
+
+func problemWithoutRequestMembers(t testing.TB, encoded []byte) map[string]any {
+	t.Helper()
+	var body map[string]any
+	if err := json.Unmarshal(encoded, &body); err != nil {
+		t.Fatalf("decode problem body %s: %v", encoded, err)
+	}
+	delete(body, "instance")
+	delete(body, "request_id")
+	return body
+}
+
+func seatsTakenAt(t testing.TB, baseURL, token string, roomID int64, date, start string) int {
+	t.Helper()
+	for _, slot := range getDay(t, baseURL, token, roomID, date).Slots {
+		if slot.Start == start {
+			return slot.Taken
+		}
+	}
+	t.Fatalf("day view %s has no slot starting %s", date, start)
+	return 0
 }
 
 func execStatement(t testing.TB, databasePath, statement string, args ...any) {

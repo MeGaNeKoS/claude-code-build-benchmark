@@ -3,6 +3,7 @@ package rest
 import (
 	"log/slog"
 	"net/http"
+	"strconv"
 	"time"
 
 	"roombooking/services/accounts"
@@ -12,6 +13,7 @@ import (
 const (
 	bookingRoomIDKey        = "room_id"
 	bookingStartKey         = "start"
+	bookingIDPathValue      = "bookingID"
 	roomIDNotPositiveDetail = "must be the id of a room"
 	startNotRFC3339Detail   = "must be an RFC 3339 instant"
 )
@@ -22,12 +24,13 @@ type bookingRequest struct {
 }
 
 type bookingResponse struct {
-	ID        int64  `json:"id"`
-	RoomID    int64  `json:"room_id"`
-	Start     string `json:"start"`
-	End       string `json:"end"`
-	Status    string `json:"status"`
-	CreatedAt string `json:"created_at"`
+	ID          int64   `json:"id"`
+	RoomID      int64   `json:"room_id"`
+	Start       string  `json:"start"`
+	End         string  `json:"end"`
+	Status      string  `json:"status"`
+	CreatedAt   string  `json:"created_at"`
+	CancelledAt *string `json:"cancelled_at"`
 }
 
 type ownBookingResponse struct {
@@ -77,6 +80,20 @@ func (h bookingsHandler) listOwn(w http.ResponseWriter, r *http.Request, caller 
 	h.writeBody(w, r, http.StatusOK, ownBookingsResponse{Bookings: responses})
 }
 
+func (h bookingsHandler) cancel(w http.ResponseWriter, r *http.Request, caller accounts.Caller) {
+	id, err := parseBookingID(r)
+	if err != nil {
+		writeProblem(w, r, h.logger, err)
+		return
+	}
+	cancelled, err := h.service.Cancel(r.Context(), caller, id)
+	if err != nil {
+		writeProblem(w, r, h.logger, err)
+		return
+	}
+	h.writeBody(w, r, http.StatusOK, toBookingResponse(cancelled, h.location))
+}
+
 func (h bookingsHandler) writeBody(w http.ResponseWriter, r *http.Request, status int, body any) {
 	if err := writeJSON(w, status, jsonContentType, body); err != nil {
 		h.logger.ErrorContext(r.Context(), "write response failed", "error", err)
@@ -98,15 +115,32 @@ func checkBookingRequest(request bookingRequest) (time.Time, error) {
 	return start, nil
 }
 
+func parseBookingID(r *http.Request) (booking.BookingID, error) {
+	value, err := strconv.ParseInt(r.PathValue(bookingIDPathValue), 10, 64)
+	if err != nil || value <= 0 {
+		return 0, booking.ErrBookingNotFound
+	}
+	return booking.BookingID(value), nil
+}
+
 func toBookingResponse(booked booking.Booking, location *time.Location) bookingResponse {
 	return bookingResponse{
-		ID:        int64(booked.ID),
-		RoomID:    int64(booked.RoomID),
-		Start:     formatInstant(booked.Slot.Start(), location),
-		End:       formatInstant(booked.Slot.End(), location),
-		Status:    string(booked.Status),
-		CreatedAt: formatInstant(booked.CreatedAt, location),
+		ID:          int64(booked.ID),
+		RoomID:      int64(booked.RoomID),
+		Start:       formatInstant(booked.Slot.Start(), location),
+		End:         formatInstant(booked.Slot.End(), location),
+		Status:      string(booked.Status),
+		CreatedAt:   formatInstant(booked.CreatedAt, location),
+		CancelledAt: cancelledAtField(booked, location),
 	}
+}
+
+func cancelledAtField(booked booking.Booking, location *time.Location) *string {
+	if booked.Status != booking.StatusCancelled {
+		return nil
+	}
+	formatted := formatInstant(booked.CancelledAt, location)
+	return &formatted
 }
 
 func toOwnBookingResponse(own booking.OwnBooking, location *time.Location) ownBookingResponse {

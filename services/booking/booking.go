@@ -25,6 +25,12 @@ type Booking struct {
 	CancelledAt time.Time
 }
 
+type StatusChange struct {
+	ID     BookingID
+	Status BookingStatus
+	At     time.Time
+}
+
 type NewBooking struct {
 	RoomID    RoomID
 	UserID    accounts.UserID

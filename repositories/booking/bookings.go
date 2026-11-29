@@ -18,7 +18,13 @@ const (
 	insertBookingQuery           = `INSERT INTO bookings (room_id, user_id, slot_start, status, created_at) VALUES (?, ?, ?, ?, ?) RETURNING id`
 	ownConfirmedEndingAfterQuery = `SELECT b.id, b.room_id, r.name, b.slot_start, b.status, b.created_at FROM bookings AS b JOIN rooms AS r ON r.id = b.room_id WHERE b.user_id = ? AND b.status = ? AND b.slot_start + ? > ? ORDER BY b.slot_start, b.id`
 	slotOccupancyQuery           = `SELECT slot_start, user_id FROM bookings WHERE room_id = ? AND status = ? AND slot_start >= ? AND slot_start < ? ORDER BY slot_start, id`
+	findBookingQuery             = `SELECT id, room_id, user_id, slot_start, status, created_at, cancelled_at FROM bookings WHERE id = ?`
+	writeStatusQuery             = `UPDATE bookings SET status = ?, cancelled_at = ? WHERE id = ? RETURNING id, room_id, user_id, slot_start, status, created_at, cancelled_at`
 )
+
+type rowScanner interface {
+	Scan(dest ...any) error
+}
 
 type bookingTx struct {
 	tx *sql.Tx
@@ -44,6 +50,57 @@ func (t *bookingTx) CountConfirmed(ctx context.Context, room booking.RoomID, slo
 		return 0, fmt.Errorf("count confirmed bookings: %w", err)
 	}
 	return taken, nil
+}
+
+func (t *bookingTx) FindBooking(ctx context.Context, id booking.BookingID) (booking.Booking, error) {
+	found, err := scanBooking(t.tx.QueryRowContext(ctx, findBookingQuery, int64(id)))
+	if errors.Is(err, sql.ErrNoRows) {
+		return booking.Booking{}, booking.ErrBookingNotFound
+	}
+	if err != nil {
+		return booking.Booking{}, fmt.Errorf("find booking: %w", err)
+	}
+	return found, nil
+}
+
+func (t *bookingTx) WriteStatus(ctx context.Context, change booking.StatusChange) (booking.Booking, error) {
+	written, err := scanBooking(t.tx.QueryRowContext(ctx, writeStatusQuery,
+		string(change.Status),
+		cancelledAtColumn(change),
+		int64(change.ID),
+	))
+	if err != nil {
+		return booking.Booking{}, fmt.Errorf("write booking status: %w", err)
+	}
+	return written, nil
+}
+
+func cancelledAtColumn(change booking.StatusChange) sql.NullInt64 {
+	if change.Status != booking.StatusCancelled {
+		return sql.NullInt64{}
+	}
+	return sql.NullInt64{Int64: change.At.Unix(), Valid: true}
+}
+
+func scanBooking(row rowScanner) (booking.Booking, error) {
+	var id, roomID, userID, slotStart, createdAt int64
+	var status string
+	var cancelledAt sql.NullInt64
+	if err := row.Scan(&id, &roomID, &userID, &slotStart, &status, &createdAt, &cancelledAt); err != nil {
+		return booking.Booking{}, err
+	}
+	found := booking.Booking{
+		ID:        booking.BookingID(id),
+		RoomID:    booking.RoomID(roomID),
+		UserID:    accounts.UserID(userID),
+		Slot:      booking.SlotAt(slotStart),
+		Status:    booking.BookingStatus(status),
+		CreatedAt: time.Unix(createdAt, 0).UTC(),
+	}
+	if cancelledAt.Valid {
+		found.CancelledAt = time.Unix(cancelledAt.Int64, 0).UTC()
+	}
+	return found, nil
 }
 
 func (t *bookingTx) InsertBooking(ctx context.Context, newBooking booking.NewBooking) (booking.Booking, error) {

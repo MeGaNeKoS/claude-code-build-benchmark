@@ -38,6 +38,7 @@ func NewHandler(deps Dependencies) http.Handler {
 	mux.HandleFunc("GET /v1/rooms/{roomID}", signUps.signedIn(rooms.get))
 	mux.HandleFunc("POST /v1/bookings", signUps.signedIn(bookings.create))
 	mux.HandleFunc("GET /v1/me/bookings", signUps.signedIn(bookings.listOwn))
+	mux.HandleFunc("POST /v1/bookings/{bookingID}/cancel", signUps.signedIn(bookings.cancel))
 	mux.HandleFunc("GET /v1/rooms/{roomID}/days/{date}", signUps.signedIn(bookings.dayView))
 
 	handler := routeOrProblem(mux, deps.Logger)

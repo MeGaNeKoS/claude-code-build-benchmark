@@ -31,6 +31,8 @@ type Tx interface {
 	HoldsConfirmedAt(ctx context.Context, user accounts.UserID, slot Slot) (bool, error)
 	CountConfirmed(ctx context.Context, room RoomID, slot Slot) (int, error)
 	InsertBooking(ctx context.Context, booking NewBooking) (Booking, error)
+	FindBooking(ctx context.Context, id BookingID) (Booking, error)
+	WriteStatus(ctx context.Context, change StatusChange) (Booking, error)
 }
 
 type Service struct {
