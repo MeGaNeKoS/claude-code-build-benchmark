@@ -19,6 +19,11 @@ type Store interface {
 	FindLiveRoom(ctx context.Context, id RoomID) (Room, error)
 	Atomically(ctx context.Context, work func(Tx) error) error
 	ListOwnConfirmedEndingAfter(ctx context.Context, user accounts.UserID, endsAfter time.Time) ([]OwnBooking, error)
+	SlotOccupancy(ctx context.Context, room RoomID, from, to time.Time) (map[int64][]accounts.UserID, error)
+}
+
+type EmailDirectory interface {
+	EmailsOf(ctx context.Context, ids []accounts.UserID) (map[accounts.UserID]accounts.Email, error)
 }
 
 type Tx interface {
@@ -32,8 +37,16 @@ type Service struct {
 	store    Store
 	clock    func() time.Time
 	location *time.Location
+	emails   EmailDirectory
 }
 
-func NewService(store Store, clock func() time.Time, location *time.Location) *Service {
-	return &Service{store: store, clock: clock, location: location}
+type Dependencies struct {
+	Store    Store
+	Clock    func() time.Time
+	Location *time.Location
+	Emails   EmailDirectory
+}
+
+func NewService(deps Dependencies) *Service {
+	return &Service{store: deps.Store, clock: deps.Clock, location: deps.Location, emails: deps.Emails}
 }

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"roombooking/infrastructure/sqlite"
@@ -16,6 +17,7 @@ const (
 	findUserByEmailQuery   = `SELECT id, role, created_at, password_hash FROM users WHERE email = ?`
 	demoteOtherAdminsQuery = `UPDATE users SET role = ? WHERE role = ? AND email <> ?`
 	upsertAdminQuery       = `INSERT INTO users (email, password_hash, role, created_at) VALUES (?, ?, ?, ?) ON CONFLICT (email) DO UPDATE SET password_hash = excluded.password_hash, role = excluded.role`
+	emailsOfQueryFormat    = `SELECT id, email FROM users WHERE id IN (%s)`
 )
 
 type Store struct {
@@ -95,6 +97,44 @@ func upsertAdmin(ctx context.Context, tx *sql.Tx, email accounts.Email, password
 		return fmt.Errorf("upsert admin: %w", err)
 	}
 	return nil
+}
+
+func (s *Store) EmailsOf(ctx context.Context, ids []accounts.UserID) (emails map[accounts.UserID]accounts.Email, err error) {
+	emails = make(map[accounts.UserID]accounts.Email, len(ids))
+	if len(ids) == 0 {
+		return emails, nil
+	}
+	args := make([]any, len(ids))
+	for index, id := range ids {
+		args[index] = int64(id)
+	}
+	//nolint:gosec // G201: the query text holds only "?" placeholders, one per id; every id is bound as an argument.
+	query := fmt.Sprintf(emailsOfQueryFormat, questionMarks(len(ids)))
+	rows, err := s.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("query emails: %w", err)
+	}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+	for rows.Next() {
+		var id int64
+		var email string
+		if err := rows.Scan(&id, &email); err != nil {
+			return nil, fmt.Errorf("scan email: %w", err)
+		}
+		emails[accounts.UserID(id)] = accounts.Email(email)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read emails: %w", err)
+	}
+	return emails, nil
+}
+
+func questionMarks(count int) string {
+	marks := make([]string, count)
+	for index := range marks {
+		marks[index] = "?"
+	}
+	return strings.Join(marks, ", ")
 }
 
 func userWriteError(err error) error {

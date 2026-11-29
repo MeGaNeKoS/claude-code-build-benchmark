@@ -17,6 +17,7 @@ const (
 	countConfirmedQuery          = `SELECT COUNT(*) FROM bookings WHERE room_id = ? AND slot_start = ? AND status = ?`
 	insertBookingQuery           = `INSERT INTO bookings (room_id, user_id, slot_start, status, created_at) VALUES (?, ?, ?, ?, ?) RETURNING id`
 	ownConfirmedEndingAfterQuery = `SELECT b.id, b.room_id, r.name, b.slot_start, b.status, b.created_at FROM bookings AS b JOIN rooms AS r ON r.id = b.room_id WHERE b.user_id = ? AND b.status = ? AND b.slot_start + ? > ? ORDER BY b.slot_start, b.id`
+	slotOccupancyQuery           = `SELECT slot_start, user_id FROM bookings WHERE room_id = ? AND status = ? AND slot_start >= ? AND slot_start < ? ORDER BY slot_start, id`
 )
 
 type bookingTx struct {
@@ -99,4 +100,24 @@ func (s *Store) ListOwnConfirmedEndingAfter(ctx context.Context, user accounts.U
 		return nil, fmt.Errorf("read own bookings: %w", err)
 	}
 	return own, nil
+}
+
+func (s *Store) SlotOccupancy(ctx context.Context, room booking.RoomID, from, to time.Time) (occupancy map[int64][]accounts.UserID, err error) {
+	rows, err := s.db.QueryContext(ctx, slotOccupancyQuery, int64(room), string(booking.StatusConfirmed), from.Unix(), to.Unix())
+	if err != nil {
+		return nil, fmt.Errorf("query slot occupancy: %w", err)
+	}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+	occupancy = make(map[int64][]accounts.UserID)
+	for rows.Next() {
+		var slotStart, userID int64
+		if err := rows.Scan(&slotStart, &userID); err != nil {
+			return nil, fmt.Errorf("scan slot occupancy: %w", err)
+		}
+		occupancy[slotStart] = append(occupancy[slotStart], accounts.UserID(userID))
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read slot occupancy: %w", err)
+	}
+	return occupancy, nil
 }

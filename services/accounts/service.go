@@ -25,6 +25,7 @@ type Store interface {
 	RecordSignInFailure(ctx context.Context, key string, at time.Time) error
 	ClearSignInFailures(ctx context.Context, key string) error
 	EnsureSoleAdmin(ctx context.Context, email Email, passwordHash string, now time.Time) error
+	EmailsOf(ctx context.Context, ids []UserID) (map[UserID]Email, error)
 }
 
 type Service struct {
@@ -36,6 +37,10 @@ type Service struct {
 
 func NewService(store Store, clock func() time.Time, random io.Reader) *Service {
 	return &Service{store: store, clock: clock, random: random, limiter: newHashLimiter(passwordHashLimit)}
+}
+
+func (s *Service) EmailsOf(ctx context.Context, ids []UserID) (map[UserID]Email, error) {
+	return s.store.EmailsOf(ctx, ids)
 }
 
 func (s *Service) SignUp(ctx context.Context, rawEmail, rawPassword string) (Account, error) {

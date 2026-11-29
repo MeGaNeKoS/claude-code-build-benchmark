@@ -44,7 +44,12 @@ func Build(ctx context.Context, cfg config.Config, deps Dependencies) (*App, err
 	if err := accountService.EnsureAdmin(ctx, cfg.AdminEmail, cfg.AdminPassword); err != nil {
 		return nil, errors.Join(adminSetupError(err), database.Close())
 	}
-	roomService := booking.NewService(bookingrepo.NewStore(database), deps.Clock, cfg.Location)
+	roomService := booking.NewService(booking.Dependencies{
+		Store:    bookingrepo.NewStore(database),
+		Clock:    deps.Clock,
+		Location: cfg.Location,
+		Emails:   accountService,
+	})
 	built := &App{database: database}
 	built.handler = rest.NewHandler(rest.Dependencies{
 		Readiness:    database,

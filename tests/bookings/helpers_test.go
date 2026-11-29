@@ -272,6 +272,37 @@ func listOwnBookings(t testing.TB, baseURL, token string) ownBookingsReply {
 	return listed
 }
 
+type dayViewReply struct {
+	RoomID int64          `json:"room_id"`
+	Date   string         `json:"date"`
+	Slots  []daySlotReply `json:"slots"`
+}
+
+type daySlotReply struct {
+	Start    string    `json:"start"`
+	End      string    `json:"end"`
+	Capacity int       `json:"capacity"`
+	Taken    int       `json:"taken"`
+	BookedBy *[]string `json:"booked_by"`
+}
+
+func dayPath(roomID int64, date string) string {
+	return fmt.Sprintf("%s/%d/days/%s", roomsPath, roomID, date)
+}
+
+func getDay(t testing.TB, baseURL, token string, roomID int64, date string) dayViewReply {
+	t.Helper()
+	got := send(t, http.MethodGet, baseURL+dayPath(roomID, date), token, nil)
+	if got.status != http.StatusOK {
+		t.Fatalf("day view %s: status = %d, want %d; body %s", date, got.status, http.StatusOK, got.body)
+	}
+	var view dayViewReply
+	if err := json.Unmarshal(got.body, &view); err != nil {
+		t.Fatalf("decode day view from %s: %v", got.body, err)
+	}
+	return view
+}
+
 func execStatement(t testing.TB, databasePath, statement string, args ...any) {
 	t.Helper()
 	database, err := sqlite.Open(context.Background(), databasePath)
