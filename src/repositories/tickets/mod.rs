@@ -29,6 +29,8 @@ const LIST_OPENED_TICKETS_SQL: &str = "SELECT id, opened_by, assigned_to, title,
 const FIND_TICKET_SQL: &str = "SELECT id, opened_by, assigned_to, title, description, status, \
      created_at, updated_at, resolved_at, closed_at \
      FROM tickets WHERE id = ?";
+const UPDATE_TICKET_STATUS_SQL: &str = "UPDATE tickets SET status = ?, assigned_to = ?, updated_at = ?, \
+     resolved_at = ?, closed_at = ? WHERE id = ? AND status = ?";
 
 pub struct SqliteTicketStore {
     pool: SqlitePool,
@@ -137,6 +139,29 @@ impl TicketStore for SqliteTicketStore {
                 .await
                 .map_err(unavailable)?;
             record.map(decode_ticket).transpose()
+        })
+    }
+
+    fn update_ticket_status(
+        &self,
+        ticket: &Ticket,
+        expected: TicketStatus,
+    ) -> StoreFuture<'_, Result<bool, TicketStoreError>> {
+        let row = TicketRow::from_ticket(ticket);
+        Box::pin(async move {
+            let row = row.map_err(unavailable)?;
+            let result = sqlx::query(UPDATE_TICKET_STATUS_SQL)
+                .bind(row.status)
+                .bind(row.assigned_to)
+                .bind(row.updated_at)
+                .bind(row.resolved_at)
+                .bind(row.closed_at)
+                .bind(row.id)
+                .bind(expected.as_str())
+                .execute(&self.pool)
+                .await
+                .map_err(unavailable)?;
+            Ok(result.rows_affected() == 1)
         })
     }
 }

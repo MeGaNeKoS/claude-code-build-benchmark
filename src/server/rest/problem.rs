@@ -148,6 +148,14 @@ pub const TICKET_CLOSED: ErrorCode = ErrorCode {
     detail: "This ticket is closed; nothing on it changes.",
 };
 
+pub const TICKET_TRANSITION_REFUSED: ErrorCode = ErrorCode {
+    name: "ticket_transition_refused",
+    title: "Ticket change refused",
+    status: StatusCode::CONFLICT,
+    problem_type: "urn:ticket-desk:problem:ticket-transition-refused",
+    detail: "This change does not apply to the ticket's current status.",
+};
+
 pub const RATE_LIMITED: ErrorCode = ErrorCode {
     name: "rate_limited",
     title: "Too many failed sign ins",

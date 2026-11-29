@@ -6,7 +6,7 @@ use crate::services::accounts::actor::Actor;
 
 use super::comment::{Comment, CommentBody, CommentId, NewComment};
 use super::description::Description;
-use super::lifecycle;
+use super::lifecycle::{self, TicketChange, TransitionRefusal};
 use super::page::{Page, PageSize};
 use super::permissions;
 use super::store::{TicketStore, TicketStoreError};
@@ -80,7 +80,10 @@ impl TicketService {
         ticket_id: TicketId,
         body: CommentBody,
     ) -> Result<Comment, CommentError> {
-        let ticket = self.visible_ticket(actor, ticket_id).await?;
+        let ticket = self
+            .visible_ticket(actor, ticket_id)
+            .await?
+            .ok_or(CommentError::NotFound)?;
         let now = self.clock.now();
         if !lifecycle::accepts_writes(&ticket, now) {
             return Err(CommentError::TicketClosed);
@@ -104,7 +107,9 @@ impl TicketService {
         after: Option<CommentId>,
         page_size: PageSize,
     ) -> Result<Page<Comment, CommentId>, CommentError> {
-        self.visible_ticket(actor, ticket_id).await?;
+        self.visible_ticket(actor, ticket_id)
+            .await?
+            .ok_or(CommentError::NotFound)?;
         if let Some(after) = after
             && !self.store.has_comment(ticket_id, after).await?
         {
@@ -117,16 +122,45 @@ impl TicketService {
         Ok(Page::from_fetched(fetched, page_size, Comment::id))
     }
 
-    async fn visible_ticket(&self, actor: &Actor, id: TicketId) -> Result<Ticket, CommentError> {
+    pub async fn take_ticket(
+        &self,
+        actor: &Actor,
+        id: TicketId,
+    ) -> Result<Ticket, ChangeTicketError> {
+        self.apply_change(actor, id, TicketChange::Take { by: *actor })
+            .await
+    }
+
+    async fn apply_change(
+        &self,
+        actor: &Actor,
+        id: TicketId,
+        change: TicketChange,
+    ) -> Result<Ticket, ChangeTicketError> {
         let ticket = self
-            .store
-            .find_ticket(id)
+            .visible_ticket(actor, id)
             .await?
-            .ok_or(CommentError::NotFound)?;
-        if !permissions::may_see_ticket(actor, &ticket) {
-            return Err(CommentError::NotFound);
+            .ok_or(ChangeTicketError::NotFound)?;
+        let now = self.clock.now();
+        let next =
+            lifecycle::transition(&ticket, change, now).map_err(ChangeTicketError::Refused)?;
+        if !self
+            .store
+            .update_ticket_status(&next, ticket.status())
+            .await?
+        {
+            return Err(ChangeTicketError::Raced);
         }
-        Ok(ticket)
+        Ok(next)
+    }
+
+    async fn visible_ticket(
+        &self,
+        actor: &Actor,
+        id: TicketId,
+    ) -> Result<Option<Ticket>, TicketStoreError> {
+        let ticket = self.store.find_ticket(id).await?;
+        Ok(ticket.filter(|ticket| permissions::may_see_ticket(actor, ticket)))
     }
 
     async fn require_issued_cursor(
@@ -178,6 +212,26 @@ pub enum CommentError {
     TicketClosed,
     #[error("comment storage is unavailable: {0}")]
     Unavailable(#[source] Box<dyn Error + Send + Sync>),
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum ChangeTicketError {
+    #[error("no ticket is visible to this actor with this id")]
+    NotFound,
+    #[error("the ticket change is refused: {0:?}")]
+    Refused(TransitionRefusal),
+    #[error("the ticket changed while this request ran")]
+    Raced,
+    #[error("ticket change storage is unavailable: {0}")]
+    Unavailable(#[source] Box<dyn Error + Send + Sync>),
+}
+
+impl From<TicketStoreError> for ChangeTicketError {
+    fn from(error: TicketStoreError) -> Self {
+        match error {
+            TicketStoreError::Unavailable(cause) => Self::Unavailable(cause),
+        }
+    }
 }
 
 impl From<TicketStoreError> for CommentError {

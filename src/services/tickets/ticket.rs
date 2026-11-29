@@ -68,7 +68,7 @@ pub struct NewTicket {
     pub now: OffsetDateTime,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Ticket {
     id: TicketId,
     opened_by: AccountId,
@@ -123,6 +123,15 @@ impl Ticket {
             updated_at: ticket.now,
             resolved_at: None,
             closed_at: None,
+        }
+    }
+
+    pub(super) fn taken_by(self, agent: AccountId, now: OffsetDateTime) -> Ticket {
+        Ticket {
+            status: TicketStatus::InProgress,
+            assigned_to: Some(agent),
+            updated_at: now,
+            ..self
         }
     }
 

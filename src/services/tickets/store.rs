@@ -3,7 +3,7 @@ use std::error::Error;
 use crate::services::accounts::store::StoreFuture;
 
 use super::comment::{Comment, CommentId};
-use super::ticket::{Ticket, TicketId, TicketScope};
+use super::ticket::{Ticket, TicketId, TicketScope, TicketStatus};
 
 pub trait TicketStore: Send + Sync {
     fn insert_ticket(&self, ticket: &Ticket) -> StoreFuture<'_, Result<(), TicketStoreError>>;
@@ -34,6 +34,12 @@ pub trait TicketStore: Send + Sync {
         &self,
         id: TicketId,
     ) -> StoreFuture<'_, Result<Option<Ticket>, TicketStoreError>>;
+
+    fn update_ticket_status(
+        &self,
+        ticket: &Ticket,
+        expected: TicketStatus,
+    ) -> StoreFuture<'_, Result<bool, TicketStoreError>>;
 }
 
 #[derive(Debug, thiserror::Error)]
