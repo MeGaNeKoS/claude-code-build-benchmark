@@ -9,15 +9,18 @@ import (
 )
 
 const (
-	envAddr          = "ROOMBOOKING_ADDR"
-	envDBPath        = "ROOMBOOKING_DB_PATH"
-	envTimezone      = "ROOMBOOKING_TIMEZONE"
-	envAdminEmail    = "ROOMBOOKING_ADMIN_EMAIL"
-	envAdminPassword = "ROOMBOOKING_ADMIN_PASSWORD"
+	envAddr     = "ROOMBOOKING_ADDR"
+	envDBPath   = "ROOMBOOKING_DB_PATH"
+	envTimezone = "ROOMBOOKING_TIMEZONE"
 
 	defaultAddr = "127.0.0.1:8080"
 	localZone   = "Local"
 	maxPort     = 65535
+)
+
+const (
+	AdminEmailVariable    = "ROOMBOOKING_ADMIN_EMAIL"
+	AdminPasswordVariable = "ROOMBOOKING_ADMIN_PASSWORD"
 )
 
 type Config struct {
@@ -43,8 +46,8 @@ func Load(lookup LookupFunc) (Config, error) {
 	addr, addrErr := loadAddr(lookup)
 	dbPath, dbPathErr := requiredValue(lookup, envDBPath)
 	location, timezoneErr := loadLocation(lookup)
-	adminEmail, adminEmailErr := requiredValue(lookup, envAdminEmail)
-	adminPassword, adminPasswordErr := requiredValue(lookup, envAdminPassword)
+	adminEmail, adminEmailErr := requiredValue(lookup, AdminEmailVariable)
+	adminPassword, adminPasswordErr := requiredValue(lookup, AdminPasswordVariable)
 
 	if err := errors.Join(addrErr, dbPathErr, timezoneErr, adminEmailErr, adminPasswordErr); err != nil {
 		return Config{}, err

@@ -17,19 +17,29 @@ type Store interface {
 	ClearSignInFailures(ctx context.Context, email Email) error
 }
 
-type Service struct {
-	store  Store
-	hasher *passwordHasher
-	random io.Reader
-	now    func() time.Time
+type ServiceConfig struct {
+	Store               Store
+	Random              io.Reader
+	Now                 func() time.Time
+	MaxConcurrentHashes int
+	AdminEmail          Email
 }
 
-func NewService(store Store, random io.Reader, now func() time.Time, maxConcurrentHashes int) *Service {
+type Service struct {
+	store      Store
+	hasher     *passwordHasher
+	random     io.Reader
+	now        func() time.Time
+	adminEmail Email
+}
+
+func NewService(config ServiceConfig) *Service {
 	return &Service{
-		store:  store,
-		hasher: newPasswordHasher(random, maxConcurrentHashes),
-		random: random,
-		now:    now,
+		store:      config.Store,
+		hasher:     newPasswordHasher(config.Random, config.MaxConcurrentHashes),
+		random:     config.Random,
+		now:        config.Now,
+		adminEmail: config.AdminEmail,
 	}
 }
 
@@ -127,7 +137,7 @@ func (s *Service) Authenticate(ctx context.Context, rawToken string) (Caller, er
 	if isExpired(record.ExpiresAt, s.now()) {
 		return Caller{}, ErrUnauthenticated
 	}
-	return Caller{AccountID: record.AccountID, Email: record.Email, Session: key}, nil
+	return Caller{AccountID: record.AccountID, Email: record.Email, Session: key, IsAdmin: isAdmin(record.Email, s.adminEmail)}, nil
 }
 
 func (s *Service) SignOut(ctx context.Context, caller Caller) error {

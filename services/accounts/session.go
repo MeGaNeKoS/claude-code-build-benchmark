@@ -56,6 +56,7 @@ type Caller struct {
 	AccountID AccountID
 	Email     Email
 	Session   SessionKey
+	IsAdmin   bool
 }
 
 type SignInInput struct {

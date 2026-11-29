@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"database/sql"
+	"errors"
 	"log/slog"
 	"net/http"
 	"runtime"
@@ -18,6 +19,7 @@ import (
 
 type Program struct {
 	Server   *http.Server
+	Accounts *accountsservice.Service
 	database *sql.DB
 }
 
@@ -26,12 +28,51 @@ func Build(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Progra
 	if err != nil {
 		return nil, err
 	}
-	accounts := accountsservice.NewService(accountsstore.NewStore(db), rand.Reader, time.Now, runtime.GOMAXPROCS(0))
+	accounts, err := newAccountsService(ctx, db, cfg)
+	if err != nil {
+		return nil, errors.Join(err, db.Close())
+	}
 	handler := rest.NewHandler(rest.Dependencies{Logger: logger, Readiness: db, Now: time.Now, Location: cfg.Location, Accounts: accounts})
 	return &Program{
 		Server:   rest.NewServer(cfg.Addr, handler, logger),
+		Accounts: accounts,
 		database: db,
 	}, nil
+}
+
+func newAccountsService(ctx context.Context, db *sql.DB, cfg config.Config) (*accountsservice.Service, error) {
+	adminEmail, err := accountsservice.ParseEmail(cfg.AdminEmail)
+	if err != nil {
+		return nil, adminEmailVariableError(err)
+	}
+	service := accountsservice.NewService(accountsservice.ServiceConfig{
+		Store:               accountsstore.NewStore(db),
+		Random:              rand.Reader,
+		Now:                 time.Now,
+		MaxConcurrentHashes: runtime.GOMAXPROCS(0),
+		AdminEmail:          adminEmail,
+	})
+	if err := ensureAdmin(ctx, service, cfg.AdminPassword); err != nil {
+		return nil, err
+	}
+	return service, nil
+}
+
+func adminEmailVariableError(err error) error {
+	var problem accountsservice.FieldProblem
+	if !errors.As(err, &problem) {
+		return err
+	}
+	return &config.VariableError{Name: config.AdminEmailVariable, Reason: problem.Reason}
+}
+
+func ensureAdmin(ctx context.Context, service *accountsservice.Service, password string) error {
+	err := service.EnsureAdmin(ctx, password)
+	var invalid *accountsservice.InvalidInputError
+	if errors.As(err, &invalid) {
+		return &config.VariableError{Name: config.AdminPasswordVariable, Reason: invalid.Problems[0].Reason}
+	}
+	return err
 }
 
 func (p *Program) Close() error {
