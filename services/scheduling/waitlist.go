@@ -26,6 +26,65 @@ type WaitlistEntry struct {
 	Slot      SlotStart
 	Status    WaitlistStatus
 	CreatedAt time.Time
+	EndedAt   time.Time
+}
+
+func (e WaitlistEntry) ended(status WaitlistStatus, at time.Time) (WaitlistEntry, error) {
+	if e.Status != WaitlistWaiting {
+		return WaitlistEntry{}, ErrWaitlistTransition
+	}
+	switch status {
+	case WaitlistPromoted, WaitlistSkipped, WaitlistExpired:
+		e.Status = status
+		e.EndedAt = at
+		return e, nil
+	default:
+		return WaitlistEntry{}, ErrWaitlistTransition
+	}
+}
+
+func (s *Service) promoteWaiters(ctx context.Context, tx WriteTx, room Room, slot SlotStart, now time.Time) error {
+	for {
+		confirmed, err := tx.CountConfirmed(ctx, room.ID, slot)
+		if err != nil {
+			return err
+		}
+		if !hasFreeSeat(confirmed, room.Capacity) {
+			return nil
+		}
+		entry, found, err := tx.FirstWaitingEntry(ctx, room.ID, slot)
+		if err != nil {
+			return err
+		}
+		if !found {
+			return nil
+		}
+		if err = s.endWaiting(ctx, tx, entry, slot, now); err != nil {
+			return err
+		}
+	}
+}
+
+func (s *Service) endWaiting(ctx context.Context, tx WriteTx, entry WaitlistEntry, slot SlotStart, now time.Time) error {
+	holds, err := tx.HoldsBookingAt(ctx, entry.AccountID, slot)
+	if err != nil {
+		return err
+	}
+	if holds {
+		skipped, endErr := entry.ended(WaitlistSkipped, now)
+		if endErr != nil {
+			return endErr
+		}
+		return tx.SaveWaitlistEnd(ctx, skipped)
+	}
+	if _, err = tx.InsertBooking(ctx, NewBooking{RoomID: entry.RoomID, AccountID: entry.AccountID, Slot: slot, CreatedAt: now}); err != nil {
+		return err
+	}
+	promoted, err := entry.ended(WaitlistPromoted, now)
+	if err != nil {
+		return err
+	}
+	return tx.SaveWaitlistEnd(ctx, promoted)
 }
 
 type NewWaitlistEntry struct {

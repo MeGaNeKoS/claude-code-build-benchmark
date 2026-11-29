@@ -23,6 +23,8 @@ var (
 
 	ErrSeatsAvailable = errors.New("seats available")
 	ErrAlreadyWaiting = errors.New("already waiting")
+
+	ErrWaitlistTransition = errors.New("waitlist transition refused")
 )
 
 type FieldProblem struct {

@@ -63,6 +63,43 @@ func scanWaitlistEntry(row rowScanner) (scheduling.WaitlistEntry, error) {
 	}, nil
 }
 
+const firstWaitingEntrySQL = `SELECT waitlist_entries.id, waitlist_entries.room_id, rooms.name, waitlist_entries.account_id,
+waitlist_entries.slot_start, waitlist_entries.status, waitlist_entries.created_at
+FROM waitlist_entries
+JOIN rooms ON rooms.id = waitlist_entries.room_id
+WHERE waitlist_entries.room_id = ? AND waitlist_entries.slot_start = ? AND waitlist_entries.status = 'waiting'
+ORDER BY waitlist_entries.created_at, waitlist_entries.id
+LIMIT 1`
+
+const saveWaitlistEndSQL = `UPDATE waitlist_entries SET status = ?, ended_at = ?
+WHERE id = ? AND status = 'waiting'`
+
+func (t writeTx) FirstWaitingEntry(ctx context.Context, room scheduling.RoomID, slot scheduling.SlotStart) (scheduling.WaitlistEntry, bool, error) {
+	entry, err := scanWaitlistEntry(t.tx.QueryRowContext(ctx, firstWaitingEntrySQL, int64(room), slot.Time().Unix()))
+	if errors.Is(err, sql.ErrNoRows) {
+		return scheduling.WaitlistEntry{}, false, nil
+	}
+	if err != nil {
+		return scheduling.WaitlistEntry{}, false, err
+	}
+	return entry, true, nil
+}
+
+func (t writeTx) SaveWaitlistEnd(ctx context.Context, entry scheduling.WaitlistEntry) error {
+	result, err := t.tx.ExecContext(ctx, saveWaitlistEndSQL, string(entry.Status), entry.EndedAt.UTC().Unix(), int64(entry.ID))
+	if err != nil {
+		return err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected != 1 {
+		return scheduling.ErrWaitlistTransition
+	}
+	return nil
+}
+
 func (t writeTx) IsWaiting(ctx context.Context, account accounts.AccountID, room scheduling.RoomID, slot scheduling.SlotStart) (bool, error) {
 	var waiting bool
 	err := t.tx.QueryRowContext(ctx, isWaitingSQL, int64(account), int64(room), slot.Time().Unix()).Scan(&waiting)

@@ -31,6 +31,8 @@ type WriteTx interface {
 	SaveMove(ctx context.Context, booking Booking) error
 	IsWaiting(ctx context.Context, account accounts.AccountID, room RoomID, slot SlotStart) (bool, error)
 	InsertWaitlistEntry(ctx context.Context, entry NewWaitlistEntry) (WaitlistEntry, error)
+	FirstWaitingEntry(ctx context.Context, room RoomID, slot SlotStart) (WaitlistEntry, bool, error)
+	SaveWaitlistEnd(ctx context.Context, entry WaitlistEntry) error
 }
 
 type ServiceConfig struct {
@@ -176,6 +178,9 @@ func (s *Service) cancelInTx(ctx context.Context, tx WriteTx, account accounts.A
 	if err = tx.SaveCancellation(ctx, cancelled); err != nil {
 		return Booking{}, err
 	}
+	if err = s.promoteAfterFreeing(ctx, tx, cancelled.RoomID, cancelled.Slot, now); err != nil {
+		return Booking{}, err
+	}
 	return cancelled, nil
 }
 
@@ -241,7 +246,18 @@ func (s *Service) rescheduleInTx(ctx context.Context, tx WriteTx, account accoun
 	if err = tx.SaveMove(ctx, moved); err != nil {
 		return Booking{}, err
 	}
+	if err = s.promoteAfterFreeing(ctx, tx, booking.RoomID, booking.Slot, now); err != nil {
+		return Booking{}, err
+	}
 	return moved, nil
+}
+
+func (s *Service) promoteAfterFreeing(ctx context.Context, tx WriteTx, roomID RoomID, slot SlotStart, now time.Time) error {
+	room, err := tx.FindRoom(ctx, roomID)
+	if err != nil {
+		return err
+	}
+	return s.promoteWaiters(ctx, tx, room, slot, now)
 }
 
 func (s *Service) checkAccountFreeAt(ctx context.Context, tx WriteTx, account accounts.AccountID, slot SlotStart) error {
