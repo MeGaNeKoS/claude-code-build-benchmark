@@ -1,10 +1,12 @@
 import type { Actor } from "../accounts/accounts.types.js";
 import type { Clock } from "../../pkg/clock/clock.js";
 import { canSeeTicket } from "./tickets.rules.js";
+import { transitionTicket } from "./tickets.transitions.js";
 import type {
   AddCommentInput,
   AddCommentResult,
   Comment,
+  TakeTicketResult,
   ListTicketsRequest,
   ListTicketsResult,
   OpenTicket,
@@ -30,7 +32,37 @@ export function createTicketsService(deps: TicketsDependencies): TicketsService 
     listTickets: (actor, request) => listTickets(deps, actor, request),
     viewTicket: (actor, ticketId) => viewTicket(deps, actor, ticketId),
     addComment: (actor, ticketId, input) => addComment(deps, actor, ticketId, input),
+    takeTicket: (actor, ticketId) => takeTicket(deps, actor, ticketId),
   };
+}
+
+type TakeAttempt = TakeTicketResult | "stale";
+
+function takeTicket(deps: TicketsDependencies, actor: Actor, ticketId: TicketId): TakeTicketResult {
+  const firstAttempt = attemptTake(deps, actor, ticketId);
+  if (firstAttempt !== "stale") {
+    return firstAttempt;
+  }
+  const secondAttempt = attemptTake(deps, actor, ticketId);
+  if (secondAttempt === "stale") {
+    throw new Error(`take of ticket ${ticketId} found the ticket changed on both attempts`);
+  }
+  return secondAttempt;
+}
+
+function attemptTake(deps: TicketsDependencies, actor: Actor, ticketId: TicketId): TakeAttempt {
+  const ticket = findVisibleTicket(deps, actor, ticketId);
+  if (ticket === undefined) {
+    return { ok: false, error: { kind: "ticket_not_found" } };
+  }
+  const decision = transitionTicket(ticket, { kind: "take" }, actor, deps.clock.nowMilliseconds());
+  if (!decision.ok) {
+    return { ok: false, error: decision.refusal };
+  }
+  if (deps.tickets.applyTransition(ticket, decision.ticket) === "stale") {
+    return "stale";
+  }
+  return { ok: true, ticket: decision.ticket, comments: deps.tickets.listComments(decision.ticket.id) };
 }
 
 function viewTicket(deps: TicketsDependencies, actor: Actor, ticketId: TicketId): ViewTicketResult {

@@ -16,6 +16,7 @@ import type {
   Ticket,
   TicketNotFoundError,
   TicketPosition,
+  TicketRefusal,
   TicketsError,
   TicketsService,
 } from "../../services/tickets/tickets.types.js";
@@ -27,6 +28,7 @@ import { NOT_OBJECT_BODY_ERROR, writeProblem, type FieldError, type ProblemReque
 const TICKETS_PATH = "/tickets";
 const TICKET_PATH = "/tickets/:id";
 const TICKET_COMMENTS_PATH = "/tickets/:id/comments";
+const TICKET_TAKE_PATH = "/tickets/:id/take";
 const CREATED_STATUS = 201;
 const OK_STATUS = 200;
 const TICKET_NOT_FOUND_DETAIL = "no ticket matches this id";
@@ -100,6 +102,14 @@ export function registerTicketRoutes(
       return reply.code(CREATED_STATUS).send(commentBody(result.comment));
     },
   );
+
+  app.post<{ Params: { id: string } }>(TICKET_TAKE_PATH, { onRequest: requireActor(accounts) }, async (request, reply) => {
+    const result = tickets.takeTicket(actorOf(request), request.params.id);
+    if (!result.ok) {
+      return writeProblem(reply, problemForTakeError(result.error, request.id));
+    }
+    return reply.code(OK_STATUS).send(ticketDetail(result.ticket, result.comments));
+  });
 
   app.get(TICKETS_PATH, { onRequest: requireActor(accounts) }, async (request, reply) => {
     const decoding = decodeListQuery(request.query);
@@ -199,6 +209,21 @@ function problemForTicketsError(error: TicketsError, requestId: string): Problem
   switch (error.kind) {
     case "customers_only":
       return { code: "customers_only", requestId };
+  }
+}
+
+function problemForTakeError(error: TicketNotFoundError | TicketRefusal, requestId: string): ProblemRequest {
+  switch (error.kind) {
+    case "ticket_not_found":
+      return problemForTicketNotFound(error, requestId);
+    case "agents_only":
+      return { code: "agents_only", requestId };
+    case "ticket_not_open":
+      return {
+        code: "ticket_not_open",
+        requestId,
+        detail: `the ticket is ${error.status}; only an open ticket can be taken`,
+      };
   }
 }
 

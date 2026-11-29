@@ -72,6 +72,7 @@ export type TicketStore = {
   findTicket(id: TicketId): Ticket | undefined;
   listComments(ticketId: TicketId): Comment[];
   insertComment(comment: Comment): void;
+  applyTransition(previous: Ticket, next: Ticket): TransitionOutcome;
 };
 
 export type ListTicketsRequest = {
@@ -99,6 +100,20 @@ export type ViewTicketResult =
   | { ok: true; ticket: Ticket; comments: Comment[] }
   | { ok: false; error: TicketNotFoundError };
 
+export type TicketRefusal =
+  | { kind: "agents_only" }
+  | { kind: "ticket_not_open"; status: Exclude<Ticket["status"], "open"> };
+
+export type TicketEvent = { kind: "take" };
+
+export type TransitionResult = { ok: true; ticket: Ticket } | { ok: false; refusal: TicketRefusal };
+
+export type TransitionOutcome = "applied" | "stale";
+
+export type TakeTicketResult =
+  | { ok: true; ticket: Ticket; comments: Comment[] }
+  | { ok: false; error: TicketNotFoundError | TicketRefusal };
+
 export type AddCommentInput = {
   body: CommentBody;
 };
@@ -110,4 +125,5 @@ export type TicketsService = {
   listTickets(actor: Actor, request: ListTicketsRequest): ListTicketsResult;
   viewTicket(actor: Actor, ticketId: TicketId): ViewTicketResult;
   addComment(actor: Actor, ticketId: TicketId, input: AddCommentInput): AddCommentResult;
+  takeTicket(actor: Actor, ticketId: TicketId): TakeTicketResult;
 };

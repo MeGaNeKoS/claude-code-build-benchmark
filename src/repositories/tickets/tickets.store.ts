@@ -38,6 +38,16 @@ type TicketRow = {
 
 type PageParameters = Record<string, string | number>;
 
+type TransitionParameters = {
+  id: TicketId;
+  status: Ticket["status"];
+  assigneeId: UserId | null;
+  resolvedAt: number | null;
+  updatedAt: number;
+  previousStatus: Ticket["status"];
+  previousUpdatedAt: number;
+};
+
 export function createTicketsStore(db: DatabaseConnection): TicketStore {
   const insertTicketStatement = db.prepare(
     "INSERT INTO tickets (id, owner_id, title, description, status, assignee_id, resolved_at, created_at, updated_at) VALUES (@id, @ownerId, @title, @description, @status, @assigneeId, @resolvedAt, @createdAt, @updatedAt)",
@@ -52,7 +62,22 @@ export function createTicketsStore(db: DatabaseConnection): TicketStore {
     "INSERT INTO comments (id, ticket_id, author_id, author_role, body, created_at) VALUES (@id, @ticketId, @authorId, @authorRole, @body, @createdAt)",
   );
   const touchTicketStatement = db.prepare("UPDATE tickets SET updated_at = @updatedAt WHERE id = @ticketId");
+  const applyTransitionStatement = db.prepare<TransitionParameters>(
+    "UPDATE tickets SET status = @status, assignee_id = @assigneeId, resolved_at = @resolvedAt, updated_at = @updatedAt WHERE id = @id AND status = @previousStatus AND updated_at = @previousUpdatedAt",
+  );
   return {
+    applyTransition: (previous: Ticket, next: Ticket) => {
+      const written = applyTransitionStatement.run({
+        id: next.id,
+        status: next.status,
+        assigneeId: next.assigneeId,
+        resolvedAt: next.resolvedAt,
+        updatedAt: next.updatedAt,
+        previousStatus: previous.status,
+        previousUpdatedAt: previous.updatedAt,
+      });
+      return written.changes === 1 ? "applied" : "stale";
+    },
     insertComment: db.transaction((comment: Comment) => {
       insertCommentStatement.run({
         id: comment.id,
