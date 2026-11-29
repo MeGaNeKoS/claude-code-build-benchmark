@@ -61,12 +61,31 @@ impl TicketService {
         after: Option<TicketId>,
         page_size: PageSize,
     ) -> Result<Page<Ticket>, SeeTicketError> {
+        if let Some(after) = after {
+            self.require_issued_cursor(actor, after).await?;
+        }
         let scope = permissions::ticket_scope_for(actor);
         let fetched = self
             .store
             .list_tickets(scope, after, page_size.fetch_count())
             .await?;
         Ok(Page::from_fetched(fetched, page_size))
+    }
+
+    async fn require_issued_cursor(
+        &self,
+        actor: &Actor,
+        after: TicketId,
+    ) -> Result<(), SeeTicketError> {
+        let ticket = self
+            .store
+            .find_ticket(after)
+            .await?
+            .ok_or(SeeTicketError::CursorUnknown)?;
+        if !permissions::may_see_ticket(actor, &ticket) {
+            return Err(SeeTicketError::CursorUnknown);
+        }
+        Ok(())
     }
 
     pub async fn ticket_for(&self, actor: &Actor, id: TicketId) -> Result<Ticket, SeeTicketError> {
@@ -86,6 +105,8 @@ impl TicketService {
 pub enum SeeTicketError {
     #[error("no ticket is visible to this actor with this id")]
     NotFound,
+    #[error("cursor was not issued to this actor")]
+    CursorUnknown,
     #[error("ticket reading is unavailable: {0}")]
     Unavailable(#[source] Box<dyn Error + Send + Sync>),
 }

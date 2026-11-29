@@ -230,6 +230,9 @@ fn open_ticket_problem(failure: OpenTicketError) -> AppError {
 fn see_ticket_problem(failure: SeeTicketError) -> AppError {
     match failure {
         SeeTicketError::NotFound => AppError::new(NOT_FOUND, TICKET_NOT_FOUND_DETAIL),
+        SeeTicketError::CursorUnknown => {
+            invalid_fields(vec![field_error("cursor", INVALID_CURSOR_RULE)])
+        }
         SeeTicketError::Unavailable(cause) => {
             error!(%cause, "reading tickets failed");
             INTERNAL_ERROR.error()
