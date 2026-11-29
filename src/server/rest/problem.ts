@@ -10,6 +10,9 @@ const WWW_AUTHENTICATE_CHALLENGE = "Bearer";
 const CATEGORIES = {
   request_invalid: { title: "Request invalid", status: 400, detail: "the request is invalid" },
   invalid_credentials: { title: "Invalid credentials", status: 401, detail: "the email or password is wrong" },
+  authorization_required: { title: "Authorization required", status: 401, detail: "a Bearer token is required" },
+  authorization_invalid: { title: "Authorization invalid", status: 401, detail: "the Authorization header must be Bearer <token>" },
+  customers_only: { title: "Customers only", status: 403, detail: "only customers open tickets" },
   not_found: { title: "Not found", status: 404, detail: "no route matches this request" },
   request_timeout: { title: "Request timeout", status: 408, detail: "the request was not received in time" },
   email_taken: { title: "Email taken", status: 409, detail: "that email already has an account" },

@@ -12,6 +12,8 @@ import type {
   EnsureAgentError,
   PasswordHasher,
 } from "./services/accounts/accounts.types.js";
+import { createTicketsStore } from "./repositories/tickets/tickets.store.js";
+import { createTicketsService } from "./services/tickets/tickets.service.js";
 import { buildRestServer, type RestServer } from "./server/rest/server.js";
 
 export type AppDependencies = {
@@ -39,11 +41,17 @@ export function buildApp(deps: AppDependencies): App {
     newId: () => randomUUID(),
     newToken: () => randomBytes(SESSION_TOKEN_BYTES).toString("base64url"),
   });
+  const tickets = createTicketsService({
+    tickets: createTicketsStore(deps.db),
+    clock: deps.clock,
+    newId: () => randomUUID(),
+  });
   return {
     rest: buildRestServer({
       trustProxy: deps.config.trustProxy,
       logLevel: deps.config.logLevel,
       accounts,
+      tickets,
     }),
     bootstrapAgent: () => bootstrapAgent(accounts, deps.config),
   };

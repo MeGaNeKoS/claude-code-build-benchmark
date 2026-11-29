@@ -8,13 +8,8 @@ import type {
   RuleViolation,
   User,
 } from "../../services/accounts/accounts.types.js";
-import {
-  INVALID_FIELDS_DETAIL,
-  NOT_OBJECT_BODY_ERROR,
-  writeProblem,
-  type FieldError,
-  type ProblemRequest,
-} from "./problem.js";
+import { decodeField, invalidRequestProblem } from "./field.decoding.js";
+import { NOT_OBJECT_BODY_ERROR, writeProblem, type FieldError, type ProblemRequest } from "./problem.js";
 
 const SIGN_UP_PATH = "/auth/signup";
 const SIGN_IN_PATH = "/auth/signin";
@@ -23,8 +18,6 @@ const OK_STATUS = 200;
 const OVERLOADED_RETRY_AFTER_SECONDS = 1;
 
 const credentialsBodyObject = z.object({ email: z.unknown().optional(), password: z.unknown().optional() });
-
-type FieldResult<Value> = { ok: true; value: Value } | { ok: false; error: FieldError };
 
 type CredentialsDecoding<Password extends string> =
   | { ok: true; input: { email: Email; password: Password } }
@@ -76,33 +69,6 @@ function decodeCredentials<Password extends string>(
     ok: false,
     errors: [decodedEmail, decodedPassword].flatMap((field) => (field.ok ? [] : [field.error])),
   };
-}
-
-function decodeField<Value extends string>(
-  field: string,
-  raw: unknown,
-  parse: (text: string) => Value | RuleViolation,
-): FieldResult<Value> {
-  const text = z.string().safeParse(raw);
-  if (!text.success) {
-    return { ok: false, error: notStringError(field, raw) };
-  }
-  const parsed = parse(text.data);
-  if (typeof parsed === "string") {
-    return { ok: true, value: parsed };
-  }
-  return { ok: false, error: { field, code: parsed.code, detail: parsed.detail } };
-}
-
-function notStringError(field: string, raw: unknown): FieldError {
-  if (raw === undefined) {
-    return { field, code: "required", detail: `${field} is required` };
-  }
-  return { field, code: "not_string", detail: `${field} must be a string` };
-}
-
-function invalidRequestProblem(requestId: string, errors: FieldError[]): ProblemRequest {
-  return { code: "request_invalid", requestId, detail: INVALID_FIELDS_DETAIL, errors };
 }
 
 function problemForAccountsError(error: AccountsError, requestId: string): ProblemRequest {

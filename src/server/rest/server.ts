@@ -11,7 +11,9 @@ import {
 } from "./problem.js";
 import { errorLogSerializer, LOG_REDACTION_OPTIONS, requestLogSerializer } from "./logging.js";
 import { registerAccountRoutes } from "./accounts.routes.js";
+import { registerTicketRoutes } from "./tickets.routes.js";
 import type { AccountsService } from "../../services/accounts/accounts.types.js";
+import type { TicketsService } from "../../services/tickets/tickets.types.js";
 
 const BODY_LIMIT_BYTES = 64 * 1024;
 const HEADERS_TIMEOUT_MILLISECONDS = 10_000;
@@ -30,6 +32,7 @@ export type RestServerOptions = {
   trustProxy: string;
   logLevel: string;
   accounts: AccountsService;
+  tickets: TicketsService;
 };
 
 export type RestServer = {
@@ -114,7 +117,9 @@ export function buildRestServer(options: RestServerOptions): RestServer {
 
   app.setErrorHandler(answerRequestError);
 
+  app.decorateRequest("actor", null);
   registerAccountRoutes(app, options.accounts);
+  registerTicketRoutes(app, options.accounts, options.tickets);
 
   return {
     app,

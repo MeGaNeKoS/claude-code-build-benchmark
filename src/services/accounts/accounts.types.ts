@@ -40,9 +40,23 @@ export type NewSession = {
   expiresAt: number;
 };
 
+export type StoredSession = {
+  userId: UserId;
+  role: Role;
+  expiresAt: number;
+};
+
 export type SessionStore = {
   insertSession(record: NewSession): void;
+  findSessionByTokenHash(tokenHash: string): StoredSession | undefined;
 };
+
+export type Actor = {
+  userId: UserId;
+  role: Role;
+};
+
+export type AuthenticationResult = { ok: true; actor: Actor } | { ok: false; error: { kind: "token_invalid" } };
 
 export type HashOutcome = { kind: "hashed"; hash: string } | { kind: "overloaded" };
 
@@ -95,4 +109,5 @@ export type AccountsService = {
   signUp(input: SignUpInput): Promise<SignUpResult>;
   signIn(input: SignInInput): Promise<SignInResult>;
   ensureAgent(input: EnsureAgentInput): Promise<EnsureAgentResult>;
+  authenticate(token: string): AuthenticationResult;
 };

@@ -4,6 +4,7 @@ import { parseEmail, parsePassword } from "./accounts.rules.js";
 import { hashSessionToken, SESSION_LIFETIME_MILLISECONDS } from "./accounts.session.js";
 import type {
   AccountsService,
+  AuthenticationResult,
   Credentials,
   Email,
   EnsureAgentInput,
@@ -37,7 +38,16 @@ export function createAccountsService(deps: AccountsDependencies): AccountsServi
     signUp: (input) => signUp(deps, input),
     signIn: (input) => signIn(deps, input),
     ensureAgent: (input) => ensureAgent(deps, input),
+    authenticate: (token) => authenticate(deps, token),
   };
+}
+
+function authenticate(deps: AccountsDependencies, token: string): AuthenticationResult {
+  const session = deps.sessions.findSessionByTokenHash(hashSessionToken(token));
+  if (session === undefined || session.expiresAt <= deps.clock.nowMilliseconds()) {
+    return { ok: false, error: { kind: "token_invalid" } };
+  }
+  return { ok: true, actor: { userId: session.userId, role: session.role } };
 }
 
 async function signUp(deps: AccountsDependencies, input: SignUpInput): Promise<SignUpResult> {

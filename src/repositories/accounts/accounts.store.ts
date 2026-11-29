@@ -5,6 +5,7 @@ import type {
   NewSession,
   Role,
   SessionStore,
+  StoredSession,
   UserStore,
 } from "../../services/accounts/accounts.types.js";
 
@@ -20,6 +21,12 @@ type UserRow = {
   password_hash: string;
 };
 
+type SessionRow = {
+  user_id: string;
+  role: Role;
+  expires_at: number;
+};
+
 export function createAccountsStore(db: DatabaseConnection): UserStore & SessionStore {
   const insertUserStatement = db.prepare(
     "INSERT INTO users (id, email, password_hash, role, created_at) VALUES (@id, @email, @passwordHash, @role, @createdAt)",
@@ -32,6 +39,9 @@ export function createAccountsStore(db: DatabaseConnection): UserStore & Session
   );
   const insertSessionStatement = db.prepare(
     "INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (@tokenHash, @userId, @createdAt, @expiresAt)",
+  );
+  const findSessionStatement = db.prepare<[string], SessionRow>(
+    "SELECT users.id AS user_id, users.role, sessions.expires_at FROM sessions JOIN users ON users.id = sessions.user_id WHERE sessions.token_hash = ?",
   );
   return {
     insertUser: (record) => {
@@ -58,7 +68,15 @@ export function createAccountsStore(db: DatabaseConnection): UserStore & Session
     insertSession: (record: NewSession) => {
       insertSessionStatement.run(record);
     },
+    findSessionByTokenHash: (tokenHash) => {
+      const row = findSessionStatement.get(tokenHash);
+      return row === undefined ? undefined : storedSessionFromRow(row);
+    },
   };
+}
+
+function storedSessionFromRow(row: SessionRow): StoredSession {
+  return { userId: row.user_id, role: row.role, expiresAt: row.expires_at };
 }
 
 function credentialsFromRow(row: UserRow): Credentials {
