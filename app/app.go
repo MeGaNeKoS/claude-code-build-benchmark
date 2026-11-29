@@ -41,7 +41,7 @@ func Build(ctx context.Context, cfg config.Config, clock Clock, logger *slog.Log
 		return nil, err
 	}
 	hasher := accountsservice.NewPasswordHasher(runtime.NumCPU(), rand.Reader)
-	accounts := accountsservice.NewService(accountsstore.NewStore(db), hasher, clock)
+	accounts := accountsservice.NewService(accountsstore.NewStore(db), hasher, clock, rand.Reader)
 	handler := rest.NewHandler(rest.Dependencies{Logger: logger, Readiness: db, Accounts: accounts})
 	return &Program{Handler: handler, db: db}, nil
 }

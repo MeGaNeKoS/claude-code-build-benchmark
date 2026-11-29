@@ -44,6 +44,8 @@ var (
 	ProblemCodeInvalidEmail       = newProblemCode("invalid_email", "Invalid email", http.StatusUnprocessableEntity)
 	ProblemCodePasswordLength     = newProblemCode("password_length", "Password length", http.StatusUnprocessableEntity)
 	ProblemCodeEmailTaken         = newProblemCode("email_taken", "Email taken", http.StatusConflict)
+	ProblemCodeInvalidCredentials = newProblemCode("invalid_credentials", "Invalid credentials", http.StatusUnauthorized)
+	ProblemCodeUnauthenticated    = newProblemCode("unauthenticated", "Unauthenticated", http.StatusUnauthorized)
 )
 
 type FieldError struct {
@@ -125,6 +127,10 @@ func toAppError(err error) error {
 		return NewAppError(ProblemCodePasswordLength, "The password must be 12 to 128 characters.")
 	case errors.Is(err, accountsservice.ErrEmailTaken):
 		return NewAppError(ProblemCodeEmailTaken, "An account with this email already exists.")
+	case errors.Is(err, accountsservice.ErrInvalidCredentials):
+		return NewAppError(ProblemCodeInvalidCredentials, "The email or password is not correct.")
+	case errors.Is(err, accountsservice.ErrUnauthenticated):
+		return NewAppError(ProblemCodeUnauthenticated, "Sign in to use this route.")
 	}
 	return err
 }

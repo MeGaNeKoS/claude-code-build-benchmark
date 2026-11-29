@@ -18,6 +18,8 @@ func NewHandler(deps Dependencies) http.Handler {
 	routes.HandleFunc("GET /healthz", handleHealth)
 	routes.HandleFunc("GET /readyz", readinessHandler(deps.Readiness))
 	routes.HandleFunc("POST /accounts", signUpHandler(deps.Accounts))
+	routes.HandleFunc("POST /sessions", signInHandler(deps.Accounts))
+	routes.Handle("DELETE /sessions/current", requireSignedIn(deps.Accounts, signOutHandler(deps.Accounts)))
 	return assignRequestID(logRequests(deps.Logger, recoverPanics(deps.Logger, limitBodies(routeOrRefuse(routes)))))
 }
 

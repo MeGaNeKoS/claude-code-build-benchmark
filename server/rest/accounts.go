@@ -38,13 +38,21 @@ func signUpHandler(service *accountsservice.Service) http.HandlerFunc {
 }
 
 func signUpRequestFrom(body signUpBody) (accountsservice.SignUpRequest, error) {
-	if body.Email == nil {
-		return accountsservice.SignUpRequest{}, missingFieldError("email")
+	email, password, err := credentialFieldsFrom(body.Email, body.Password)
+	if err != nil {
+		return accountsservice.SignUpRequest{}, err
 	}
-	if body.Password == nil {
-		return accountsservice.SignUpRequest{}, missingFieldError("password")
+	return accountsservice.SignUpRequest{Email: email, Password: password}, nil
+}
+
+func credentialFieldsFrom(email, password *string) (string, string, error) {
+	if email == nil {
+		return "", "", missingFieldError("email")
 	}
-	return accountsservice.SignUpRequest{Email: *body.Email, Password: *body.Password}, nil
+	if password == nil {
+		return "", "", missingFieldError("password")
+	}
+	return *email, *password, nil
 }
 
 func missingFieldError(field string) error {
