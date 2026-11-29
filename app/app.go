@@ -51,7 +51,7 @@ func Build(ctx context.Context, cfg config.Config, clock Clock, logger *slog.Log
 		return nil, closeAfterBuildFailure(db, adminConfigError(err))
 	}
 	grid := schedulingservice.NewGrid(cfg.Location)
-	scheduling := schedulingservice.NewService(schedulingstore.NewStore(db), clock, grid)
+	scheduling := schedulingservice.NewService(schedulingstore.NewStore(db), clock, grid, accounts)
 	handler := rest.NewHandler(rest.Dependencies{
 		Logger:     logger,
 		Readiness:  db,

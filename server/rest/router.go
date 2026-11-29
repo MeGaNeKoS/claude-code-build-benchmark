@@ -27,6 +27,7 @@ func NewHandler(deps Dependencies) http.Handler {
 	routes.Handle("POST /rooms", requireSignedIn(deps.Accounts, requireAdmin(createRoomHandler(deps.Scheduling))))
 	routes.Handle("GET /rooms", requireSignedIn(deps.Accounts, listRoomsHandler(deps.Scheduling)))
 	routes.Handle("GET /rooms/{room_id}", requireSignedIn(deps.Accounts, getRoomHandler(deps.Scheduling)))
+	routes.Handle("GET /rooms/{room_id}/slots", requireSignedIn(deps.Accounts, dayViewHandler(deps.Scheduling, deps.Location)))
 	routes.Handle("POST /bookings", requireSignedIn(deps.Accounts, bookHandler(deps.Scheduling, deps.Location)))
 	return assignRequestID(logRequests(deps.Logger, recoverPanics(deps.Logger, limitBodies(routeOrRefuse(routes)))))
 }

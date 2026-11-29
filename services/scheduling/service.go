@@ -21,16 +21,22 @@ type Tx interface {
 	FindActiveRoom(ctx context.Context, id RoomID) (Room, error)
 	SlotOccupancy(ctx context.Context, room RoomID, slot SlotStart, caller accountsservice.AccountID) (SlotOccupancy, error)
 	InsertBooking(ctx context.Context, booking NewBooking) (Booking, error)
+	ConfirmedBookingsBetween(ctx context.Context, room RoomID, from, to time.Time) ([]Booking, error)
+}
+
+type AccountDirectory interface {
+	EmailsByID(ctx context.Context, ids []accountsservice.AccountID) (map[accountsservice.AccountID]accountsservice.Email, error)
 }
 
 type Service struct {
-	store Store
-	clock Clock
-	grid  Grid
+	store     Store
+	clock     Clock
+	grid      Grid
+	directory AccountDirectory
 }
 
-func NewService(store Store, clock Clock, grid Grid) *Service {
-	return &Service{store: store, clock: clock, grid: grid}
+func NewService(store Store, clock Clock, grid Grid, directory AccountDirectory) *Service {
+	return &Service{store: store, clock: clock, grid: grid, directory: directory}
 }
 
 func (s *Service) CreateRoom(ctx context.Context, request RoomSpecRequest) (Room, error) {

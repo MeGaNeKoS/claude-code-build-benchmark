@@ -35,11 +35,9 @@ func (g Grid) ParseSlotStart(raw time.Time) (SlotStart, error) {
 }
 
 func (g Grid) isWholeHourWithSystemOffset(raw time.Time) bool {
-	local := raw.In(g.location)
-	_, systemOffset := local.Zone()
+	_, systemOffset := raw.In(g.location).Zone()
 	_, writtenOffset := raw.Zone()
-	return writtenOffset == systemOffset &&
-		local.Minute() == 0 && local.Second() == 0 && local.Nanosecond() == 0
+	return writtenOffset == systemOffset && g.isOnLocalHour(raw)
 }
 
 func (g Grid) CheckBookableSlot(hours OpeningHours, slot SlotStart, now time.Time) error {
@@ -68,6 +66,39 @@ func (g Grid) isBeyondHorizon(slot SlotStart, now time.Time) bool {
 func calendarDay(local time.Time) time.Time {
 	year, month, day := local.Date()
 	return time.Date(year, month, day, 0, 0, 0, 0, time.UTC)
+}
+
+type LocalDate struct {
+	Year  int
+	Month time.Month
+	Day   int
+}
+
+func SlotStartFromStored(instant time.Time) SlotStart {
+	return SlotStart{instant: instant.UTC()}
+}
+
+func (g Grid) DayBounds(date LocalDate) (from, to time.Time) {
+	start := time.Date(date.Year, date.Month, date.Day, 0, 0, 0, 0, g.location)
+	next := time.Date(date.Year, date.Month, date.Day+1, 0, 0, 0, 0, g.location)
+	return start.UTC(), next.UTC()
+}
+
+func (g Grid) SlotsOn(date LocalDate, hours OpeningHours) []SlotStart {
+	from, to := g.DayBounds(date)
+	slots := []SlotStart{}
+	for instant := from; instant.Before(to); instant = instant.Add(slotLength) {
+		slot := SlotStart{instant: instant}
+		if g.isOnLocalHour(instant) && g.isWithinOpeningHours(hours, slot) {
+			slots = append(slots, slot)
+		}
+	}
+	return slots
+}
+
+func (g Grid) isOnLocalHour(instant time.Time) bool {
+	local := instant.In(g.location)
+	return local.Minute() == 0 && local.Second() == 0 && local.Nanosecond() == 0
 }
 
 func (g Grid) isWithinOpeningHours(hours OpeningHours, slot SlotStart) bool {

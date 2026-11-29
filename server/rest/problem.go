@@ -65,6 +65,7 @@ var (
 	ProblemCodeOutsideOpeningHours   = newProblemCode("outside_opening_hours", "Outside opening hours", http.StatusUnprocessableEntity)
 	ProblemCodeAlreadyBookedThisHour = newProblemCode("already_booked_this_hour", "Already booked this hour", http.StatusConflict)
 	ProblemCodeSlotFull              = newProblemCode("slot_full", "Slot full", http.StatusConflict)
+	ProblemCodeInvalidDate           = newProblemCode("invalid_date", "Invalid date", http.StatusBadRequest)
 )
 
 type FieldError struct {

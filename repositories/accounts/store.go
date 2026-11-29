@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"modernc.org/sqlite"
@@ -18,6 +19,8 @@ VALUES (?, ?, ?, ?)
 RETURNING id`
 
 const findCredentialsSQL = `SELECT id, password_hash FROM accounts WHERE email = ?`
+
+const emailsByIDSQLFormat = `SELECT id, email FROM accounts WHERE id IN (%s)`
 
 const insertSessionSQL = `INSERT INTO sessions (token_hash, account_id, created_at, expires_at)
 VALUES (?, ?, ?, ?)`
@@ -88,6 +91,33 @@ func (s *Store) FindCredentials(ctx context.Context, email accountsservice.Email
 		AccountID:    accountsservice.AccountID(id),
 		PasswordHash: accountsservice.PasswordHash(passwordHash),
 	}, nil
+}
+
+func (s *Store) EmailsByID(ctx context.Context, ids []accountsservice.AccountID) (emails map[accountsservice.AccountID]accountsservice.Email, err error) {
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		args[i] = int64(id)
+	}
+	placeholders := strings.TrimSuffix(strings.Repeat("?, ", len(ids)), ", ")
+	rows, err := s.db.QueryContext(ctx, fmt.Sprintf(emailsByIDSQLFormat, placeholders), args...)
+	if err != nil {
+		return nil, fmt.Errorf("query emails by id: %w", err)
+	}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+
+	emails = make(map[accountsservice.AccountID]accountsservice.Email, len(ids))
+	for rows.Next() {
+		var id int64
+		var email string
+		if err := rows.Scan(&id, &email); err != nil {
+			return nil, fmt.Errorf("scan email: %w", err)
+		}
+		emails[accountsservice.AccountID(id)] = accountsservice.Email(email)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read emails: %w", err)
+	}
+	return emails, nil
 }
 
 func (s *Store) CreateSession(ctx context.Context, session accountsservice.NewSession) error {

@@ -2,7 +2,9 @@ package scheduling
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"time"
 
 	accountsservice "roombooking/services/accounts"
 	schedulingservice "roombooking/services/scheduling"
@@ -15,6 +17,10 @@ const slotOccupancySQL = `SELECT
 const insertBookingSQL = `INSERT INTO bookings (room_id, account_id, slot_start, status, created_at)
 VALUES (?, ?, ?, ?, ?)
 RETURNING id`
+
+const confirmedBookingsBetweenSQL = `SELECT id, room_id, account_id, slot_start, created_at FROM bookings
+WHERE room_id = ? AND status = ? AND slot_start >= ? AND slot_start < ?
+ORDER BY slot_start, id`
 
 func (t *transaction) SlotOccupancy(ctx context.Context, room schedulingservice.RoomID, slot schedulingservice.SlotStart, caller accountsservice.AccountID) (schedulingservice.SlotOccupancy, error) {
 	slotUnix := slot.Time().Unix()
@@ -55,5 +61,45 @@ func (t *transaction) InsertBooking(ctx context.Context, booking schedulingservi
 		SlotStart: booking.SlotStart,
 		Status:    schedulingservice.BookingConfirmed,
 		CreatedAt: booking.CreatedAt.UTC(),
+	}, nil
+}
+
+func (t *transaction) ConfirmedBookingsBetween(ctx context.Context, room schedulingservice.RoomID, from, to time.Time) (bookings []schedulingservice.Booking, err error) {
+	rows, err := t.tx.QueryContext(ctx, confirmedBookingsBetweenSQL,
+		int64(room),
+		string(schedulingservice.BookingConfirmed),
+		from.UTC().Unix(),
+		to.UTC().Unix(),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("list bookings: %w", err)
+	}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+
+	for rows.Next() {
+		booking, err := scanBooking(rows)
+		if err != nil {
+			return nil, err
+		}
+		bookings = append(bookings, booking)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read bookings: %w", err)
+	}
+	return bookings, nil
+}
+
+func scanBooking(scanner rowScanner) (schedulingservice.Booking, error) {
+	var id, roomID, accountID, slotStart, createdAt int64
+	if err := scanner.Scan(&id, &roomID, &accountID, &slotStart, &createdAt); err != nil {
+		return schedulingservice.Booking{}, fmt.Errorf("scan booking: %w", err)
+	}
+	return schedulingservice.Booking{
+		ID:        schedulingservice.BookingID(id),
+		RoomID:    schedulingservice.RoomID(roomID),
+		AccountID: accountsservice.AccountID(accountID),
+		SlotStart: schedulingservice.SlotStartFromStored(time.Unix(slotStart, 0)),
+		Status:    schedulingservice.BookingConfirmed,
+		CreatedAt: time.Unix(createdAt, 0).UTC(),
 	}, nil
 }

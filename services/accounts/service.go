@@ -21,6 +21,7 @@ type Store interface {
 	RecordSignInAttempt(ctx context.Context, attempt SignInAttempt, admit func(recentFailures []time.Time) error) error
 	ClearSignInFailures(ctx context.Context, email Email) error
 	EnsureAdmin(ctx context.Context, admin NewAdmin) error
+	EmailsByID(ctx context.Context, ids []AccountID) (map[AccountID]Email, error)
 }
 
 type Service struct {
