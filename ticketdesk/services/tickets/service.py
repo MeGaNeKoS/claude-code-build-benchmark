@@ -11,7 +11,13 @@ from ticketdesk.services.tickets.errors import (
     TicketNotFound,
     TicketPermissionDenied,
 )
-from ticketdesk.services.tickets.lifecycle import Resolve, Take, TicketEvent, transition
+from ticketdesk.services.tickets.lifecycle import (
+    Reopen,
+    Resolve,
+    Take,
+    TicketEvent,
+    transition,
+)
 from ticketdesk.services.tickets.ports import TicketRepository, TicketWork
 from ticketdesk.services.tickets.tickets import (
     Comment,
@@ -61,6 +67,9 @@ class TicketService:
 
     def resolve_ticket(self, actor: Actor, ticket_id: TicketId) -> Ticket:
         return self._change_ticket(actor, ticket_id, Resolve(actor))
+
+    def reopen_ticket(self, actor: Actor, ticket_id: TicketId) -> Ticket:
+        return self._change_ticket(actor, ticket_id, Reopen(actor))
 
     def _change_ticket(
         self, actor: Actor, ticket_id: TicketId, event: TicketEvent

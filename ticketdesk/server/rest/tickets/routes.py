@@ -140,6 +140,10 @@ def tickets_router(
     def resolve_ticket(ticket_id: int, actor: CurrentActor) -> TicketResponse:
         return ticket_response(tickets.resolve_ticket(actor, TicketId(ticket_id)))
 
+    @router.post("/tickets/{ticket_id}/reopen", response_model=TicketResponse)
+    def reopen_ticket(ticket_id: int, actor: CurrentActor) -> TicketResponse:
+        return ticket_response(tickets.reopen_ticket(actor, TicketId(ticket_id)))
+
     @router.post(
         "/tickets/{ticket_id}/comments",
         status_code=CREATED_STATUS,
