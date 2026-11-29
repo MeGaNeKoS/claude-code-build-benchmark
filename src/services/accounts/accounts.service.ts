@@ -1,10 +1,16 @@
 import type { Clock } from "../../pkg/clock/clock.js";
 import type { SignInAttempts } from "./accounts.attempts.js";
+import { parseEmail, parsePassword } from "./accounts.rules.js";
 import { hashSessionToken, SESSION_LIFETIME_MILLISECONDS } from "./accounts.session.js";
 import type {
   AccountsService,
   Credentials,
+  Email,
+  EnsureAgentInput,
+  EnsureAgentResult,
+  FieldViolation,
   PasswordHasher,
+  Password,
   SessionStore,
   SignInInput,
   SignInResult,
@@ -30,6 +36,7 @@ export function createAccountsService(deps: AccountsDependencies): AccountsServi
   return {
     signUp: (input) => signUp(deps, input),
     signIn: (input) => signIn(deps, input),
+    ensureAgent: (input) => ensureAgent(deps, input),
   };
 }
 
@@ -90,4 +97,63 @@ function startSession(deps: AccountsDependencies, credentials: Credentials): Sig
     expiresAt,
   });
   return { ok: true, token, expiresAt };
+}
+
+type ParsedAgentCredentials =
+  | { ok: true; email: Email; password: Password }
+  | { ok: false; violations: FieldViolation[] };
+
+async function ensureAgent(deps: AccountsDependencies, input: EnsureAgentInput): Promise<EnsureAgentResult> {
+  const parsed = parseAgentCredentials(input);
+  if (!parsed.ok) {
+    return { ok: false, error: { kind: "invalid_fields", violations: parsed.violations } };
+  }
+  const existing = deps.users.findCredentialsByEmail(parsed.email);
+  if (existing?.user.role === "customer") {
+    return { ok: false, error: { kind: "email_belongs_to_customer" } };
+  }
+  const hashed = await deps.hasher.hash(parsed.password);
+  if (hashed.kind === "overloaded") {
+    return { ok: false, error: { kind: "overloaded" } };
+  }
+  writeAgent(deps, existing, parsed.email, hashed.hash);
+  return { ok: true };
+}
+
+function parseAgentCredentials(input: EnsureAgentInput): ParsedAgentCredentials {
+  const email = parseEmail(input.email);
+  const password = parsePassword(input.password);
+  if (typeof email === "string" && typeof password === "string") {
+    return { ok: true, email, password };
+  }
+  const violations: FieldViolation[] = [];
+  if (typeof email !== "string") {
+    violations.push({ field: "email", violation: email });
+  }
+  if (typeof password !== "string") {
+    violations.push({ field: "password", violation: password });
+  }
+  return { ok: false, violations };
+}
+
+function writeAgent(
+  deps: AccountsDependencies,
+  existing: Credentials | undefined,
+  email: Email,
+  passwordHash: string,
+): void {
+  if (existing !== undefined) {
+    deps.users.updatePasswordHash(existing.user.id, passwordHash);
+    return;
+  }
+  const outcome = deps.users.insertUser({
+    id: deps.newId(),
+    email,
+    role: "agent",
+    createdAt: deps.clock.nowMilliseconds(),
+    passwordHash,
+  });
+  if (outcome === "email_taken") {
+    throw new Error("the agent email was registered while the agent account was being created");
+  }
 }

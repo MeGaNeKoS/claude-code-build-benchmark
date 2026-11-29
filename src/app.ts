@@ -7,7 +7,11 @@ import { createAccountsStore } from "./repositories/accounts/accounts.store.js";
 import { createSignInAttempts } from "./services/accounts/accounts.attempts.js";
 import { SESSION_TOKEN_BYTES } from "./services/accounts/accounts.session.js";
 import { createAccountsService } from "./services/accounts/accounts.service.js";
-import type { PasswordHasher } from "./services/accounts/accounts.types.js";
+import type {
+  AccountsService,
+  EnsureAgentError,
+  PasswordHasher,
+} from "./services/accounts/accounts.types.js";
 import { buildRestServer, type RestServer } from "./server/rest/server.js";
 
 export type AppDependencies = {
@@ -17,7 +21,14 @@ export type AppDependencies = {
   hasher?: PasswordHasher;
 };
 
-export function buildApp(deps: AppDependencies): RestServer {
+export type App = {
+  rest: RestServer;
+  bootstrapAgent: () => Promise<void>;
+};
+
+const FIELD_VARIABLES = { email: "AGENT_EMAIL", password: "AGENT_PASSWORD" } as const;
+
+export function buildApp(deps: AppDependencies): App {
   const store = createAccountsStore(deps.db);
   const accounts = createAccountsService({
     users: store,
@@ -28,9 +39,32 @@ export function buildApp(deps: AppDependencies): RestServer {
     newId: () => randomUUID(),
     newToken: () => randomBytes(SESSION_TOKEN_BYTES).toString("base64url"),
   });
-  return buildRestServer({
-    trustProxy: deps.config.trustProxy,
-    logLevel: deps.config.logLevel,
-    accounts,
-  });
+  return {
+    rest: buildRestServer({
+      trustProxy: deps.config.trustProxy,
+      logLevel: deps.config.logLevel,
+      accounts,
+    }),
+    bootstrapAgent: () => bootstrapAgent(accounts, deps.config),
+  };
+}
+
+async function bootstrapAgent(accounts: AccountsService, config: Config): Promise<void> {
+  const result = await accounts.ensureAgent({ email: config.agentEmail, password: config.agentPassword });
+  if (!result.ok) {
+    throw new Error(agentRefusalMessage(result.error));
+  }
+}
+
+function agentRefusalMessage(error: EnsureAgentError): string {
+  switch (error.kind) {
+    case "invalid_fields":
+      return error.violations
+        .map((fieldViolation) => `${FIELD_VARIABLES[fieldViolation.field]} ${fieldViolation.violation.detail}`)
+        .join("; ");
+    case "email_belongs_to_customer":
+      return "AGENT_EMAIL belongs to a customer account";
+    case "overloaded":
+      return "AGENT_PASSWORD could not be hashed: the service is busy";
+  }
 }

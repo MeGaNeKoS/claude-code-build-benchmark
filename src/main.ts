@@ -70,10 +70,11 @@ async function main(): Promise<void> {
   const db = openDatabase(config.databasePath);
   try {
     const migrationsApplied = applyMigrations(db, MIGRATIONS_DIRECTORY);
-    const rest = buildApp({ config, db, clock: systemClock });
-    registerProcessHandlers(rest, db);
-    rest.app.log.info({ migrationsApplied }, "migrations checked");
-    await rest.app.listen({ host: config.host, port: config.port });
+    const app = buildApp({ config, db, clock: systemClock });
+    registerProcessHandlers(app.rest, db);
+    app.rest.app.log.info({ migrationsApplied }, "migrations checked");
+    await app.bootstrapAgent();
+    await app.rest.app.listen({ host: config.host, port: config.port });
   } catch (error) {
     db.close();
     throw error;

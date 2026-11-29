@@ -8,6 +8,7 @@ import type {
   UserStore,
 } from "../../services/accounts/accounts.types.js";
 
+const SINGLE_ROW = 1;
 const UNIQUE_VIOLATION_CODE = "SQLITE_CONSTRAINT_UNIQUE";
 const EMAIL_UNIQUE_VIOLATION_MESSAGE = "UNIQUE constraint failed: users.email";
 
@@ -25,6 +26,9 @@ export function createAccountsStore(db: DatabaseConnection): UserStore & Session
   );
   const findUserStatement = db.prepare<[string], UserRow>(
     "SELECT id, email, role, created_at, password_hash FROM users WHERE email = ?",
+  );
+  const updatePasswordHashStatement = db.prepare(
+    "UPDATE users SET password_hash = @passwordHash WHERE id = @userId",
   );
   const insertSessionStatement = db.prepare(
     "INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (@tokenHash, @userId, @createdAt, @expiresAt)",
@@ -44,6 +48,12 @@ export function createAccountsStore(db: DatabaseConnection): UserStore & Session
     findCredentialsByEmail: (email) => {
       const row = findUserStatement.get(email);
       return row === undefined ? undefined : credentialsFromRow(row);
+    },
+    updatePasswordHash: (userId, passwordHash) => {
+      const result = updatePasswordHashStatement.run({ userId, passwordHash });
+      if (result.changes !== SINGLE_ROW) {
+        throw new Error(`expected one user row to update for id ${userId}, updated ${result.changes}`);
+      }
     },
     insertSession: (record: NewSession) => {
       insertSessionStatement.run(record);

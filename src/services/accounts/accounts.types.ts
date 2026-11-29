@@ -30,6 +30,7 @@ export type InsertUserOutcome = "inserted" | "email_taken";
 export type UserStore = {
   insertUser(record: NewUser): InsertUserOutcome;
   findCredentialsByEmail(email: Email): Credentials | undefined;
+  updatePasswordHash(userId: UserId, passwordHash: string): void;
 };
 
 export type NewSession = {
@@ -73,7 +74,25 @@ export type SignInInput = {
 
 export type SignInResult = { ok: true; token: string; expiresAt: number } | { ok: false; error: AccountsError };
 
+export type EnsureAgentInput = {
+  email: string;
+  password: string;
+};
+
+export type FieldViolation = {
+  field: "email" | "password";
+  violation: RuleViolation;
+};
+
+export type EnsureAgentError =
+  | { kind: "invalid_fields"; violations: FieldViolation[] }
+  | { kind: "email_belongs_to_customer" }
+  | { kind: "overloaded" };
+
+export type EnsureAgentResult = { ok: true } | { ok: false; error: EnsureAgentError };
+
 export type AccountsService = {
   signUp(input: SignUpInput): Promise<SignUpResult>;
   signIn(input: SignInInput): Promise<SignInResult>;
+  ensureAgent(input: EnsureAgentInput): Promise<EnsureAgentResult>;
 };
