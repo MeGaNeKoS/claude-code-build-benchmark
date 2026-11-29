@@ -12,9 +12,14 @@ from ticketdesk.infrastructure.database.timestamps import (
     format_timestamp,
     parse_timestamp,
 )
+from ticketdesk.repositories.tickets.comments import insert_comment, select_comment_page
 from ticketdesk.services.tickets.errors import TicketsStorageUnavailable
 from ticketdesk.services.tickets.ports import TicketWork
 from ticketdesk.services.tickets.tickets import (
+    Comment,
+    CommentPage,
+    CommentPageRequest,
+    NewComment,
     NewTicket,
     PageRequest,
     ParticipantId,
@@ -103,6 +108,14 @@ class SqliteTicketWork:
             tickets=tickets,
             next_cursor=tickets[-1].id if has_more else None,
         )
+
+    def add_comment(self, new_comment: NewComment) -> Comment:
+        return insert_comment(self._connection, new_comment)
+
+    def list_comments(
+        self, ticket_id: TicketId, page: CommentPageRequest
+    ) -> CommentPage:
+        return select_comment_page(self._connection, ticket_id, page)
 
 
 @contextmanager

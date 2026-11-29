@@ -7,8 +7,13 @@ from ticketdesk.services.tickets.access import (
     participant_of,
 )
 from ticketdesk.services.tickets.errors import TicketNotFound, TicketPermissionDenied
-from ticketdesk.services.tickets.ports import TicketRepository
+from ticketdesk.services.tickets.ports import TicketRepository, TicketWork
 from ticketdesk.services.tickets.tickets import (
+    Comment,
+    CommentBody,
+    CommentPage,
+    CommentPageRequest,
+    NewComment,
     NewTicket,
     PageRequest,
     Ticket,
@@ -40,11 +45,36 @@ class TicketService:
 
     def get_ticket(self, actor: Actor, ticket_id: TicketId) -> Ticket:
         with self._tickets.unit_of_work() as work:
-            ticket = work.find_ticket(ticket_id)
-        if ticket is None or not may_see_ticket(actor, ticket):
-            raise TicketNotFound()
-        return ticket
+            return _visible_ticket(work, actor, ticket_id)
 
     def list_tickets(self, actor: Actor, page: PageRequest) -> TicketPage:
         with self._tickets.unit_of_work() as work:
             return work.list_tickets(listed_owner(actor), page)
+
+    def add_comment(
+        self, actor: Actor, ticket_id: TicketId, body: CommentBody
+    ) -> Comment:
+        with self._tickets.unit_of_work() as work:
+            _visible_ticket(work, actor, ticket_id)
+            return work.add_comment(
+                NewComment(
+                    ticket_id=ticket_id,
+                    author_id=participant_of(actor),
+                    body=body,
+                    created_at=self._clock.now(),
+                )
+            )
+
+    def list_comments(
+        self, actor: Actor, ticket_id: TicketId, page: CommentPageRequest
+    ) -> CommentPage:
+        with self._tickets.unit_of_work() as work:
+            _visible_ticket(work, actor, ticket_id)
+            return work.list_comments(ticket_id, page)
+
+
+def _visible_ticket(work: TicketWork, actor: Actor, ticket_id: TicketId) -> Ticket:
+    ticket = work.find_ticket(ticket_id)
+    if ticket is None or not may_see_ticket(actor, ticket):
+        raise TicketNotFound()
+    return ticket

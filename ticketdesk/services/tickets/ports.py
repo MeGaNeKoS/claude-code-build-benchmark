@@ -2,6 +2,10 @@ from contextlib import AbstractContextManager
 from typing import Protocol
 
 from ticketdesk.services.tickets.tickets import (
+    Comment,
+    CommentPage,
+    CommentPageRequest,
+    NewComment,
     NewTicket,
     PageRequest,
     ParticipantId,
@@ -23,3 +27,9 @@ class TicketWork(Protocol):
     def list_tickets(
         self, owner_id: ParticipantId | None, page: PageRequest
     ) -> TicketPage: ...
+
+    def add_comment(self, new_comment: NewComment) -> Comment: ...
+
+    def list_comments(
+        self, ticket_id: TicketId, page: CommentPageRequest
+    ) -> CommentPage: ...

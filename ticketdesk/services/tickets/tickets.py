@@ -4,6 +4,7 @@ from enum import StrEnum
 from typing import NewType
 
 from ticketdesk.services.tickets.errors import (
+    BODY_FIELD,
     DESCRIPTION_FIELD,
     EMPTY_TEXT_CODE_SUFFIX,
     TITLE_FIELD,
@@ -13,9 +14,11 @@ from ticketdesk.services.tickets.errors import (
 
 MAX_TITLE_LENGTH = 200
 MAX_DESCRIPTION_LENGTH = 10000
+MAX_COMMENT_LENGTH = 5000
 
 TicketId = NewType("TicketId", int)
 ParticipantId = NewType("ParticipantId", int)
+CommentId = NewType("CommentId", int)
 
 
 class TicketStatus(StrEnum):
@@ -69,6 +72,40 @@ class TicketPage:
     next_cursor: TicketId | None
 
 
+@dataclass(frozen=True)
+class CommentBody:
+    value: str
+
+
+@dataclass(frozen=True)
+class NewComment:
+    ticket_id: TicketId
+    author_id: ParticipantId
+    body: CommentBody
+    created_at: datetime
+
+
+@dataclass(frozen=True)
+class Comment:
+    id: CommentId
+    ticket_id: TicketId
+    author_id: ParticipantId
+    body: CommentBody
+    created_at: datetime
+
+
+@dataclass(frozen=True)
+class CommentPageRequest:
+    limit: int
+    cursor: CommentId | None
+
+
+@dataclass(frozen=True)
+class CommentPage:
+    comments: list[Comment]
+    next_cursor: CommentId | None
+
+
 def parse_title(raw: str) -> TicketTitle:
     return TicketTitle(checked_text(raw, TITLE_FIELD, MAX_TITLE_LENGTH))
 
@@ -77,6 +114,10 @@ def parse_description(raw: str) -> TicketDescription:
     return TicketDescription(
         checked_text(raw, DESCRIPTION_FIELD, MAX_DESCRIPTION_LENGTH)
     )
+
+
+def parse_comment_body(raw: str) -> CommentBody:
+    return CommentBody(checked_text(raw, BODY_FIELD, MAX_COMMENT_LENGTH))
 
 
 def checked_text(raw: str, field: str, max_length: int) -> str:

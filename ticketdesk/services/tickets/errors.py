@@ -1,5 +1,6 @@
 TITLE_FIELD = "title"
 DESCRIPTION_FIELD = "description"
+BODY_FIELD = "body"
 EMPTY_TEXT_CODE_SUFFIX = "_empty"
 TOO_LONG_TEXT_CODE_SUFFIX = "_too_long"
 

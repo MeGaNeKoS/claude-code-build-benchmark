@@ -2,7 +2,12 @@ from typing import Annotated
 
 from fastapi import Query
 
-from ticketdesk.services.tickets.tickets import PageRequest, TicketId
+from ticketdesk.services.tickets.tickets import (
+    CommentId,
+    CommentPageRequest,
+    PageRequest,
+    TicketId,
+)
 
 DEFAULT_PAGE_SIZE = 50
 MAX_PAGE_SIZE = 100
@@ -17,4 +22,11 @@ def page_request(limit: int, cursor: int | None) -> PageRequest:
     return PageRequest(
         limit=limit,
         cursor=None if cursor is None else TicketId(cursor),
+    )
+
+
+def comment_page_request(limit: int, cursor: int | None) -> CommentPageRequest:
+    return CommentPageRequest(
+        limit=limit,
+        cursor=None if cursor is None else CommentId(cursor),
     )
