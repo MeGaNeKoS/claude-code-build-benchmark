@@ -3,7 +3,10 @@ from pathlib import Path
 from fastapi import FastAPI
 
 from ticketdesk.infrastructure.config.settings import Config
-from ticketdesk.infrastructure.database.database import open_database
+from ticketdesk.infrastructure.database.database import (
+    ENVIRONMENT_VARIABLE_NAME,
+    open_database,
+)
 from ticketdesk.infrastructure.database.errors import DatabaseOpenError, MigrationError
 from ticketdesk.infrastructure.database.migrations import apply_migrations
 from ticketdesk.infrastructure.passwords.scrypt import ScryptPasswordHasher
@@ -20,6 +23,7 @@ from ticketdesk.services.accounts.accounts import (
     parse_password,
 )
 from ticketdesk.services.accounts.errors import (
+    AccountsStorageUnavailable,
     AgentEmailHeldByCustomer,
     InvalidEmail,
     InvalidPassword,
@@ -45,6 +49,11 @@ def seed_agent(accounts: AccountService, config: Config) -> None:
     except AgentEmailHeldByCustomer as error:
         raise StartupError(
             f"{AGENT_EMAIL_SETTING} is held by a customer account"
+        ) from error
+    except AccountsStorageUnavailable as error:
+        raise StartupError(
+            "database is unavailable while seeding the agent account; "
+            f"check {ENVIRONMENT_VARIABLE_NAME}"
         ) from error
 
 
