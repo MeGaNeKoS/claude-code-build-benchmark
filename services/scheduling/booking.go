@@ -42,6 +42,13 @@ func isOwnedBy(booking Booking, caller accountsservice.AccountID) bool {
 	return booking.AccountID == caller
 }
 
+func checkDifferentSlot(booking Booking, room RoomID, slot SlotStart) error {
+	if booking.RoomID == room && booking.SlotStart.Time().Equal(slot.Time()) {
+		return ErrRescheduleSameSlot
+	}
+	return nil
+}
+
 func cancelBooking(booking Booking, now time.Time) (Booking, error) {
 	if err := checkChangeable(booking, now); err != nil {
 		return Booking{}, err

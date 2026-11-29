@@ -46,6 +46,29 @@ func (t *transaction) FindBooking(ctx context.Context, id schedulingservice.Book
 	return booking, nil
 }
 
+const moveBookingSQL = `UPDATE bookings SET room_id = ?, slot_start = ?
+WHERE id = ? AND status = ?
+RETURNING id, room_id, account_id, slot_start, status, created_at, cancelled_at`
+
+func (t *transaction) MoveBooking(ctx context.Context, id schedulingservice.BookingID, room schedulingservice.RoomID, slot schedulingservice.SlotStart) (schedulingservice.Booking, error) {
+	booking, err := scanBookingRecord(t.tx.QueryRowContext(ctx, moveBookingSQL,
+		int64(room),
+		slot.Time().Unix(),
+		int64(id),
+		string(schedulingservice.BookingConfirmed),
+	))
+	if isUniqueViolation(err) {
+		return schedulingservice.Booking{}, schedulingservice.ErrAlreadyBookedThisHour
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		return schedulingservice.Booking{}, schedulingservice.ErrBookingNotFound
+	}
+	if err != nil {
+		return schedulingservice.Booking{}, fmt.Errorf("move booking: %w", err)
+	}
+	return booking, nil
+}
+
 func (t *transaction) SaveCancellation(ctx context.Context, booking schedulingservice.Booking) error {
 	result, err := t.tx.ExecContext(ctx, saveCancellationSQL,
 		string(schedulingservice.BookingCancelled),

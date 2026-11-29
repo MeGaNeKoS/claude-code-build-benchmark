@@ -25,12 +25,7 @@ type bookingResponse struct {
 
 func cancelHandler(service *schedulingservice.Service, location *time.Location) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		id, err := bookingIDFromPath(r)
-		if err != nil {
-			WriteProblem(w, r, err)
-			return
-		}
-		booking, err := service.Cancel(r.Context(), callerFrom(r.Context()).ID, id)
+		booking, err := service.Cancel(r.Context(), callerFrom(r.Context()).ID, bookingIDFromPath(r))
 		if err != nil {
 			WriteProblem(w, r, err)
 			return
@@ -39,12 +34,33 @@ func cancelHandler(service *schedulingservice.Service, location *time.Location) 
 	}
 }
 
-func bookingIDFromPath(r *http.Request) (schedulingservice.BookingID, error) {
+func rescheduleHandler(service *schedulingservice.Service, location *time.Location) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var body bookBody
+		if err := decodeJSONBody(r, &body); err != nil {
+			WriteProblem(w, r, err)
+			return
+		}
+		request, err := bookRequestFrom(body)
+		if err != nil {
+			WriteProblem(w, r, err)
+			return
+		}
+		booking, err := service.Reschedule(r.Context(), callerFrom(r.Context()).ID, bookingIDFromPath(r), request)
+		if err != nil {
+			WriteProblem(w, r, err)
+			return
+		}
+		writeJSON(w, r, http.StatusOK, bookingResponseFrom(booking, location))
+	}
+}
+
+func bookingIDFromPath(r *http.Request) schedulingservice.BookingID {
 	value, err := strconv.ParseInt(r.PathValue("booking_id"), 10, 64)
 	if err != nil || value < 1 {
-		return 0, schedulingservice.ErrBookingNotFound
+		return 0
 	}
-	return schedulingservice.BookingID(value), nil
+	return schedulingservice.BookingID(value)
 }
 
 func bookHandler(service *schedulingservice.Service, location *time.Location) http.HandlerFunc {

@@ -20,11 +20,8 @@ func (s *Service) Book(ctx context.Context, caller accountsservice.AccountID, re
 	now := s.clock.Now()
 	var booking Booking
 	err = s.store.InTransaction(ctx, func(tx Tx) error {
-		room, err := tx.FindActiveRoom(ctx, request.RoomID)
+		room, err := s.findBookableRoom(ctx, tx, request.RoomID, slot, now)
 		if err != nil {
-			return err
-		}
-		if err := s.grid.CheckBookableSlot(room.Hours, slot, now); err != nil {
 			return err
 		}
 		occupancy, err := tx.SlotOccupancy(ctx, room.ID, slot, caller)
@@ -50,4 +47,15 @@ func (s *Service) Book(ctx context.Context, caller accountsservice.AccountID, re
 		return Booking{}, err
 	}
 	return booking, nil
+}
+
+func (s *Service) findBookableRoom(ctx context.Context, tx Tx, id RoomID, slot SlotStart, now time.Time) (Room, error) {
+	room, err := tx.FindActiveRoom(ctx, id)
+	if err != nil {
+		return Room{}, err
+	}
+	if err := s.grid.CheckBookableSlot(room.Hours, slot, now); err != nil {
+		return Room{}, err
+	}
+	return room, nil
 }

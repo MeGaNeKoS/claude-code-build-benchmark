@@ -68,6 +68,7 @@ var (
 	ProblemCodeInvalidDate           = newProblemCode("invalid_date", "Invalid date", http.StatusBadRequest)
 	ProblemCodeBookingNotFound       = newProblemCode("booking_not_found", "Booking not found", http.StatusNotFound)
 	ProblemCodeBookingCancelled      = newProblemCode("booking_cancelled", "Booking cancelled", http.StatusConflict)
+	ProblemCodeRescheduleSameSlot    = newProblemCode("reschedule_same_slot", "Reschedule to the same slot", http.StatusUnprocessableEntity)
 )
 
 type FieldError struct {
@@ -186,6 +187,8 @@ func toAppError(err error) error {
 		return NewAppError(ProblemCodeBookingNotFound, "No booking of yours has this id.")
 	case errors.Is(err, schedulingservice.ErrBookingCancelled):
 		return NewAppError(ProblemCodeBookingCancelled, "This booking is already cancelled.")
+	case errors.Is(err, schedulingservice.ErrRescheduleSameSlot):
+		return NewAppError(ProblemCodeRescheduleSameSlot, "The booking already holds this room and slot.")
 	case errors.Is(err, accountsservice.ErrInvalidEmail):
 		return NewAppError(ProblemCodeInvalidEmail, "The email is not a plain address.")
 	case errors.Is(err, accountsservice.ErrPasswordLength):
