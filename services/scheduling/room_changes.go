@@ -41,6 +41,24 @@ func (s *Service) UpdateRoom(ctx context.Context, id RoomID, request RoomSpecReq
 	return updated, nil
 }
 
+func (s *Service) DeleteRoom(ctx context.Context, id RoomID) error {
+	now := s.clock.Now()
+	return s.store.InTransaction(ctx, func(tx Tx) error {
+		room, err := tx.FindActiveRoom(ctx, id)
+		if err != nil {
+			return err
+		}
+		bookings, err := tx.UnstartedConfirmedBookingsOfRoom(ctx, room.ID, now)
+		if err != nil {
+			return err
+		}
+		if len(bookings) > 0 {
+			return ErrRoomHasFutureBookings
+		}
+		return tx.MarkRoomDeleted(ctx, room.ID, now)
+	})
+}
+
 func (g Grid) strandedSlotStarts(bookings []Booking, spec RoomSpec) []SlotStart {
 	confirmedSeats := make(map[time.Time]int, len(bookings))
 	for _, booking := range bookings {

@@ -72,6 +72,7 @@ var (
 	ProblemCodeSlotHasFreeSeats          = newProblemCode("slot_has_free_seats", "Slot has free seats", http.StatusConflict)
 	ProblemCodeAlreadyWaiting            = newProblemCode("already_waiting", "Already waiting", http.StatusConflict)
 	ProblemCodeRoomChangeStrandsBookings = newProblemCode("room_change_strands_bookings", "Room change strands bookings", http.StatusConflict)
+	ProblemCodeRoomHasFutureBookings     = newProblemCode("room_has_future_bookings", "Room has future bookings", http.StatusConflict)
 )
 
 type FieldError struct {
@@ -191,6 +192,8 @@ func toAppError(err error) error {
 		return NewAppError(ProblemCodeRoomNameTaken, "An active room already has this name.")
 	case errors.Is(err, schedulingservice.ErrRoomNotFound):
 		return NewAppError(ProblemCodeRoomNotFound, "No active room has this id.")
+	case errors.Is(err, schedulingservice.ErrRoomHasFutureBookings):
+		return NewAppError(ProblemCodeRoomHasFutureBookings, "The room has confirmed bookings in slots not started. Cancel them before deleting the room.")
 	case errors.Is(err, schedulingservice.ErrSlotNotOnHour):
 		return NewAppError(ProblemCodeSlotNotOnHour, "The slot start must be a whole hour written with the system zone's offset.")
 	case errors.Is(err, schedulingservice.ErrSlotStarted):

@@ -11,6 +11,8 @@ var (
 	ErrRoomNameTaken   = errors.New("an active room already has this name")
 	ErrRoomNotFound    = errors.New("no active room has this id")
 
+	ErrRoomHasFutureBookings = errors.New("the room has confirmed bookings in slots not started")
+
 	ErrBookingNotFound    = errors.New("no booking of the caller has this id")
 	ErrBookingCancelled   = errors.New("booking is already cancelled")
 	ErrRescheduleSameSlot = errors.New("the booking already holds this room and slot")

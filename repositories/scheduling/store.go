@@ -26,6 +26,9 @@ WHERE id = ? AND status = ?`
 
 const deleteRoomHoursSQL = `DELETE FROM room_hours WHERE room_id = ?`
 
+const markRoomDeletedSQL = `UPDATE rooms SET status = ?, deleted_at = ?
+WHERE id = ? AND status = ?`
+
 const listActiveRoomsSQL = `SELECT id, name, capacity FROM rooms
 WHERE status = ?
 ORDER BY name COLLATE NOCASE, id`
@@ -123,6 +126,26 @@ func (t *transaction) ReplaceRoom(ctx context.Context, id schedulingservice.Room
 		Hours:    spec.Hours,
 		Status:   schedulingservice.RoomActive,
 	}, nil
+}
+
+func (t *transaction) MarkRoomDeleted(ctx context.Context, id schedulingservice.RoomID, deletedAt time.Time) error {
+	result, err := t.tx.ExecContext(ctx, markRoomDeletedSQL,
+		string(schedulingservice.RoomDeleted),
+		deletedAt.UTC().Unix(),
+		int64(id),
+		string(schedulingservice.RoomActive),
+	)
+	if err != nil {
+		return fmt.Errorf("mark room deleted: %w", err)
+	}
+	rowsChanged, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("count deleted rooms: %w", err)
+	}
+	if rowsChanged != 1 {
+		return schedulingservice.ErrRoomNotFound
+	}
+	return nil
 }
 
 func (t *transaction) writeRoomHours(ctx context.Context, roomID int64, hours schedulingservice.OpeningHours) error {

@@ -117,6 +117,21 @@ func updateRoomHandler(service *schedulingservice.Service) http.HandlerFunc {
 	}
 }
 
+func deleteRoomHandler(service *schedulingservice.Service) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, err := roomIDFromPath(r)
+		if err != nil {
+			WriteProblem(w, r, err)
+			return
+		}
+		if err := service.DeleteRoom(r.Context(), id); err != nil {
+			WriteProblem(w, r, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
 func roomSpecRequestFrom(body roomSpecBody) (schedulingservice.RoomSpecRequest, error) {
 	if body.Name == nil {
 		return schedulingservice.RoomSpecRequest{}, missingFieldError("name")

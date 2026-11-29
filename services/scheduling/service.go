@@ -33,6 +33,7 @@ type Tx interface {
 	UnstartedConfirmedBookingsOfRoom(ctx context.Context, room RoomID, now time.Time) ([]Booking, error)
 	WaitedSlotStartsOfRoom(ctx context.Context, room RoomID, now time.Time) ([]SlotStart, error)
 	ReplaceRoom(ctx context.Context, id RoomID, spec RoomSpec) (Room, error)
+	MarkRoomDeleted(ctx context.Context, id RoomID, deletedAt time.Time) error
 }
 
 type AccountDirectory interface {

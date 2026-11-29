@@ -26,6 +26,7 @@ func NewHandler(deps Dependencies) http.Handler {
 	routes.Handle("DELETE /sessions/current", requireSignedIn(deps.Accounts, signOutHandler(deps.Accounts)))
 	routes.Handle("POST /rooms", requireSignedIn(deps.Accounts, requireAdmin(createRoomHandler(deps.Scheduling))))
 	routes.Handle("PUT /rooms/{room_id}", requireSignedIn(deps.Accounts, requireAdmin(updateRoomHandler(deps.Scheduling))))
+	routes.Handle("DELETE /rooms/{room_id}", requireSignedIn(deps.Accounts, requireAdmin(deleteRoomHandler(deps.Scheduling))))
 	routes.Handle("GET /rooms", requireSignedIn(deps.Accounts, listRoomsHandler(deps.Scheduling)))
 	routes.Handle("GET /rooms/{room_id}", requireSignedIn(deps.Accounts, getRoomHandler(deps.Scheduling)))
 	routes.Handle("GET /rooms/{room_id}/slots", requireSignedIn(deps.Accounts, dayViewHandler(deps.Scheduling, deps.Location)))
