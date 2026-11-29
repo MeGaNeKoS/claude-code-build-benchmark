@@ -1,6 +1,9 @@
 package scheduling
 
-import "errors"
+import (
+	"errors"
+	"time"
+)
 
 var (
 	ErrInvalidRoomName = errors.New("room name is empty or longer than 100 characters")
@@ -29,4 +32,12 @@ type InvalidOpeningHoursError struct {
 
 func (e *InvalidOpeningHoursError) Error() string {
 	return e.Weekday + ": " + e.Reason
+}
+
+type RoomChangeStrandsBookingsError struct {
+	SlotStarts []time.Time
+}
+
+func (e *RoomChangeStrandsBookingsError) Error() string {
+	return "the room change would strand confirmed bookings"
 }

@@ -105,6 +105,10 @@ func (g Grid) isOnLocalHour(instant time.Time) bool {
 	return local.Minute() == 0 && local.Second() == 0 && local.Nanosecond() == 0
 }
 
+func (g Grid) LocalInstant(slot SlotStart) time.Time {
+	return slot.instant.In(g.location)
+}
+
 func (g Grid) isWithinOpeningHours(hours OpeningHours, slot SlotStart) bool {
 	local := slot.instant.In(g.location)
 	span, open := hours[local.Weekday()]

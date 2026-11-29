@@ -112,6 +112,34 @@ func (t *transaction) SaveWaitlistStatus(ctx context.Context, entry schedulingse
 	return nil
 }
 
+const waitedSlotStartsOfRoomSQL = `SELECT DISTINCT slot_start FROM waitlist_entries
+WHERE room_id = ? AND status = ? AND slot_start > ?
+ORDER BY slot_start`
+
+func (t *transaction) WaitedSlotStartsOfRoom(ctx context.Context, room schedulingservice.RoomID, now time.Time) (slots []schedulingservice.SlotStart, err error) {
+	rows, err := t.tx.QueryContext(ctx, waitedSlotStartsOfRoomSQL,
+		int64(room),
+		string(schedulingservice.WaitlistWaiting),
+		now.UTC().Unix(),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("list waited slots: %w", err)
+	}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+
+	for rows.Next() {
+		var slotStart int64
+		if err := rows.Scan(&slotStart); err != nil {
+			return nil, fmt.Errorf("scan waited slot: %w", err)
+		}
+		slots = append(slots, schedulingservice.SlotStartFromStored(time.Unix(slotStart, 0)))
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read waited slots: %w", err)
+	}
+	return slots, nil
+}
+
 func scanWaitlistEntry(scanner rowScanner) (schedulingservice.WaitlistEntry, error) {
 	var id, roomID, accountID, slotStart, joinedAt int64
 	var status string

@@ -91,6 +91,32 @@ func getRoomHandler(service *schedulingservice.Service) http.HandlerFunc {
 	}
 }
 
+func updateRoomHandler(service *schedulingservice.Service) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, err := roomIDFromPath(r)
+		if err != nil {
+			WriteProblem(w, r, err)
+			return
+		}
+		var body roomSpecBody
+		if err := decodeJSONBody(r, &body); err != nil {
+			WriteProblem(w, r, err)
+			return
+		}
+		request, err := roomSpecRequestFrom(body)
+		if err != nil {
+			WriteProblem(w, r, err)
+			return
+		}
+		room, err := service.UpdateRoom(r.Context(), id, request)
+		if err != nil {
+			WriteProblem(w, r, err)
+			return
+		}
+		writeJSON(w, r, http.StatusOK, roomResponseFrom(room))
+	}
+}
+
 func roomSpecRequestFrom(body roomSpecBody) (schedulingservice.RoomSpecRequest, error) {
 	if body.Name == nil {
 		return schedulingservice.RoomSpecRequest{}, missingFieldError("name")

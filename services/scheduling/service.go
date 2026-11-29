@@ -30,6 +30,9 @@ type Tx interface {
 	WaitingEntriesOfAccount(ctx context.Context, account accountsservice.AccountID, slotStartAfter time.Time) ([]WaitlistEntryWithRoom, error)
 	EarliestWaitingEntry(ctx context.Context, room RoomID, slot SlotStart) (WaitlistEntry, bool, error)
 	SaveWaitlistStatus(ctx context.Context, entry WaitlistEntry) error
+	UnstartedConfirmedBookingsOfRoom(ctx context.Context, room RoomID, now time.Time) ([]Booking, error)
+	WaitedSlotStartsOfRoom(ctx context.Context, room RoomID, now time.Time) ([]SlotStart, error)
+	ReplaceRoom(ctx context.Context, id RoomID, spec RoomSpec) (Room, error)
 }
 
 type AccountDirectory interface {

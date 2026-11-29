@@ -23,6 +23,10 @@ const confirmedBookingsBetweenSQL = `SELECT id, room_id, account_id, slot_start,
 WHERE room_id = ? AND status = ? AND slot_start >= ? AND slot_start < ?
 ORDER BY slot_start, id`
 
+const unstartedConfirmedBookingsOfRoomSQL = `SELECT id, room_id, account_id, slot_start, created_at FROM bookings
+WHERE room_id = ? AND status = ? AND slot_start > ?
+ORDER BY slot_start, id`
+
 const confirmedBookingsOfAccountSQL = `SELECT b.id, b.room_id, b.account_id, b.slot_start, b.created_at, r.name
 FROM bookings b
 JOIN rooms r ON r.id = b.room_id
@@ -131,13 +135,25 @@ func (t *transaction) InsertBooking(ctx context.Context, booking schedulingservi
 	}, nil
 }
 
-func (t *transaction) ConfirmedBookingsBetween(ctx context.Context, room schedulingservice.RoomID, from, to time.Time) (bookings []schedulingservice.Booking, err error) {
-	rows, err := t.tx.QueryContext(ctx, confirmedBookingsBetweenSQL,
+func (t *transaction) ConfirmedBookingsBetween(ctx context.Context, room schedulingservice.RoomID, from, to time.Time) ([]schedulingservice.Booking, error) {
+	return t.queryBookings(ctx, confirmedBookingsBetweenSQL,
 		int64(room),
 		string(schedulingservice.BookingConfirmed),
 		from.UTC().Unix(),
 		to.UTC().Unix(),
 	)
+}
+
+func (t *transaction) UnstartedConfirmedBookingsOfRoom(ctx context.Context, room schedulingservice.RoomID, now time.Time) ([]schedulingservice.Booking, error) {
+	return t.queryBookings(ctx, unstartedConfirmedBookingsOfRoomSQL,
+		int64(room),
+		string(schedulingservice.BookingConfirmed),
+		now.UTC().Unix(),
+	)
+}
+
+func (t *transaction) queryBookings(ctx context.Context, query string, args ...any) (bookings []schedulingservice.Booking, err error) {
+	rows, err := t.tx.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("list bookings: %w", err)
 	}

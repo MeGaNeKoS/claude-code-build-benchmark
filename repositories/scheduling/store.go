@@ -21,6 +21,11 @@ RETURNING id`
 const insertRoomHoursSQL = `INSERT INTO room_hours (room_id, weekday, open_hour, close_hour)
 VALUES (?, ?, ?, ?)`
 
+const replaceRoomSQL = `UPDATE rooms SET name = ?, capacity = ?
+WHERE id = ? AND status = ?`
+
+const deleteRoomHoursSQL = `DELETE FROM room_hours WHERE room_id = ?`
+
 const listActiveRoomsSQL = `SELECT id, name, capacity FROM rooms
 WHERE status = ?
 ORDER BY name COLLATE NOCASE, id`
@@ -73,19 +78,60 @@ func (t *transaction) InsertRoom(ctx context.Context, spec schedulingservice.Roo
 	if err != nil {
 		return schedulingservice.Room{}, fmt.Errorf("insert room: %w", err)
 	}
-	roomID := schedulingservice.RoomID(id)
-	for day, span := range spec.Hours {
-		if _, err := t.tx.ExecContext(ctx, insertRoomHoursSQL, id, int(day), span.Open, span.Close); err != nil {
-			return schedulingservice.Room{}, fmt.Errorf("insert room hours: %w", err)
-		}
+	if err := t.writeRoomHours(ctx, id, spec.Hours); err != nil {
+		return schedulingservice.Room{}, err
 	}
 	return schedulingservice.Room{
-		ID:       roomID,
+		ID:       schedulingservice.RoomID(id),
 		Name:     spec.Name,
 		Capacity: spec.Capacity,
 		Hours:    spec.Hours,
 		Status:   schedulingservice.RoomActive,
 	}, nil
+}
+
+func (t *transaction) ReplaceRoom(ctx context.Context, id schedulingservice.RoomID, spec schedulingservice.RoomSpec) (schedulingservice.Room, error) {
+	result, err := t.tx.ExecContext(ctx, replaceRoomSQL,
+		string(spec.Name),
+		int(spec.Capacity),
+		int64(id),
+		string(schedulingservice.RoomActive),
+	)
+	if isUniqueViolation(err) {
+		return schedulingservice.Room{}, schedulingservice.ErrRoomNameTaken
+	}
+	if err != nil {
+		return schedulingservice.Room{}, fmt.Errorf("replace room: %w", err)
+	}
+	rowsChanged, err := result.RowsAffected()
+	if err != nil {
+		return schedulingservice.Room{}, fmt.Errorf("count replaced rooms: %w", err)
+	}
+	if rowsChanged != 1 {
+		return schedulingservice.Room{}, schedulingservice.ErrRoomNotFound
+	}
+	if _, err := t.tx.ExecContext(ctx, deleteRoomHoursSQL, int64(id)); err != nil {
+		return schedulingservice.Room{}, fmt.Errorf("delete room hours: %w", err)
+	}
+	if err := t.writeRoomHours(ctx, int64(id), spec.Hours); err != nil {
+		return schedulingservice.Room{}, err
+	}
+	return schedulingservice.Room{
+		ID:       id,
+		Name:     spec.Name,
+		Capacity: spec.Capacity,
+		Hours:    spec.Hours,
+		Status:   schedulingservice.RoomActive,
+	}, nil
+}
+
+func (t *transaction) writeRoomHours(ctx context.Context, roomID int64, hours schedulingservice.OpeningHours) error {
+	for day, span := range hours {
+		if _, err := t.tx.ExecContext(ctx, insertRoomHoursSQL, roomID, int(day), span.Open, span.Close); err != nil {
+			return fmt.Errorf("insert room hours: %w", err)
+		}
+	}
+	return nil
 }
 
 func (t *transaction) ListActiveRooms(ctx context.Context) (rooms []schedulingservice.Room, err error) {
