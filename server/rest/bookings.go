@@ -30,6 +30,15 @@ type bookingResponse struct {
 	CreatedAt string `json:"created_at"`
 }
 
+type ownBookingResponse struct {
+	bookingResponse
+	RoomName string `json:"room_name"`
+}
+
+type ownBookingsResponse struct {
+	Bookings []ownBookingResponse `json:"bookings"`
+}
+
 type bookingsHandler struct {
 	service  *booking.Service
 	logger   *slog.Logger
@@ -52,7 +61,24 @@ func (h bookingsHandler) create(w http.ResponseWriter, r *http.Request, caller a
 		writeProblem(w, r, h.logger, err)
 		return
 	}
-	if err := writeJSON(w, http.StatusCreated, jsonContentType, toBookingResponse(booked, h.location)); err != nil {
+	h.writeBody(w, r, http.StatusCreated, toBookingResponse(booked, h.location))
+}
+
+func (h bookingsHandler) listOwn(w http.ResponseWriter, r *http.Request, caller accounts.Caller) {
+	own, err := h.service.OwnUpcomingBookings(r.Context(), caller)
+	if err != nil {
+		writeProblem(w, r, h.logger, err)
+		return
+	}
+	responses := make([]ownBookingResponse, 0, len(own))
+	for _, entry := range own {
+		responses = append(responses, toOwnBookingResponse(entry, h.location))
+	}
+	h.writeBody(w, r, http.StatusOK, ownBookingsResponse{Bookings: responses})
+}
+
+func (h bookingsHandler) writeBody(w http.ResponseWriter, r *http.Request, status int, body any) {
+	if err := writeJSON(w, status, jsonContentType, body); err != nil {
 		h.logger.ErrorContext(r.Context(), "write response failed", "error", err)
 	}
 }
@@ -80,5 +106,12 @@ func toBookingResponse(booked booking.Booking, location *time.Location) bookingR
 		End:       formatInstant(booked.Slot.End(), location),
 		Status:    string(booked.Status),
 		CreatedAt: formatInstant(booked.CreatedAt, location),
+	}
+}
+
+func toOwnBookingResponse(own booking.OwnBooking, location *time.Location) ownBookingResponse {
+	return ownBookingResponse{
+		bookingResponse: toBookingResponse(own.Booking, location),
+		RoomName:        own.RoomName,
 	}
 }

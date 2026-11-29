@@ -3,7 +3,9 @@ package bookingrepo
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
+	"time"
 
 	"roombooking/infrastructure/sqlite"
 	"roombooking/services/accounts"
@@ -11,9 +13,10 @@ import (
 )
 
 const (
-	holdsConfirmedQuery = `SELECT EXISTS (SELECT 1 FROM bookings WHERE user_id = ? AND slot_start = ? AND status = ?)`
-	countConfirmedQuery = `SELECT COUNT(*) FROM bookings WHERE room_id = ? AND slot_start = ? AND status = ?`
-	insertBookingQuery  = `INSERT INTO bookings (room_id, user_id, slot_start, status, created_at) VALUES (?, ?, ?, ?, ?) RETURNING id`
+	holdsConfirmedQuery          = `SELECT EXISTS (SELECT 1 FROM bookings WHERE user_id = ? AND slot_start = ? AND status = ?)`
+	countConfirmedQuery          = `SELECT COUNT(*) FROM bookings WHERE room_id = ? AND slot_start = ? AND status = ?`
+	insertBookingQuery           = `INSERT INTO bookings (room_id, user_id, slot_start, status, created_at) VALUES (?, ?, ?, ?, ?) RETURNING id`
+	ownConfirmedEndingAfterQuery = `SELECT b.id, b.room_id, r.name, b.slot_start, b.status, b.created_at FROM bookings AS b JOIN rooms AS r ON r.id = b.room_id WHERE b.user_id = ? AND b.status = ? AND b.slot_start + ? > ? ORDER BY b.slot_start, b.id`
 )
 
 type bookingTx struct {
@@ -65,4 +68,35 @@ func (t *bookingTx) InsertBooking(ctx context.Context, newBooking booking.NewBoo
 		Status:    booking.StatusConfirmed,
 		CreatedAt: newBooking.CreatedAt,
 	}, nil
+}
+
+func (s *Store) ListOwnConfirmedEndingAfter(ctx context.Context, user accounts.UserID, endsAfter time.Time) (own []booking.OwnBooking, err error) {
+	slotSeconds := int64(booking.SlotLength / time.Second)
+	rows, err := s.db.QueryContext(ctx, ownConfirmedEndingAfterQuery, int64(user), string(booking.StatusConfirmed), slotSeconds, endsAfter.Unix())
+	if err != nil {
+		return nil, fmt.Errorf("list own bookings: %w", err)
+	}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+	for rows.Next() {
+		var id, roomID, slotStart, createdAt int64
+		var roomName, status string
+		if err := rows.Scan(&id, &roomID, &roomName, &slotStart, &status, &createdAt); err != nil {
+			return nil, fmt.Errorf("scan own booking: %w", err)
+		}
+		own = append(own, booking.OwnBooking{
+			Booking: booking.Booking{
+				ID:        booking.BookingID(id),
+				RoomID:    booking.RoomID(roomID),
+				UserID:    user,
+				Slot:      booking.SlotAt(slotStart),
+				Status:    booking.BookingStatus(status),
+				CreatedAt: time.Unix(createdAt, 0).UTC(),
+			},
+			RoomName: roomName,
+		})
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read own bookings: %w", err)
+	}
+	return own, nil
 }

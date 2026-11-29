@@ -2,7 +2,7 @@ package booking
 
 import "time"
 
-const slotLength = time.Hour
+const SlotLength = time.Hour
 
 type Slot struct {
 	start time.Time
@@ -25,7 +25,7 @@ func (s Slot) Start() time.Time {
 }
 
 func (s Slot) End() time.Time {
-	return s.start.Add(slotLength)
+	return s.start.Add(SlotLength)
 }
 
 func (s Slot) UnixStart() int64 {

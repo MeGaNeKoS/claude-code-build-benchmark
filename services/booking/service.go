@@ -18,6 +18,7 @@ type Store interface {
 	ListLiveRooms(ctx context.Context) ([]Room, error)
 	FindLiveRoom(ctx context.Context, id RoomID) (Room, error)
 	Atomically(ctx context.Context, work func(Tx) error) error
+	ListOwnConfirmedEndingAfter(ctx context.Context, user accounts.UserID, endsAfter time.Time) ([]OwnBooking, error)
 }
 
 type Tx interface {

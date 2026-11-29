@@ -19,6 +19,7 @@ import (
 const (
 	roomsPath          = "/v1/rooms"
 	bookingsPath       = "/v1/bookings"
+	ownBookingsPath    = "/v1/me/bookings"
 	roomIDField        = "room_id"
 	startField         = "start"
 	openHour           = 8
@@ -242,4 +243,47 @@ func startedProgram(t testing.TB, options testapp.Options) (*testapp.Program, st
 	program := testapp.New(t, options)
 	baseURL := program.Server.URL
 	return program, baseURL, testapp.AdminToken(t, baseURL)
+}
+
+type ownBookingsReply struct {
+	Bookings []ownBookingReply `json:"bookings"`
+}
+
+type ownBookingReply struct {
+	ID        int64  `json:"id"`
+	RoomID    int64  `json:"room_id"`
+	RoomName  string `json:"room_name"`
+	Start     string `json:"start"`
+	End       string `json:"end"`
+	Status    string `json:"status"`
+	CreatedAt string `json:"created_at"`
+}
+
+func listOwnBookings(t testing.TB, baseURL, token string) ownBookingsReply {
+	t.Helper()
+	got := send(t, http.MethodGet, baseURL+ownBookingsPath, token, nil)
+	if got.status != http.StatusOK {
+		t.Fatalf("list own bookings: status = %d, want %d; body %s", got.status, http.StatusOK, got.body)
+	}
+	var listed ownBookingsReply
+	if err := json.Unmarshal(got.body, &listed); err != nil {
+		t.Fatalf("decode own bookings from %s: %v", got.body, err)
+	}
+	return listed
+}
+
+func execStatement(t testing.TB, databasePath, statement string, args ...any) {
+	t.Helper()
+	database, err := sqlite.Open(context.Background(), databasePath)
+	if err != nil {
+		t.Fatalf("open database %s: %v", databasePath, err)
+	}
+	defer func() {
+		if err := database.Close(); err != nil {
+			t.Errorf("close database: %v", err)
+		}
+	}()
+	if _, err := database.ExecContext(context.Background(), statement, args...); err != nil {
+		t.Fatalf("exec %s: %v", statement, err)
+	}
 }
