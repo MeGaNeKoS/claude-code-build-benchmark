@@ -132,7 +132,7 @@ func TestConcurrentBookingsNeverOverfillASlot(t *testing.T) {
 	requests := make([]concurrentRequest, people)
 	for index := range requests {
 		token := testapp.MemberToken(t, baseURL, fmt.Sprintf("person%d@example.com", index))
-		requests[index] = concurrentRequest{token: token, body: marshal(t, bookingBody(roomID, slotStart))}
+		requests[index] = concurrentRequest{token: token, path: bookingsPath, body: marshal(t, bookingBody(roomID, slotStart))}
 	}
 
 	replies := bookTogether(t, baseURL, requests)
@@ -154,7 +154,7 @@ func TestConcurrentBookingsGiveOnePersonOneSeatPerHour(t *testing.T) {
 	requests := make([]concurrentRequest, rooms)
 	for index := range requests {
 		roomID := createRoom(t, baseURL, admin, fmt.Sprintf("Room %d", index), 10, hoursEveryDay(openHour, closeHour))
-		requests[index] = concurrentRequest{token: member, body: marshal(t, bookingBody(roomID, slotStart))}
+		requests[index] = concurrentRequest{token: member, path: bookingsPath, body: marshal(t, bookingBody(roomID, slotStart))}
 	}
 
 	replies := bookTogether(t, baseURL, requests)

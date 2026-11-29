@@ -71,6 +71,7 @@ type fieldError struct {
 
 type concurrentRequest struct {
 	token string
+	path  string
 	body  []byte
 }
 
@@ -186,7 +187,6 @@ func loadZone(t testing.TB, name string) *time.Location {
 
 func bookTogether(t testing.TB, baseURL string, requests []concurrentRequest) []reply {
 	t.Helper()
-	bookingURL := baseURL + bookingsPath
 	replies := make([]reply, len(requests))
 	errs := make([]error, len(requests))
 	release := make(chan struct{})
@@ -196,7 +196,7 @@ func bookTogether(t testing.TB, baseURL string, requests []concurrentRequest) []
 		go func() {
 			defer wait.Done()
 			<-release
-			replies[index], errs[index] = trySend(http.MethodPost, bookingURL, request.token, request.body)
+			replies[index], errs[index] = trySend(http.MethodPost, baseURL+request.path, request.token, request.body)
 		}()
 	}
 	close(release)
@@ -213,7 +213,7 @@ func outcomes(t testing.TB, replies []reply) map[string]int {
 	t.Helper()
 	counts := make(map[string]int)
 	for _, got := range replies {
-		if got.status == http.StatusCreated {
+		if got.status == http.StatusCreated || got.status == http.StatusOK {
 			counts[createdOutcome]++
 			continue
 		}
@@ -316,6 +316,15 @@ func cancelPath(bookingID int64) string {
 func cancelBooking(t testing.TB, baseURL, token string, bookingID int64) reply {
 	t.Helper()
 	return send(t, http.MethodPost, baseURL+cancelPath(bookingID), token, nil)
+}
+
+func reschedulePath(bookingID int64) string {
+	return bookingPath(bookingID) + "/reschedule"
+}
+
+func rescheduleBooking(t testing.TB, baseURL, token string, bookingID int64, body []byte) reply {
+	t.Helper()
+	return send(t, http.MethodPost, baseURL+reschedulePath(bookingID), token, body)
 }
 
 func problemWithoutRequestMembers(t testing.TB, encoded []byte) map[string]any {

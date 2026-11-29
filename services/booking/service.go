@@ -28,11 +28,12 @@ type EmailDirectory interface {
 
 type Tx interface {
 	FindLiveRoom(ctx context.Context, id RoomID) (Room, error)
-	HoldsConfirmedAt(ctx context.Context, user accounts.UserID, slot Slot) (bool, error)
+	HoldsConfirmedAtExcept(ctx context.Context, hold ConfirmedHold) (bool, error)
 	CountConfirmed(ctx context.Context, room RoomID, slot Slot) (int, error)
 	InsertBooking(ctx context.Context, booking NewBooking) (Booking, error)
 	FindBooking(ctx context.Context, id BookingID) (Booking, error)
 	WriteStatus(ctx context.Context, change StatusChange) (Booking, error)
+	MoveBooking(ctx context.Context, move BookingMove) (Booking, error)
 }
 
 type Service struct {

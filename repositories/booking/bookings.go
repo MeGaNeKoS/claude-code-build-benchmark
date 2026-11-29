@@ -13,7 +13,8 @@ import (
 )
 
 const (
-	holdsConfirmedQuery          = `SELECT EXISTS (SELECT 1 FROM bookings WHERE user_id = ? AND slot_start = ? AND status = ?)`
+	holdsConfirmedQuery          = `SELECT EXISTS (SELECT 1 FROM bookings WHERE user_id = ? AND slot_start = ? AND status = ? AND id <> ?)`
+	moveBookingQuery             = `UPDATE bookings SET room_id = ?, slot_start = ? WHERE id = ? RETURNING id, room_id, user_id, slot_start, status, created_at, cancelled_at`
 	countConfirmedQuery          = `SELECT COUNT(*) FROM bookings WHERE room_id = ? AND slot_start = ? AND status = ?`
 	insertBookingQuery           = `INSERT INTO bookings (room_id, user_id, slot_start, status, created_at) VALUES (?, ?, ?, ?, ?) RETURNING id`
 	ownConfirmedEndingAfterQuery = `SELECT b.id, b.room_id, r.name, b.slot_start, b.status, b.created_at FROM bookings AS b JOIN rooms AS r ON r.id = b.room_id WHERE b.user_id = ? AND b.status = ? AND b.slot_start + ? > ? ORDER BY b.slot_start, b.id`
@@ -34,13 +35,33 @@ func (t *bookingTx) FindLiveRoom(ctx context.Context, id booking.RoomID) (bookin
 	return findLiveRoom(ctx, t.tx, id)
 }
 
-func (t *bookingTx) HoldsConfirmedAt(ctx context.Context, user accounts.UserID, slot booking.Slot) (bool, error) {
+func (t *bookingTx) HoldsConfirmedAtExcept(ctx context.Context, hold booking.ConfirmedHold) (bool, error) {
 	var held bool
-	err := t.tx.QueryRowContext(ctx, holdsConfirmedQuery, int64(user), slot.UnixStart(), string(booking.StatusConfirmed)).Scan(&held)
+	err := t.tx.QueryRowContext(ctx, holdsConfirmedQuery,
+		int64(hold.User),
+		hold.Slot.UnixStart(),
+		string(booking.StatusConfirmed),
+		int64(hold.Except),
+	).Scan(&held)
 	if err != nil {
 		return false, fmt.Errorf("check held booking: %w", err)
 	}
 	return held, nil
+}
+
+func (t *bookingTx) MoveBooking(ctx context.Context, move booking.BookingMove) (booking.Booking, error) {
+	moved, err := scanBooking(t.tx.QueryRowContext(ctx, moveBookingQuery,
+		int64(move.RoomID),
+		move.Slot.UnixStart(),
+		int64(move.ID),
+	))
+	if sqlite.IsUniqueViolation(err) {
+		return booking.Booking{}, booking.ErrAlreadyBookedThisHour
+	}
+	if err != nil {
+		return booking.Booking{}, fmt.Errorf("move booking: %w", err)
+	}
+	return moved, nil
 }
 
 func (t *bookingTx) CountConfirmed(ctx context.Context, room booking.RoomID, slot booking.Slot) (int, error) {

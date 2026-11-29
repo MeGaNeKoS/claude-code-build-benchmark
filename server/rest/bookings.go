@@ -94,6 +94,30 @@ func (h bookingsHandler) cancel(w http.ResponseWriter, r *http.Request, caller a
 	h.writeBody(w, r, http.StatusOK, toBookingResponse(cancelled, h.location))
 }
 
+func (h bookingsHandler) reschedule(w http.ResponseWriter, r *http.Request, caller accounts.Caller) {
+	var request bookingRequest
+	if err := decodeJSON(r, &request); err != nil {
+		writeProblem(w, r, h.logger, err)
+		return
+	}
+	start, err := checkBookingRequest(request)
+	if err != nil {
+		writeProblem(w, r, h.logger, err)
+		return
+	}
+	id, err := parseBookingID(r)
+	if err != nil {
+		writeProblem(w, r, h.logger, err)
+		return
+	}
+	moved, err := h.service.Reschedule(r.Context(), caller, booking.RescheduleRequest{ID: id, RoomID: booking.RoomID(request.RoomID), Start: start})
+	if err != nil {
+		writeProblem(w, r, h.logger, err)
+		return
+	}
+	h.writeBody(w, r, http.StatusOK, toBookingResponse(moved, h.location))
+}
+
 func (h bookingsHandler) writeBody(w http.ResponseWriter, r *http.Request, status int, body any) {
 	if err := writeJSON(w, status, jsonContentType, body); err != nil {
 		h.logger.ErrorContext(r.Context(), "write response failed", "error", err)

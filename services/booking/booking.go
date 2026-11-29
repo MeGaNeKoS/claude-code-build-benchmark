@@ -31,6 +31,18 @@ type StatusChange struct {
 	At     time.Time
 }
 
+type ConfirmedHold struct {
+	User   accounts.UserID
+	Slot   Slot
+	Except BookingID
+}
+
+type BookingMove struct {
+	ID     BookingID
+	RoomID RoomID
+	Slot   Slot
+}
+
 type NewBooking struct {
 	RoomID    RoomID
 	UserID    accounts.UserID

@@ -7,10 +7,20 @@ import (
 	"roombooking/services/accounts"
 )
 
+const noBooking BookingID = 0
+
 type bookingAttempt struct {
 	caller accounts.Caller
 	roomID RoomID
 	slot   Slot
+	now    time.Time
+}
+
+type seatRequest struct {
+	person accounts.UserID
+	room   Room
+	slot   Slot
+	moving BookingID
 	now    time.Time
 }
 
@@ -34,22 +44,30 @@ func (s *Service) bookInTransaction(ctx context.Context, tx Tx, attempt bookingA
 	if err != nil {
 		return Booking{}, err
 	}
-	if err := checkBookable(attempt.slot, room.Hours, attempt.now, s.location); err != nil {
+	seat := seatRequest{person: attempt.caller.ID, room: room, slot: attempt.slot, moving: noBooking, now: attempt.now}
+	if err := s.checkSeatFor(ctx, tx, seat); err != nil {
 		return Booking{}, err
-	}
-	held, err := tx.HoldsConfirmedAt(ctx, attempt.caller.ID, attempt.slot)
-	if err != nil {
-		return Booking{}, err
-	}
-	if held {
-		return Booking{}, ErrAlreadyBookedThisHour
-	}
-	taken, err := tx.CountConfirmed(ctx, attempt.roomID, attempt.slot)
-	if err != nil {
-		return Booking{}, err
-	}
-	if taken >= room.Capacity {
-		return Booking{}, ErrSlotFull
 	}
 	return tx.InsertBooking(ctx, NewBooking{RoomID: attempt.roomID, UserID: attempt.caller.ID, Slot: attempt.slot, CreatedAt: attempt.now})
+}
+
+func (s *Service) checkSeatFor(ctx context.Context, tx Tx, seat seatRequest) error {
+	if err := checkBookable(seat.slot, seat.room.Hours, seat.now, s.location); err != nil {
+		return err
+	}
+	held, err := tx.HoldsConfirmedAtExcept(ctx, ConfirmedHold{User: seat.person, Slot: seat.slot, Except: seat.moving})
+	if err != nil {
+		return err
+	}
+	if held {
+		return ErrAlreadyBookedThisHour
+	}
+	taken, err := tx.CountConfirmed(ctx, seat.room.ID, seat.slot)
+	if err != nil {
+		return err
+	}
+	if taken >= seat.room.Capacity {
+		return ErrSlotFull
+	}
+	return nil
 }

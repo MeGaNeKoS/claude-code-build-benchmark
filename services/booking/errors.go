@@ -15,6 +15,7 @@ var (
 	ErrBookingNotFound       = errors.New("no booking of the caller has this id")
 	ErrBookingCancelled      = errors.New("the booking is already cancelled")
 	ErrBookingStarted        = errors.New("the booking's slot has already started")
+	ErrSameSlot              = errors.New("the booking already holds this room and slot")
 )
 
 type FieldError struct {
