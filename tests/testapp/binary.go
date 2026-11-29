@@ -85,8 +85,9 @@ func moduleRoot() string {
 }
 
 type Exit struct {
-	Code   int
-	Stderr string
+	Code     int
+	Stderr   string
+	Messages []string
 }
 
 func RunToExit(tb testing.TB, env []string) Exit {
@@ -115,6 +116,7 @@ func RunToExit(tb testing.TB, env []string) Exit {
 
 type Server struct {
 	BaseURL string
+	running *runningBinary
 }
 
 type logLine struct {
@@ -126,6 +128,7 @@ type runningBinary struct {
 	cmd        *exec.Cmd
 	stderr     bytes.Buffer
 	stdoutDone chan struct{}
+	messages   []string
 	waitOnce   sync.Once
 	waitErr    error
 }
@@ -141,6 +144,7 @@ func StartBinary(tb testing.TB, env []string) *Server {
 	tb.Helper()
 	running := &runningBinary{cmd: exec.CommandContext(context.Background(), BinaryPath(tb)), stdoutDone: make(chan struct{})} //nolint:gosec // runs the binary this package built
 	running.cmd.Env = env
+	running.cmd.SysProcAttr = childSysProcAttr()
 	running.cmd.Stderr = &running.stderr
 	stdout, err := running.cmd.StdoutPipe()
 	if err != nil {
@@ -150,13 +154,13 @@ func StartBinary(tb testing.TB, env []string) *Server {
 		tb.Fatalf("start binary: %v", err)
 	}
 	addresses := make(chan string, 1)
-	go readListeningAddress(stdout, addresses, running.stdoutDone)
+	go running.readStdout(stdout, addresses)
 	tb.Cleanup(func() {
 		running.stop(tb)
 	})
 	select {
 	case addr := <-addresses:
-		return &Server{BaseURL: "http://" + addr}
+		return &Server{BaseURL: "http://" + addr, running: running}
 	case <-running.stdoutDone:
 		exitErr := running.wait()
 		tb.Fatalf("binary exited before logging %q (%v); stderr: %s", listeningMessage, exitErr, running.stderr.String())
@@ -167,8 +171,8 @@ func StartBinary(tb testing.TB, env []string) *Server {
 	}
 }
 
-func readListeningAddress(stdout io.Reader, addresses chan<- string, stdoutDone chan<- struct{}) {
-	defer close(stdoutDone)
+func (r *runningBinary) readStdout(stdout io.Reader, addresses chan<- string) {
+	defer close(r.stdoutDone)
 	scanner := bufio.NewScanner(stdout)
 	reported := false
 	for scanner.Scan() {
@@ -176,11 +180,37 @@ func readListeningAddress(stdout io.Reader, addresses chan<- string, stdoutDone 
 		if err := json.Unmarshal(scanner.Bytes(), &line); err != nil {
 			continue
 		}
+		r.messages = append(r.messages, line.Msg)
 		if line.Msg == listeningMessage && !reported {
 			addresses <- line.Addr
 			reported = true
 		}
 	}
+}
+
+func (s *Server) Interrupt(tb testing.TB) {
+	tb.Helper()
+	if err := sendInterrupt(s.running.cmd.Process); err != nil {
+		tb.Fatalf("send interrupt to binary: %v", err)
+	}
+}
+
+func (s *Server) WaitExit(tb testing.TB) Exit {
+	tb.Helper()
+	select {
+	case <-s.running.stdoutDone:
+	case <-time.After(processExitLimit):
+		tb.Fatalf("binary did not exit within %s; stderr: %s", processExitLimit, s.running.stderr.String())
+	}
+	code := 0
+	if err := s.running.wait(); err != nil {
+		var exitErr *exec.ExitError
+		if !errors.As(err, &exitErr) {
+			tb.Fatalf("wait for binary: %v", err)
+		}
+		code = exitErr.ExitCode()
+	}
+	return Exit{Code: code, Stderr: s.running.stderr.String(), Messages: s.running.messages}
 }
 
 func (r *runningBinary) stop(tb testing.TB) {

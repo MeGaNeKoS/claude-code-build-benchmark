@@ -10,6 +10,8 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
 	"time"
 	_ "time/tzdata"
 
@@ -18,7 +20,10 @@ import (
 	"roombooking/server/rest"
 )
 
-const exitFailure = 1
+const (
+	exitFailure   = 1
+	shutdownGrace = 15 * time.Second
+)
 
 func main() {
 	os.Exit(run(context.Background(), os.LookupEnv, os.Stdout, os.Stderr))
@@ -33,23 +38,56 @@ func run(ctx context.Context, lookupEnv func(string) (string, bool), stdout, std
 	program, err := app.Build(ctx, cfg, app.Dependencies{Clock: time.Now, Random: rand.Reader, Logger: logger})
 	if err != nil {
 		logger.ErrorContext(ctx, "build failed", "error", err)
-		return 1
+		return exitFailure
 	}
 	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", cfg.ListenAddr)
 	if err != nil {
 		logger.ErrorContext(ctx, "listen failed", "error", err)
 		return closeAndFail(ctx, logger, program)
 	}
+	signalCtx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	defer stop()
 	logger.InfoContext(ctx, "listening", "addr", listener.Addr().String())
-	serveErr := rest.NewServer(program.Handler(), logger).Serve(listener)
-	if closeErr := program.Close(); closeErr != nil {
-		logger.ErrorContext(ctx, "close failed", "error", closeErr)
+	serveErr := serve(signalCtx, rest.NewServer(program.Handler(), logger), listener, shutdownGrace, program.BeginShutdown, logger)
+	closeErr := program.Close()
+	if err := errors.Join(serveErr, closeErr); err != nil {
+		logger.ErrorContext(ctx, "shutdown failed", "error", err)
+		return exitFailure
 	}
+	logger.InfoContext(ctx, "stopped")
+	return 0
+}
+
+func serve(ctx context.Context, server *http.Server, listener net.Listener, grace time.Duration, beginShutdown func(), logger *slog.Logger) error {
+	serving := make(chan error, 1)
+	go func() {
+		serving <- server.Serve(listener)
+	}()
+	select {
+	case err := <-serving:
+		return err
+	case <-ctx.Done():
+	}
+
+	beginShutdown()
+	drainCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), grace)
+	defer cancel()
+	if err := server.Shutdown(drainCtx); errors.Is(err, context.DeadlineExceeded) {
+		logger.ErrorContext(ctx, "drain cut at grace", "error", err)
+		if closeErr := server.Close(); closeErr != nil {
+			return closeErr
+		}
+	} else if err != nil {
+		return err
+	}
+	return servedResult(<-serving)
+}
+
+func servedResult(serveErr error) error {
 	if errors.Is(serveErr, http.ErrServerClosed) {
-		return 0
+		return nil
 	}
-	logger.ErrorContext(ctx, "serve failed", "error", serveErr)
-	return 1
+	return serveErr
 }
 
 func closeAndFail(ctx context.Context, logger *slog.Logger, program *app.App) int {

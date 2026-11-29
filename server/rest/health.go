@@ -7,10 +7,11 @@ import (
 )
 
 const (
-	jsonContentType      = "application/json"
-	notReadyDetail       = "the database does not answer"
-	livenessStatusValue  = "ok"
-	readinessStatusValue = "ready"
+	jsonContentType       = "application/json"
+	notReadyDetail        = "the database does not answer"
+	notShuttingDownDetail = "the server is shutting down"
+	livenessStatusValue   = "ok"
+	readinessStatusValue  = "ready"
 )
 
 type Pinger interface {
@@ -22,8 +23,9 @@ type statusBody struct {
 }
 
 type healthHandler struct {
-	database Pinger
-	logger   *slog.Logger
+	database     Pinger
+	logger       *slog.Logger
+	shuttingDown func() bool
 }
 
 func (h healthHandler) serveLiveness(w http.ResponseWriter, r *http.Request) {
@@ -31,6 +33,10 @@ func (h healthHandler) serveLiveness(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h healthHandler) serveReadiness(w http.ResponseWriter, r *http.Request) {
+	if h.shuttingDown() {
+		writeProblem(w, r, h.logger, newProblem(notReady, notShuttingDownDetail))
+		return
+	}
 	if err := h.database.PingContext(r.Context()); err != nil {
 		h.logger.WarnContext(r.Context(), "readiness ping failed", "error", err)
 		writeProblem(w, r, h.logger, newProblem(notReady, notReadyDetail))

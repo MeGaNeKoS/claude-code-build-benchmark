@@ -8,14 +8,15 @@ import (
 )
 
 type Dependencies struct {
-	Readiness Pinger
-	Logger    *slog.Logger
-	Random    io.Reader
-	Now       func() time.Time
+	Readiness    Pinger
+	Logger       *slog.Logger
+	Random       io.Reader
+	Now          func() time.Time
+	ShuttingDown func() bool
 }
 
 func NewHandler(deps Dependencies) http.Handler {
-	health := healthHandler{database: deps.Readiness, logger: deps.Logger}
+	health := healthHandler{database: deps.Readiness, logger: deps.Logger, shuttingDown: deps.ShuttingDown}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", health.serveLiveness)
 	mux.HandleFunc("GET /readyz", health.serveReadiness)

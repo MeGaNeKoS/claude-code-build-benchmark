@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"sync/atomic"
 	"time"
 
 	"roombooking/infrastructure/config"
@@ -21,8 +22,9 @@ type Dependencies struct {
 }
 
 type App struct {
-	database *sql.DB
-	handler  http.Handler
+	database     *sql.DB
+	handler      http.Handler
+	shuttingDown atomic.Bool
 }
 
 func Build(ctx context.Context, cfg config.Config, deps Dependencies) (*App, error) {
@@ -33,17 +35,23 @@ func Build(ctx context.Context, cfg config.Config, deps Dependencies) (*App, err
 	if err := sqlite.Migrate(ctx, database); err != nil {
 		return nil, errors.Join(err, database.Close())
 	}
-	handler := rest.NewHandler(rest.Dependencies{
-		Readiness: database,
-		Logger:    deps.Logger,
-		Random:    deps.Random,
-		Now:       deps.Clock,
+	built := &App{database: database}
+	built.handler = rest.NewHandler(rest.Dependencies{
+		Readiness:    database,
+		Logger:       deps.Logger,
+		Random:       deps.Random,
+		Now:          deps.Clock,
+		ShuttingDown: built.shuttingDown.Load,
 	})
-	return &App{database: database, handler: handler}, nil
+	return built, nil
 }
 
 func (a *App) Handler() http.Handler {
 	return a.handler
+}
+
+func (a *App) BeginShutdown() {
+	a.shuttingDown.Store(true)
 }
 
 func (a *App) Close() error {
