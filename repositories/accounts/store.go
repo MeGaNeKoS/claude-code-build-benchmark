@@ -29,6 +29,14 @@ WHERE s.token_hash = ?`
 
 const deleteSessionSQL = `DELETE FROM sessions WHERE token_hash = ?`
 
+const deleteStaleSignInFailuresSQL = `DELETE FROM sign_in_failures WHERE email = ? AND failed_at <= ?`
+
+const recentSignInFailuresSQL = `SELECT failed_at FROM sign_in_failures WHERE email = ? ORDER BY failed_at`
+
+const insertSignInFailureSQL = `INSERT INTO sign_in_failures (email, failed_at) VALUES (?, ?)`
+
+const deleteSignInFailuresSQL = `DELETE FROM sign_in_failures WHERE email = ?`
+
 type Store struct {
 	db *sql.DB
 }
@@ -114,6 +122,68 @@ func (s *Store) DeleteSession(ctx context.Context, tokenHash accountsservice.Tok
 	_, err := s.db.ExecContext(ctx, deleteSessionSQL, string(tokenHash))
 	if err != nil {
 		return fmt.Errorf("delete session: %w", err)
+	}
+	return nil
+}
+
+func (s *Store) RecordSignInAttempt(ctx context.Context, attempt accountsservice.SignInAttempt, admit func([]time.Time) error) (err error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin sign in attempt: %w", err)
+	}
+	defer func() { err = settleSignInAttempt(tx, err) }()
+
+	email := string(attempt.Email)
+	if _, err := tx.ExecContext(ctx, deleteStaleSignInFailuresSQL, email, attempt.Since.UTC().Unix()); err != nil {
+		return fmt.Errorf("delete stale sign in failures: %w", err)
+	}
+	recentFailures, err := loadRecentSignInFailures(ctx, tx, email)
+	if err != nil {
+		return err
+	}
+	if err := admit(recentFailures); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, insertSignInFailureSQL, email, attempt.AttemptAt.UTC().Unix()); err != nil {
+		return fmt.Errorf("insert sign in failure: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit sign in attempt: %w", err)
+	}
+	return nil
+}
+
+func settleSignInAttempt(tx *sql.Tx, err error) error {
+	rollbackErr := tx.Rollback()
+	if rollbackErr == nil || errors.Is(rollbackErr, sql.ErrTxDone) {
+		return err
+	}
+	return errors.Join(err, fmt.Errorf("roll back sign in attempt: %w", rollbackErr))
+}
+
+func loadRecentSignInFailures(ctx context.Context, tx *sql.Tx, email string) (failures []time.Time, err error) {
+	rows, err := tx.QueryContext(ctx, recentSignInFailuresSQL, email)
+	if err != nil {
+		return nil, fmt.Errorf("load sign in failures: %w", err)
+	}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+
+	for rows.Next() {
+		var failedAt int64
+		if err := rows.Scan(&failedAt); err != nil {
+			return nil, fmt.Errorf("scan sign in failure: %w", err)
+		}
+		failures = append(failures, time.Unix(failedAt, 0).UTC())
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read sign in failures: %w", err)
+	}
+	return failures, nil
+}
+
+func (s *Store) ClearSignInFailures(ctx context.Context, email accountsservice.Email) error {
+	if _, err := s.db.ExecContext(ctx, deleteSignInFailuresSQL, string(email)); err != nil {
+		return fmt.Errorf("clear sign in failures: %w", err)
 	}
 	return nil
 }

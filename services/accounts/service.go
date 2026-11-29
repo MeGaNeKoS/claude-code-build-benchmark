@@ -18,6 +18,8 @@ type Store interface {
 	CreateSession(ctx context.Context, session NewSession) error
 	FindSession(ctx context.Context, tokenHash TokenHash) (Session, error)
 	DeleteSession(ctx context.Context, tokenHash TokenHash) error
+	RecordSignInAttempt(ctx context.Context, attempt SignInAttempt, admit func(recentFailures []time.Time) error) error
+	ClearSignInFailures(ctx context.Context, email Email) error
 }
 
 type Service struct {
@@ -68,27 +70,32 @@ type SignedIn struct {
 }
 
 func (s *Service) SignIn(ctx context.Context, request SignInRequest) (SignedIn, error) {
-	email, password, err := parseCredentials(request)
+	email, err := ParseEmail(request.Email)
 	if err != nil {
+		return SignedIn{}, ErrInvalidCredentials
+	}
+	if err := s.admitSignInAttempt(ctx, email); err != nil {
 		return SignedIn{}, err
+	}
+	password, err := NewPassword(request.Password)
+	if err != nil {
+		return SignedIn{}, ErrInvalidCredentials
 	}
 	accountID, err := s.verifyCredentials(ctx, email, password)
 	if err != nil {
 		return SignedIn{}, err
 	}
+	if err := s.store.ClearSignInFailures(ctx, email); err != nil {
+		return SignedIn{}, fmt.Errorf("clear sign in failures: %w", err)
+	}
 	return s.startSession(ctx, accountID)
 }
 
-func parseCredentials(request SignInRequest) (Email, Password, error) {
-	email, err := ParseEmail(request.Email)
-	if err != nil {
-		return "", Password{}, ErrInvalidCredentials
-	}
-	password, err := NewPassword(request.Password)
-	if err != nil {
-		return "", Password{}, ErrInvalidCredentials
-	}
-	return email, password, nil
+func (s *Service) admitSignInAttempt(ctx context.Context, email Email) error {
+	now := s.clock.Now()
+	return s.store.RecordSignInAttempt(ctx, signInAttempt(email, now), func(recentFailures []time.Time) error {
+		return refuseWhenLocked(recentFailures, now)
+	})
 }
 
 func (s *Service) verifyCredentials(ctx context.Context, email Email, password Password) (AccountID, error) {

@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
+	"time"
 
 	accountsservice "roombooking/services/accounts"
 )
@@ -15,6 +17,7 @@ const (
 	problemContentType    = "application/problem+json"
 	bearerChallengeHeader = "WWW-Authenticate"
 	bearerChallenge       = "Bearer"
+	retryAfterHeader      = "Retry-After"
 	internalErrorDetail   = "An unexpected error occurred. The server log has the cause."
 )
 
@@ -46,6 +49,7 @@ var (
 	ProblemCodeEmailTaken         = newProblemCode("email_taken", "Email taken", http.StatusConflict)
 	ProblemCodeInvalidCredentials = newProblemCode("invalid_credentials", "Invalid credentials", http.StatusUnauthorized)
 	ProblemCodeUnauthenticated    = newProblemCode("unauthenticated", "Unauthenticated", http.StatusUnauthorized)
+	ProblemCodeSignInLocked       = newProblemCode("sign_in_locked", "Sign in locked", http.StatusTooManyRequests)
 )
 
 type FieldError struct {
@@ -58,6 +62,7 @@ type AppError struct {
 	ProblemCode ProblemCode
 	Detail      string
 	FieldErrors []FieldError
+	RetryAfter  time.Duration
 }
 
 func (e *AppError) Error() string {
@@ -101,10 +106,17 @@ func WriteProblem(w http.ResponseWriter, r *http.Request, err error) {
 	if code.Status == http.StatusUnauthorized {
 		w.Header().Set(bearerChallengeHeader, bearerChallenge)
 	}
+	if appErr.RetryAfter > 0 {
+		w.Header().Set(retryAfterHeader, strconv.FormatInt(retryAfterSeconds(appErr.RetryAfter), 10))
+	}
 	w.WriteHeader(code.Status)
 	if encodeErr := json.NewEncoder(w).Encode(body); encodeErr != nil {
 		loggerFrom(r.Context()).Error("writing problem body failed", "request_id", requestID, "error", encodeErr.Error())
 	}
+}
+
+func retryAfterSeconds(wait time.Duration) int64 {
+	return int64((wait + time.Second - 1) / time.Second)
 }
 
 func appErrorFor(r *http.Request, err error) *AppError {
@@ -120,6 +132,12 @@ func appErrorFor(r *http.Request, err error) *AppError {
 }
 
 func toAppError(err error) error {
+	var locked *accountsservice.SignInLockedError
+	if errors.As(err, &locked) {
+		appErr := NewAppError(ProblemCodeSignInLocked, "Too many failed sign ins for this email. Wait before trying again.")
+		appErr.RetryAfter = locked.RetryAfter
+		return appErr
+	}
 	switch {
 	case errors.Is(err, accountsservice.ErrInvalidEmail):
 		return NewAppError(ProblemCodeInvalidEmail, "The email is not a plain address.")
