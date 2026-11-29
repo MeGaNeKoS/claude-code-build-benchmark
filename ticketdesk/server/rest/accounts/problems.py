@@ -1,0 +1,38 @@
+from ticketdesk.server.rest.problem import (
+    EmailTakenError,
+    ProblemError,
+    ProblemFieldError,
+    RequestInvalidError,
+    ServerBusyError,
+    StorageUnavailableError,
+)
+from ticketdesk.services.accounts.errors import (
+    AccountsStorageUnavailable,
+    EmailTaken,
+    InvalidEmail,
+    InvalidPassword,
+    PasswordHashingBusy,
+)
+
+EMAIL_FIELD = "body.email"
+PASSWORD_FIELD = "body.password"
+INVALID_EMAIL_CODE = "invalid_email"
+
+
+def accounts_problem(error: Exception) -> ProblemError:
+    match error:
+        case InvalidEmail():
+            return RequestInvalidError(
+                errors=[ProblemFieldError(field=EMAIL_FIELD, code=INVALID_EMAIL_CODE, detail=error.detail)]
+            )
+        case InvalidPassword():
+            return RequestInvalidError(
+                errors=[ProblemFieldError(field=PASSWORD_FIELD, code=error.code, detail=error.detail)]
+            )
+        case EmailTaken():
+            return EmailTakenError()
+        case PasswordHashingBusy():
+            return ServerBusyError()
+        case AccountsStorageUnavailable():
+            return StorageUnavailableError()
+    raise error

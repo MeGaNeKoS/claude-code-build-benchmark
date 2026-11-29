@@ -7,6 +7,8 @@ from ticketdesk.infrastructure.database.errors import DatabaseOpenError
 
 SQLITE_BUSY_TIMEOUT_SECONDS = 5.0
 ENVIRONMENT_VARIABLE_NAME = "TICKETDESK_DATABASE_PATH"
+SQLITE_PRIMARY_CODE_MASK = 0xFF
+STORAGE_UNAVAILABLE_CODES = frozenset({sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED, sqlite3.SQLITE_IOERR})
 
 
 class Database:
@@ -21,6 +23,11 @@ class Database:
             yield connection
         finally:
             connection.close()
+
+
+def is_storage_unavailable(error: sqlite3.Error) -> bool:
+    primary_code = (error.sqlite_errorcode or 0) & SQLITE_PRIMARY_CODE_MASK
+    return primary_code in STORAGE_UNAVAILABLE_CODES
 
 
 def open_database(path: Path) -> Database:
