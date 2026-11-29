@@ -16,6 +16,7 @@ import type {
   Ticket,
   TicketId,
   TicketPosition,
+  TicketRefusal,
   TicketsService,
   TicketStore,
   ViewTicketResult,
@@ -35,6 +36,7 @@ export function createTicketsService(deps: TicketsDependencies): TicketsService 
     addComment: (actor, ticketId, input) => addComment(deps, actor, ticketId, input),
     takeTicket: (actor, ticketId) => changeTicketState(deps, actor, ticketId, { kind: "take" }),
     resolveTicket: (actor, ticketId) => changeTicketState(deps, actor, ticketId, { kind: "resolve" }),
+    reopenTicket: (actor, ticketId) => changeTicketState(deps, actor, ticketId, { kind: "reopen" }),
   };
 }
 
@@ -68,13 +70,33 @@ function attemptChange(
     return { ok: false, error: { kind: "ticket_not_found" } };
   }
   const decision = transitionTicket(ticket, event, actor, deps.clock.nowMilliseconds());
-  if (!decision.ok) {
-    return { ok: false, error: decision.refusal };
+  switch (decision.kind) {
+    case "changed":
+      return writeChanged(deps, ticket, decision.ticket);
+    case "refused":
+      return { ok: false, error: decision.refusal };
+    case "refused_and_closed":
+      return writeRefusedAndClosed(deps, ticket, decision.closed, decision.refusal);
   }
-  if (deps.tickets.applyTransition(ticket, decision.ticket) === "stale") {
+}
+
+function writeChanged(deps: TicketsDependencies, previous: Ticket, next: Ticket): ChangeAttempt {
+  if (deps.tickets.applyTransition(previous, next) === "stale") {
     return "stale";
   }
-  return { ok: true, ticket: decision.ticket, comments: deps.tickets.listComments(decision.ticket.id) };
+  return { ok: true, ticket: next, comments: deps.tickets.listComments(next.id) };
+}
+
+function writeRefusedAndClosed(
+  deps: TicketsDependencies,
+  previous: Ticket,
+  closed: Ticket,
+  refusal: TicketRefusal,
+): ChangeAttempt {
+  if (deps.tickets.applyTransition(previous, closed) === "stale") {
+    return "stale";
+  }
+  return { ok: false, error: refusal };
 }
 
 function viewTicket(deps: TicketsDependencies, actor: Actor, ticketId: TicketId): ViewTicketResult {

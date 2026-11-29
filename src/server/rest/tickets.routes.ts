@@ -30,6 +30,7 @@ const TICKET_PATH = "/tickets/:id";
 const TICKET_COMMENTS_PATH = "/tickets/:id/comments";
 const TICKET_TAKE_PATH = "/tickets/:id/take";
 const TICKET_RESOLVE_PATH = "/tickets/:id/resolve";
+const TICKET_REOPEN_PATH = "/tickets/:id/reopen";
 const CREATED_STATUS = 201;
 const OK_STATUS = 200;
 const TICKET_NOT_FOUND_DETAIL = "no ticket matches this id";
@@ -117,6 +118,18 @@ export function registerTicketRoutes(
     { onRequest: requireActor(accounts) },
     async (request, reply) => {
       const result = tickets.resolveTicket(actorOf(request), request.params.id);
+      if (!result.ok) {
+        return writeProblem(reply, problemForTransitionError(result.error, request.id));
+      }
+      return reply.code(OK_STATUS).send(ticketDetail(result.ticket, result.comments));
+    },
+  );
+
+  app.post<{ Params: { id: string } }>(
+    TICKET_REOPEN_PATH,
+    { onRequest: requireActor(accounts) },
+    async (request, reply) => {
+      const result = tickets.reopenTicket(actorOf(request), request.params.id);
       if (!result.ok) {
         return writeProblem(reply, problemForTransitionError(result.error, request.id));
       }
@@ -245,6 +258,22 @@ function problemForTransitionError(error: TicketNotFoundError | TicketRefusal, r
       };
     case "not_assignee":
       return { code: "not_assignee", requestId };
+    case "customers_only":
+      return { code: "customers_only", requestId, detail: "only the ticket's owner reopens it" };
+    case "ticket_not_resolved":
+      return {
+        code: "ticket_not_resolved",
+        requestId,
+        detail: `the ticket is ${error.status}; only a resolved ticket can be reopened`,
+      };
+    case "reopen_window_passed":
+      return {
+        code: "reopen_window_passed",
+        requestId,
+        detail: `the 7 day reopen window ended at ${new Date(error.windowEndedAt).toISOString()}`,
+      };
+    case "ticket_closed":
+      return { code: "ticket_closed", requestId, detail: "the ticket is closed and nothing on it changes" };
   }
 }
 

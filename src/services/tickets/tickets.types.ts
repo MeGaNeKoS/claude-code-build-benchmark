@@ -104,11 +104,18 @@ export type TicketRefusal =
   | { kind: "agents_only"; action: TicketEvent["kind"] }
   | { kind: "ticket_not_open"; status: Exclude<Ticket["status"], "open"> }
   | { kind: "ticket_not_in_progress"; status: Exclude<Ticket["status"], "in_progress"> }
-  | { kind: "not_assignee" };
+  | { kind: "not_assignee" }
+  | { kind: "customers_only"; action: "reopen" }
+  | { kind: "ticket_not_resolved"; status: Exclude<Ticket["status"], "resolved" | "closed"> }
+  | { kind: "reopen_window_passed"; windowEndedAt: number }
+  | { kind: "ticket_closed" };
 
-export type TicketEvent = { kind: "take" } | { kind: "resolve" };
+export type TicketEvent = { kind: "take" } | { kind: "resolve" } | { kind: "reopen" };
 
-export type TransitionResult = { ok: true; ticket: Ticket } | { ok: false; refusal: TicketRefusal };
+export type TransitionResult =
+  | { kind: "changed"; ticket: Ticket }
+  | { kind: "refused"; refusal: TicketRefusal }
+  | { kind: "refused_and_closed"; refusal: TicketRefusal; closed: ResolvedTicket<"closed"> };
 
 export type TransitionOutcome = "applied" | "stale";
 
@@ -129,4 +136,5 @@ export type TicketsService = {
   addComment(actor: Actor, ticketId: TicketId, input: AddCommentInput): AddCommentResult;
   takeTicket(actor: Actor, ticketId: TicketId): ChangeTicketResult;
   resolveTicket(actor: Actor, ticketId: TicketId): ChangeTicketResult;
+  reopenTicket(actor: Actor, ticketId: TicketId): ChangeTicketResult;
 };
