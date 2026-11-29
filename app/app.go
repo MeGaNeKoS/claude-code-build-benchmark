@@ -13,8 +13,10 @@ import (
 	"roombooking/infrastructure/config"
 	"roombooking/infrastructure/sqlite"
 	accountsstore "roombooking/repositories/accounts"
+	schedulingstore "roombooking/repositories/scheduling"
 	"roombooking/server/rest"
 	accountsservice "roombooking/services/accounts"
+	schedulingservice "roombooking/services/scheduling"
 )
 
 type Program struct {
@@ -31,7 +33,8 @@ func Build(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Progra
 	if err != nil {
 		return nil, errors.Join(err, db.Close())
 	}
-	handler := rest.NewHandler(rest.Dependencies{Logger: logger, Readiness: db, Now: time.Now, Location: cfg.Location, Accounts: accounts})
+	scheduling := schedulingservice.NewService(schedulingservice.ServiceConfig{Store: schedulingstore.NewStore(db), Now: time.Now})
+	handler := rest.NewHandler(rest.Dependencies{Logger: logger, Readiness: db, Now: time.Now, Location: cfg.Location, Accounts: accounts, Scheduling: scheduling})
 	return &Program{
 		Server:   rest.NewServer(cfg.Addr, handler, logger),
 		database: db,

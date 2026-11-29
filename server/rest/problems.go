@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	"roombooking/services/accounts"
+	"roombooking/services/scheduling"
 )
 
 const (
@@ -88,6 +89,24 @@ var (
 		Status: http.StatusTooManyRequests,
 		Type:   "urn:roombooking:problem:sign-in-locked",
 	}
+	Forbidden = ProblemCode{
+		Code:   "forbidden",
+		Title:  "Forbidden",
+		Status: http.StatusForbidden,
+		Type:   "urn:roombooking:problem:forbidden",
+	}
+	RoomNotFound = ProblemCode{
+		Code:   "room_not_found",
+		Title:  "Room not found",
+		Status: http.StatusNotFound,
+		Type:   "urn:roombooking:problem:room-not-found",
+	}
+	RoomNameTaken = ProblemCode{
+		Code:   "room_name_taken",
+		Title:  "Room name taken",
+		Status: http.StatusConflict,
+		Type:   "urn:roombooking:problem:room-name-taken",
+	}
 )
 
 type FieldError struct {
@@ -165,7 +184,20 @@ func toAppError(err error, requestID string) *AppError {
 	}
 	var invalidInput *accounts.InvalidInputError
 	if errors.As(err, &invalidInput) {
-		return invalidInputAppError(invalidInput)
+		return invalidFieldAppError(accountsFieldErrors(invalidInput))
+	}
+	var invalidRoom *scheduling.InvalidInputError
+	if errors.As(err, &invalidRoom) {
+		return invalidFieldAppError(schedulingFieldErrors(invalidRoom))
+	}
+	if errors.Is(err, scheduling.ErrForbidden) {
+		return NewAppError(Forbidden, "this action needs the admin account")
+	}
+	if errors.Is(err, scheduling.ErrRoomNotFound) {
+		return NewAppError(RoomNotFound, "no room matches this id")
+	}
+	if errors.Is(err, scheduling.ErrRoomNameTaken) {
+		return NewAppError(RoomNameTaken, "a room with this name already exists")
 	}
 	if errors.Is(err, accounts.ErrEmailTaken) {
 		return NewAppError(EmailTaken, "email is already registered")
@@ -183,10 +215,26 @@ func toAppError(err error, requestID string) *AppError {
 	return NewAppError(InternalError, "internal server error")
 }
 
-func invalidInputAppError(invalidInput *accounts.InvalidInputError) *AppError {
+func invalidFieldAppError(fieldErrors []FieldError) *AppError {
+	return NewAppError(InvalidField, "one or more fields are invalid", fieldErrors...)
+}
+
+func accountsFieldErrors(invalidInput *accounts.InvalidInputError) []FieldError {
 	fieldErrors := make([]FieldError, 0, len(invalidInput.Problems))
 	for _, problem := range invalidInput.Problems {
-		fieldErrors = append(fieldErrors, FieldError{Field: problem.Field, Code: invalidFieldCode, Detail: problem.Reason})
+		fieldErrors = append(fieldErrors, newFieldError(problem.Field, problem.Reason))
 	}
-	return NewAppError(InvalidField, "one or more fields are invalid", fieldErrors...)
+	return fieldErrors
+}
+
+func schedulingFieldErrors(invalidInput *scheduling.InvalidInputError) []FieldError {
+	fieldErrors := make([]FieldError, 0, len(invalidInput.Problems))
+	for _, problem := range invalidInput.Problems {
+		fieldErrors = append(fieldErrors, newFieldError(problem.Field, problem.Reason))
+	}
+	return fieldErrors
+}
+
+func newFieldError(field, reason string) FieldError {
+	return FieldError{Field: field, Code: invalidFieldCode, Detail: reason}
 }

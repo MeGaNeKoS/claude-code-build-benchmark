@@ -4,9 +4,11 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"roombooking/services/accounts"
+	"roombooking/services/scheduling"
 )
 
 const (
@@ -16,6 +18,7 @@ const (
 	getAllowHeader    = "GET, HEAD"
 	postAllowHeader   = "POST"
 	deleteAllowHeader = "DELETE"
+	roomsAllowHeader  = "GET, HEAD, POST"
 )
 
 type ReadinessProbe interface {
@@ -23,11 +26,12 @@ type ReadinessProbe interface {
 }
 
 type Dependencies struct {
-	Logger    *slog.Logger
-	Readiness ReadinessProbe
-	Now       func() time.Time
-	Location  *time.Location
-	Accounts  *accounts.Service
+	Logger     *slog.Logger
+	Readiness  ReadinessProbe
+	Now        func() time.Time
+	Location   *time.Location
+	Accounts   *accounts.Service
+	Scheduling *scheduling.Service
 }
 
 func NewHandler(deps Dependencies) http.Handler {
@@ -37,6 +41,9 @@ func NewHandler(deps Dependencies) http.Handler {
 	mux.HandleFunc("POST "+accountsPath, handleSignUp(deps.Accounts))
 	mux.HandleFunc("POST "+sessionsPath, handleSignIn(deps.Accounts, deps.Location))
 	mux.HandleFunc("DELETE "+currentSessionPath, authenticated(deps.Accounts, handleSignOut(deps.Accounts)))
+	mux.HandleFunc("POST "+roomsPath, authenticated(deps.Accounts, handleCreateRoom(deps.Scheduling)))
+	mux.HandleFunc("GET "+roomsPath, authenticated(deps.Accounts, handleListRooms(deps.Scheduling)))
+	mux.HandleFunc("GET "+roomPathPattern, authenticated(deps.Accounts, handleGetRoom(deps.Scheduling)))
 	mux.HandleFunc(unmatchedPattern, handleUnmatched)
 	return assignRequestID(logRequest(deps.Logger, deps.Now)(recoverPanic(deps.Logger)(limitBody(mux))))
 }
@@ -59,6 +66,16 @@ func allowedMethods(path string) (string, bool) {
 		return postAllowHeader, true
 	case currentSessionPath:
 		return deleteAllowHeader, true
+	case roomsPath:
+		return roomsAllowHeader, true
+	}
+	if isRoomPath(path) {
+		return getAllowHeader, true
 	}
 	return "", false
+}
+
+func isRoomPath(path string) bool {
+	id, found := strings.CutPrefix(path, roomsPath+"/")
+	return found && id != "" && !strings.Contains(id, "/")
 }
