@@ -68,22 +68,25 @@ func withoutPerRequestMembers(t *testing.T, encoded []byte) map[string]any {
 	return body
 }
 
+const timingSamplesPerPath = 3
+
 func TestSignInTakesAsLongForAnUnknownEmailAsForAWrongPassword(t *testing.T) {
 	program := testapp.New(t, testapp.Options{})
 	signUp(t, program.Server.URL, testEmail, testPassword)
+	var wrongSamples, unknownSamples []time.Duration
 
-	wrongStarted := time.Now()
-	wrong := signIn(t, program.Server.URL, testEmail, "wrong password text")
-	wrongElapsed := time.Since(wrongStarted)
-	unknownStarted := time.Now()
-	unknown := signIn(t, program.Server.URL, "zed@example.com", testPassword)
-	unknownElapsed := time.Since(unknownStarted)
-
-	if wrong.status != http.StatusUnauthorized || unknown.status != http.StatusUnauthorized {
-		t.Fatalf("statuses = %d and %d, want both %d", wrong.status, unknown.status, http.StatusUnauthorized)
+	for range timingSamplesPerPath {
+		wrong, wrongElapsed := timedSignIn(t, program.Server.URL, testEmail, wrongPassword)
+		assertUnauthorized(t, wrong, signInRefusedCode)
+		unknown, unknownElapsed := timedSignIn(t, program.Server.URL, "zed@example.com", testPassword)
+		assertUnauthorized(t, unknown, signInRefusedCode)
+		wrongSamples = append(wrongSamples, wrongElapsed)
+		unknownSamples = append(unknownSamples, unknownElapsed)
 	}
-	if unknownElapsed < wrongElapsed/2 {
-		t.Errorf("unknown email took %s, wrong password took %s; the unknown email must take at least half as long", unknownElapsed, wrongElapsed)
+
+	fastestWrong, fastestUnknown := fastestOf(wrongSamples), fastestOf(unknownSamples)
+	if fastestUnknown < fastestWrong/2 {
+		t.Errorf("fastest unknown email took %s, fastest wrong password took %s; the unknown email must take at least half as long", fastestUnknown, fastestWrong)
 	}
 }
 

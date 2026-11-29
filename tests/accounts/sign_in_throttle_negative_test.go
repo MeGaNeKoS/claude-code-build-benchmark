@@ -78,17 +78,24 @@ func TestSignInRefusesWithoutCountingItsOwnAttempt(t *testing.T) {
 func TestSignInRefusesThrottledAttemptsFasterThanAWrongPasswordCosts(t *testing.T) {
 	program := testapp.New(t, testapp.Options{})
 	signUp(t, program.Server.URL, testEmail, testPassword)
-	wrongPasswordReply, wrongPasswordTook := timedWrongPasswordSignIn(t, program.Server.URL, testEmail)
-	assertUnauthorized(t, wrongPasswordReply, signInRefusedCode)
-	failSignIns(t, program, testEmail, 4, 0)
-
-	refused, refusedTook := timedWrongPasswordSignIn(t, program.Server.URL, testEmail)
-
-	if refused.status != http.StatusTooManyRequests {
-		t.Fatalf("sixth attempt status = %d, want %d; body %s", refused.status, http.StatusTooManyRequests, refused.body)
+	var wrongSamples []time.Duration
+	for range timingSamplesPerPath {
+		wrong, took := timedSignIn(t, program.Server.URL, testEmail, wrongPassword)
+		assertUnauthorized(t, wrong, signInRefusedCode)
+		wrongSamples = append(wrongSamples, took)
 	}
-	if refusedTook*2 >= wrongPasswordTook {
-		t.Errorf("throttled attempt took %s, want under half of the wrong password's %s", refusedTook, wrongPasswordTook)
+	failSignIns(t, program, testEmail, throttleFailureLimit-timingSamplesPerPath, 0)
+	var refusedSamples []time.Duration
+	for range timingSamplesPerPath {
+		refused, took := timedSignIn(t, program.Server.URL, testEmail, wrongPassword)
+		if refused.status != http.StatusTooManyRequests {
+			t.Fatalf("throttled attempt status = %d, want %d; body %s", refused.status, http.StatusTooManyRequests, refused.body)
+		}
+		refusedSamples = append(refusedSamples, took)
+	}
+
+	if fastestOf(refusedSamples)*2 >= fastestOf(wrongSamples) {
+		t.Errorf("fastest throttled attempt took %s, want under half of the fastest wrong password's %s", fastestOf(refusedSamples), fastestOf(wrongSamples))
 	}
 }
 

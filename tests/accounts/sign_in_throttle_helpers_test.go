@@ -14,6 +14,7 @@ const (
 	throttledCode             = "too_many_attempts"
 	retryAfterHeader          = "Retry-After"
 	retryAfterFromFourMinutes = "660"
+	throttleFailureLimit      = 5
 )
 
 func failSignIns(t testing.TB, program *testapp.Program, email string, count int, spacing time.Duration) {
@@ -27,11 +28,19 @@ func failSignIns(t testing.TB, program *testapp.Program, email string, count int
 	}
 }
 
-func timedWrongPasswordSignIn(t testing.TB, serverURL, email string) (reply, time.Duration) {
+func timedSignIn(t testing.TB, serverURL, email, password string) (reply, time.Duration) {
 	t.Helper()
 	started := time.Now()
-	got := signIn(t, serverURL, email, wrongPassword)
+	got := signIn(t, serverURL, email, password)
 	return got, time.Since(started)
+}
+
+func fastestOf(samples []time.Duration) time.Duration {
+	fastest := samples[0]
+	for _, sample := range samples[1:] {
+		fastest = min(fastest, sample)
+	}
+	return fastest
 }
 
 func storedSignInFailures(t testing.TB, databasePath, email string) []time.Time {
