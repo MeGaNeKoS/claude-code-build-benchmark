@@ -107,6 +107,42 @@ var (
 		Status: http.StatusConflict,
 		Type:   "urn:roombooking:problem:room-name-taken",
 	}
+	SlotNotOnGrid = ProblemCode{
+		Code:   "slot_not_on_grid",
+		Title:  "Slot not on grid",
+		Status: http.StatusUnprocessableEntity,
+		Type:   "urn:roombooking:problem:slot-not-on-grid",
+	}
+	SlotStarted = ProblemCode{
+		Code:   "slot_started",
+		Title:  "Slot started",
+		Status: http.StatusUnprocessableEntity,
+		Type:   "urn:roombooking:problem:slot-started",
+	}
+	SlotBeyondHorizon = ProblemCode{
+		Code:   "slot_beyond_horizon",
+		Title:  "Slot beyond horizon",
+		Status: http.StatusUnprocessableEntity,
+		Type:   "urn:roombooking:problem:slot-beyond-horizon",
+	}
+	OutsideOpeningHours = ProblemCode{
+		Code:   "outside_opening_hours",
+		Title:  "Outside opening hours",
+		Status: http.StatusUnprocessableEntity,
+		Type:   "urn:roombooking:problem:outside-opening-hours",
+	}
+	AlreadyBookedThatHour = ProblemCode{
+		Code:   "already_booked_that_hour",
+		Title:  "Already booked that hour",
+		Status: http.StatusConflict,
+		Type:   "urn:roombooking:problem:already-booked-that-hour",
+	}
+	SlotFull = ProblemCode{
+		Code:   "slot_full",
+		Title:  "Slot full",
+		Status: http.StatusConflict,
+		Type:   "urn:roombooking:problem:slot-full",
+	}
 )
 
 type FieldError struct {
@@ -190,14 +226,8 @@ func toAppError(err error, requestID string) *AppError {
 	if errors.As(err, &invalidRoom) {
 		return invalidFieldAppError(schedulingFieldErrors(invalidRoom))
 	}
-	if errors.Is(err, scheduling.ErrForbidden) {
-		return NewAppError(Forbidden, "this action needs the admin account")
-	}
-	if errors.Is(err, scheduling.ErrRoomNotFound) {
-		return NewAppError(RoomNotFound, "no room matches this id")
-	}
-	if errors.Is(err, scheduling.ErrRoomNameTaken) {
-		return NewAppError(RoomNameTaken, "a room with this name already exists")
+	if schedulingError := schedulingAppError(err); schedulingError != nil {
+		return schedulingError
 	}
 	if errors.Is(err, accounts.ErrEmailTaken) {
 		return NewAppError(EmailTaken, "email is already registered")
@@ -213,6 +243,30 @@ func toAppError(err error, requestID string) *AppError {
 	}
 	slog.Error("unhandled error", "request_id", requestID, "error", err)
 	return NewAppError(InternalError, "internal server error")
+}
+
+func schedulingAppError(err error) *AppError {
+	switch {
+	case errors.Is(err, scheduling.ErrForbidden):
+		return NewAppError(Forbidden, "this action needs the admin account")
+	case errors.Is(err, scheduling.ErrRoomNotFound):
+		return NewAppError(RoomNotFound, "no room matches this id")
+	case errors.Is(err, scheduling.ErrRoomNameTaken):
+		return NewAppError(RoomNameTaken, "a room with this name already exists")
+	case errors.Is(err, scheduling.ErrSlotNotOnGrid):
+		return NewAppError(SlotNotOnGrid, "a slot starts on a whole hour in the system time zone")
+	case errors.Is(err, scheduling.ErrSlotStarted):
+		return NewAppError(SlotStarted, "this slot has already started")
+	case errors.Is(err, scheduling.ErrSlotBeyondHorizon):
+		return NewAppError(SlotBeyondHorizon, "a slot can be booked at most 30 days ahead")
+	case errors.Is(err, scheduling.ErrOutsideOpeningHours):
+		return NewAppError(OutsideOpeningHours, "the room is closed at this hour")
+	case errors.Is(err, scheduling.ErrAlreadyBookedThatHour):
+		return NewAppError(AlreadyBookedThatHour, "you already hold a booking at this hour")
+	case errors.Is(err, scheduling.ErrSlotFull):
+		return NewAppError(SlotFull, "this slot has no seats left")
+	}
+	return nil
 }
 
 func invalidFieldAppError(fieldErrors []FieldError) *AppError {

@@ -33,7 +33,7 @@ func Build(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Progra
 	if err != nil {
 		return nil, errors.Join(err, db.Close())
 	}
-	scheduling := schedulingservice.NewService(schedulingservice.ServiceConfig{Store: schedulingstore.NewStore(db), Now: time.Now})
+	scheduling := schedulingservice.NewService(schedulingservice.ServiceConfig{Store: schedulingstore.NewStore(db), Now: time.Now, Location: cfg.Location})
 	handler := rest.NewHandler(rest.Dependencies{Logger: logger, Readiness: db, Now: time.Now, Location: cfg.Location, Accounts: accounts, Scheduling: scheduling})
 	return &Program{
 		Server:   rest.NewServer(cfg.Addr, handler, logger),

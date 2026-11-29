@@ -103,8 +103,16 @@ func (s *Store) ListRooms(ctx context.Context) (rooms []scheduling.Room, err err
 	return collectRooms(rows)
 }
 
-func (s *Store) FindRoom(ctx context.Context, id scheduling.RoomID) (room scheduling.Room, err error) {
-	rows, err := s.db.QueryContext(ctx, findRoomSQL, int64(id))
+func (s *Store) FindRoom(ctx context.Context, id scheduling.RoomID) (scheduling.Room, error) {
+	return findRoom(ctx, s.db, id)
+}
+
+type queryer interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+}
+
+func findRoom(ctx context.Context, db queryer, id scheduling.RoomID) (room scheduling.Room, err error) {
+	rows, err := db.QueryContext(ctx, findRoomSQL, int64(id))
 	if err != nil {
 		return scheduling.Room{}, err
 	}

@@ -40,7 +40,7 @@ func handleSignIn(service *accounts.Service, location *time.Location) http.Handl
 		}
 		writeJSON(w, r, http.StatusCreated, sessionResponse{
 			Token:     session.Token.Value(),
-			ExpiresAt: session.ExpiresAt.In(location).Format(time.RFC3339),
+			ExpiresAt: formatTimestamp(session.ExpiresAt, location),
 		})
 	}
 }

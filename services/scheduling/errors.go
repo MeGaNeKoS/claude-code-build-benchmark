@@ -9,6 +9,13 @@ var (
 	ErrForbidden     = errors.New("forbidden")
 	ErrRoomNotFound  = errors.New("room not found")
 	ErrRoomNameTaken = errors.New("room name taken")
+
+	ErrSlotNotOnGrid         = errors.New("slot not on grid")
+	ErrSlotStarted           = errors.New("slot started")
+	ErrSlotBeyondHorizon     = errors.New("slot beyond horizon")
+	ErrOutsideOpeningHours   = errors.New("outside opening hours")
+	ErrAlreadyBookedThatHour = errors.New("already booked that hour")
+	ErrSlotFull              = errors.New("slot full")
 )
 
 type FieldProblem struct {

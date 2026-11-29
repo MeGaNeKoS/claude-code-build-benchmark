@@ -1,0 +1,52 @@
+package scheduling
+
+import "time"
+
+const (
+	slotLength         = time.Hour
+	bookingHorizonDays = 30
+)
+
+type SlotStart struct {
+	at time.Time
+}
+
+func (s SlotStart) Time() time.Time {
+	return s.at
+}
+
+func (s SlotStart) End() time.Time {
+	return s.at.Add(slotLength)
+}
+
+func parseSlotStart(raw time.Time, location *time.Location) (SlotStart, error) {
+	local := raw.In(location)
+	if local.Minute() != 0 || local.Second() != 0 || local.Nanosecond() != 0 {
+		return SlotStart{}, ErrSlotNotOnGrid
+	}
+	return SlotStart{at: raw.UTC()}, nil
+}
+
+func checkSlotTiming(slot SlotStart, now time.Time, location *time.Location) error {
+	if !slot.at.After(now) {
+		return ErrSlotStarted
+	}
+	horizon := now.In(location).AddDate(0, 0, bookingHorizonDays)
+	if slot.at.After(horizon) {
+		return ErrSlotBeyondHorizon
+	}
+	return nil
+}
+
+func isWithinOpeningHours(hours OpeningHours, slot SlotStart, location *time.Location) bool {
+	local := slot.at.In(location)
+	hourRange, open := hours[local.Weekday()]
+	if !open {
+		return false
+	}
+	return local.Hour() >= hourRange.Open && local.Hour() < hourRange.Close
+}
+
+func hasFreeSeat(confirmed int, capacity Capacity) bool {
+	return confirmed < int(capacity)
+}
