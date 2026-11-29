@@ -1,5 +1,6 @@
 import type { Actor } from "../accounts/accounts.types.js";
 import type { Clock } from "../../pkg/clock/clock.js";
+import { canSeeTicket } from "./tickets.rules.js";
 import type {
   ListTicketsRequest,
   ListTicketsResult,
@@ -11,6 +12,7 @@ import type {
   TicketPosition,
   TicketsService,
   TicketStore,
+  ViewTicketResult,
 } from "./tickets.types.js";
 
 export type TicketsDependencies = {
@@ -23,7 +25,16 @@ export function createTicketsService(deps: TicketsDependencies): TicketsService 
   return {
     openTicket: (actor, input) => openTicket(deps, actor, input),
     listTickets: (actor, request) => listTickets(deps, actor, request),
+    viewTicket: (actor, ticketId) => viewTicket(deps, actor, ticketId),
   };
+}
+
+function viewTicket(deps: TicketsDependencies, actor: Actor, ticketId: TicketId): ViewTicketResult {
+  const ticket = deps.tickets.findTicket(ticketId);
+  if (ticket === undefined || !canSeeTicket(actor, ticket)) {
+    return { ok: false, error: { kind: "ticket_not_found" } };
+  }
+  return { ok: true, ticket, comments: deps.tickets.listComments(ticket.id) };
 }
 
 function listTickets(deps: TicketsDependencies, actor: Actor, request: ListTicketsRequest): ListTicketsResult {

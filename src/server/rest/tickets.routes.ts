@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { AccountsService } from "../../services/accounts/accounts.types.js";
 import { parseDescription, parsePageSize, parseTitle } from "../../services/tickets/tickets.rules.js";
 import type {
+  Comment,
   ListTicketsRequest,
   OpenTicketInput,
   PageSize,
@@ -10,6 +11,7 @@ import type {
   TicketPosition,
   TicketsError,
   TicketsService,
+  ViewTicketError,
 } from "../../services/tickets/tickets.types.js";
 import { actorOf, requireActor } from "./authentication.js";
 import { decodeField, invalidRequestProblem, notStringError, type FieldResult } from "./field.decoding.js";
@@ -17,8 +19,10 @@ import { decodeCursor, encodeCursor } from "./tickets.cursor.js";
 import { NOT_OBJECT_BODY_ERROR, writeProblem, type FieldError, type ProblemRequest } from "./problem.js";
 
 const TICKETS_PATH = "/tickets";
+const TICKET_PATH = "/tickets/:id";
 const CREATED_STATUS = 201;
 const OK_STATUS = 200;
+const TICKET_NOT_FOUND_DETAIL = "no ticket matches this id";
 
 const ticketBodyObject = z.object({ title: z.unknown().optional(), description: z.unknown().optional() });
 const listQueryObject = z.object({ limit: z.unknown().optional(), cursor: z.unknown().optional() });
@@ -38,6 +42,15 @@ type TicketSummaryBody = {
   resolvedAt: string | null;
 };
 
+type CommentBody = {
+  id: string;
+  ticketId: string;
+  authorId: string;
+  authorRole: Comment["authorRole"];
+  body: string;
+  createdAt: string;
+};
+
 export function registerTicketRoutes(
   app: FastifyInstance,
   accounts: AccountsService,
@@ -52,7 +65,15 @@ export function registerTicketRoutes(
     if (!result.ok) {
       return writeProblem(reply, problemForTicketsError(result.error, request.id));
     }
-    return reply.code(CREATED_STATUS).send(ticketDetail(result.ticket));
+    return reply.code(CREATED_STATUS).send(ticketDetail(result.ticket, []));
+  });
+
+  app.get<{ Params: { id: string } }>(TICKET_PATH, { onRequest: requireActor(accounts) }, async (request, reply) => {
+    const result = tickets.viewTicket(actorOf(request), request.params.id);
+    if (!result.ok) {
+      return writeProblem(reply, problemForViewError(result.error, request.id));
+    }
+    return reply.code(OK_STATUS).send(ticketDetail(result.ticket, result.comments));
   });
 
   app.get(TICKETS_PATH, { onRequest: requireActor(accounts) }, async (request, reply) => {
@@ -144,6 +165,13 @@ function problemForTicketsError(error: TicketsError, requestId: string): Problem
   }
 }
 
+function problemForViewError(error: ViewTicketError, requestId: string): ProblemRequest {
+  switch (error.kind) {
+    case "ticket_not_found":
+      return { code: "not_found", requestId, detail: TICKET_NOT_FOUND_DETAIL };
+  }
+}
+
 function ticketSummary(ticket: Ticket): TicketSummaryBody {
   return {
     id: ticket.id,
@@ -158,6 +186,17 @@ function ticketSummary(ticket: Ticket): TicketSummaryBody {
   };
 }
 
-function ticketDetail(ticket: Ticket): TicketSummaryBody & { comments: [] } {
-  return { ...ticketSummary(ticket), comments: [] };
+function ticketDetail(ticket: Ticket, comments: Comment[]): TicketSummaryBody & { comments: CommentBody[] } {
+  return { ...ticketSummary(ticket), comments: comments.map(commentBody) };
+}
+
+function commentBody(comment: Comment): CommentBody {
+  return {
+    id: comment.id,
+    ticketId: comment.ticketId,
+    authorId: comment.authorId,
+    authorRole: comment.authorRole,
+    body: comment.body,
+    createdAt: new Date(comment.createdAt).toISOString(),
+  };
 }

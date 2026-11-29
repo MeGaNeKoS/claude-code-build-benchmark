@@ -1,4 +1,4 @@
-import type { Actor, UserId } from "../accounts/accounts.types.js";
+import type { Actor, Role, UserId } from "../accounts/accounts.types.js";
 
 export type TicketId = string;
 
@@ -53,9 +53,22 @@ export type TicketPage = {
   more: boolean;
 };
 
+export type CommentId = string;
+
+export type Comment = {
+  id: CommentId;
+  ticketId: TicketId;
+  authorId: UserId;
+  authorRole: Role;
+  body: string;
+  createdAt: number;
+};
+
 export type TicketStore = {
   insertTicket(ticket: Ticket): void;
   listPage(query: TicketPageQuery): TicketPage;
+  findTicket(id: TicketId): Ticket | undefined;
+  listComments(ticketId: TicketId): Comment[];
 };
 
 export type ListTicketsRequest = {
@@ -77,7 +90,14 @@ export type TicketsError = { kind: "customers_only" };
 
 export type OpenTicketResult = { ok: true; ticket: OpenTicket } | { ok: false; error: TicketsError };
 
+export type ViewTicketError = { kind: "ticket_not_found" };
+
+export type ViewTicketResult =
+  | { ok: true; ticket: Ticket; comments: Comment[] }
+  | { ok: false; error: ViewTicketError };
+
 export type TicketsService = {
   openTicket(actor: Actor, input: OpenTicketInput): OpenTicketResult;
   listTickets(actor: Actor, request: ListTicketsRequest): ListTicketsResult;
+  viewTicket(actor: Actor, ticketId: TicketId): ViewTicketResult;
 };

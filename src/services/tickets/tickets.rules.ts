@@ -1,6 +1,6 @@
 import { characterCount } from "../accounts/accounts.rules.js";
-import type { RuleViolation } from "../accounts/accounts.types.js";
-import type { Description, PageSize, Title } from "./tickets.types.js";
+import type { Actor, RuleViolation } from "../accounts/accounts.types.js";
+import type { Description, PageSize, Ticket, Title } from "./tickets.types.js";
 
 const TITLE_MAX_CHARACTERS = 200;
 const DESCRIPTION_MAX_CHARACTERS = 10_000;
@@ -21,6 +21,10 @@ export function parsePageSize(raw: string | undefined): PageSize | RuleViolation
     return { code: "out_of_range", detail: `limit must be from ${PAGE_SIZE_MIN} to ${PAGE_SIZE_MAX}` };
   }
   return size as PageSize;
+}
+
+export function canSeeTicket(actor: Actor, ticket: Ticket): boolean {
+  return actor.role === "agent" || ticket.ownerId === actor.userId;
 }
 
 export function parseTitle(raw: string): Title | RuleViolation {

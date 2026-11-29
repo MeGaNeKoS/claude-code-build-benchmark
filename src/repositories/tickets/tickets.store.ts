@@ -1,8 +1,10 @@
 import type { DatabaseConnection } from "../../infrastructure/database/database.js";
-import type { UserId } from "../../services/accounts/accounts.types.js";
+import type { Role, UserId } from "../../services/accounts/accounts.types.js";
 import type {
+  Comment,
   Description,
   Ticket,
+  TicketId,
   TicketPageQuery,
   TicketStore,
   Title,
@@ -10,7 +12,17 @@ import type {
 
 const TICKET_COLUMNS =
   "id, owner_id, title, description, status, assignee_id, resolved_at, created_at, updated_at";
+const COMMENT_COLUMNS = "id, ticket_id, author_id, author_role, body, created_at";
 const LOOKAHEAD_ROWS = 1;
+
+type CommentRow = {
+  id: string;
+  ticket_id: TicketId;
+  author_id: UserId;
+  author_role: string;
+  body: string;
+  created_at: number;
+};
 
 type TicketRow = {
   id: string;
@@ -30,7 +42,19 @@ export function createTicketsStore(db: DatabaseConnection): TicketStore {
   const insertTicketStatement = db.prepare(
     "INSERT INTO tickets (id, owner_id, title, description, status, assignee_id, resolved_at, created_at, updated_at) VALUES (@id, @ownerId, @title, @description, @status, @assigneeId, @resolvedAt, @createdAt, @updatedAt)",
   );
+  const findTicketStatement = db.prepare<{ id: TicketId }, TicketRow>(
+    `SELECT ${TICKET_COLUMNS} FROM tickets WHERE id = @id`,
+  );
+  const listCommentsStatement = db.prepare<{ ticketId: TicketId }, CommentRow>(
+    `SELECT ${COMMENT_COLUMNS} FROM comments WHERE ticket_id = @ticketId ORDER BY created_at ASC, id ASC`,
+  );
   return {
+    findTicket: (id: TicketId) => {
+      const row = findTicketStatement.get({ id });
+      return row === undefined ? undefined : ticketFromRow(row);
+    },
+    listComments: (ticketId: TicketId) =>
+      listCommentsStatement.all({ ticketId }).map(commentFromRow),
     insertTicket: (ticket: Ticket) => {
       insertTicketStatement.run({
         id: ticket.id,
@@ -113,5 +137,26 @@ function ticketVariantFromRow(row: TicketRow): Ticket | undefined {
       return assigneeId !== null && resolvedAt !== null
         ? { ...shared, status: "closed", assigneeId, resolvedAt }
         : undefined;
+  }
+}
+
+function commentFromRow(row: CommentRow): Comment {
+  return {
+    id: row.id,
+    ticketId: row.ticket_id,
+    authorId: row.author_id,
+    authorRole: roleFromRow(row.author_role),
+    body: row.body,
+    createdAt: row.created_at,
+  };
+}
+
+function roleFromRow(value: string): Role {
+  switch (value) {
+    case "customer":
+    case "agent":
+      return value;
+    default:
+      throw new Error(`stored author role ${value} is not a known role`);
   }
 }
