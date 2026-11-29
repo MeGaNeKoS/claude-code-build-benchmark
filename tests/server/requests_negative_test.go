@@ -37,6 +37,7 @@ type unmatchedRequestRow struct {
 }
 
 func TestUnmatchedRequestsAnswerProblems(t *testing.T) {
+	t.Parallel()
 	rows := []unmatchedRequestRow{
 		{name: "unknown path", method: http.MethodGet, path: "/no-such-route", status: http.StatusNotFound, code: problemNotFound},
 		{name: "wrong method on known path", method: http.MethodPost, path: "/healthz", status: http.StatusMethodNotAllowed, code: problemMethodNotAllow, allowMatch: http.MethodGet},
@@ -45,6 +46,7 @@ func TestUnmatchedRequestsAnswerProblems(t *testing.T) {
 
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
 			got := send(t, row.method, program.Server.URL+row.path)
 
 			if got.status != row.status {
@@ -62,6 +64,7 @@ func TestUnmatchedRequestsAnswerProblems(t *testing.T) {
 }
 
 func TestDeclaredOversizedBodyAnswers413WhileBodyIsOpen(t *testing.T) {
+	t.Parallel()
 	program := testapp.New(t, testapp.Options{})
 	ctx, cancel := context.WithTimeout(context.Background(), observationLimit)
 	defer cancel()
@@ -104,6 +107,7 @@ func TestDeclaredOversizedBodyAnswers413WhileBodyIsOpen(t *testing.T) {
 }
 
 func TestHeaderlessConnectionIsClosedWithinReadHeaderTimeout(t *testing.T) {
+	t.Parallel()
 	program := testapp.New(t, testapp.Options{})
 	server := rest.NewServer(program.App.Handler(), slog.New(slog.NewJSONHandler(io.Discard, nil)))
 	listener, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", validListenAddress)

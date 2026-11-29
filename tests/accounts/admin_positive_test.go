@@ -8,6 +8,7 @@ import (
 )
 
 func TestConfiguredAdminSignsInAndIsAdmin(t *testing.T) {
+	t.Parallel()
 	program := testapp.New(t, testapp.Options{AdminEmail: adminEmail, AdminPassword: adminPassword})
 
 	got := signIn(t, program.Server.URL, adminEmail, adminPassword)
@@ -21,6 +22,7 @@ func TestConfiguredAdminSignsInAndIsAdmin(t *testing.T) {
 }
 
 func TestRestartWithANewAdminPasswordReplacesTheOldOne(t *testing.T) {
+	t.Parallel()
 	first := testapp.New(t, testapp.Options{AdminEmail: adminEmail, AdminPassword: adminPassword})
 	second := testapp.New(t, testapp.Options{
 		DatabasePath:  first.DatabasePath,
@@ -36,6 +38,7 @@ func TestRestartWithANewAdminPasswordReplacesTheOldOne(t *testing.T) {
 }
 
 func TestRestartWithANewAdminEmailMovesTheAdminRole(t *testing.T) {
+	t.Parallel()
 	first := testapp.New(t, testapp.Options{AdminEmail: adminEmail, AdminPassword: adminPassword})
 	oldToken := issuedToken(t, first.Server.URL, adminEmail, adminPassword)
 	second := testapp.New(t, testapp.Options{
@@ -58,6 +61,7 @@ func TestRestartWithANewAdminEmailMovesTheAdminRole(t *testing.T) {
 }
 
 func TestMemberWhoseEmailIsTheConfiguredAdminEmailIsPromoted(t *testing.T) {
+	t.Parallel()
 	first := testapp.New(t, testapp.Options{})
 	signUp(t, first.Server.URL, testEmail, testPassword)
 	second := testapp.New(t, testapp.Options{

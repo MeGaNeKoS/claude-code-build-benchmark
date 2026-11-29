@@ -11,6 +11,7 @@ import (
 const exitCodeInvalidConfiguration = 1
 
 func TestStartupRefusesInvalidConfiguration(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name      string
 		change    func(vars map[string]string)
@@ -80,6 +81,7 @@ func TestStartupRefusesInvalidConfiguration(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			vars := environmentFor(t)
 			tc.change(vars)
 

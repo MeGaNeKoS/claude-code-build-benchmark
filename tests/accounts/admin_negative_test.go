@@ -8,6 +8,7 @@ import (
 )
 
 func TestSignUpWithTheConfiguredAdminEmailIsEmailTaken(t *testing.T) {
+	t.Parallel()
 	program := testapp.New(t, testapp.Options{AdminEmail: adminEmail, AdminPassword: adminPassword})
 
 	got := postSignUp(t, program.Server.URL, signUpBody(t, adminEmail, "any valid password"))

@@ -22,6 +22,7 @@ const (
 )
 
 func TestSignUpAnswersCreatedMemberAccount(t *testing.T) {
+	t.Parallel()
 	program := testapp.New(t, testapp.Options{})
 
 	got := postSignUp(t, program.Server.URL, signUpBody(t, "ann@example.com", "correct horse battery"))
@@ -36,6 +37,7 @@ func TestSignUpAnswersCreatedMemberAccount(t *testing.T) {
 }
 
 func TestSignUpAnswersNormalizedEmail(t *testing.T) {
+	t.Parallel()
 	program := testapp.New(t, testapp.Options{})
 
 	got := postSignUp(t, program.Server.URL, signUpBody(t, " Ann@Example.COM ", "correct horse battery"))
@@ -49,6 +51,7 @@ func TestSignUpAnswersNormalizedEmail(t *testing.T) {
 }
 
 func TestSignUpAcceptsPasswordsAtAndInsideTheLimits(t *testing.T) {
+	t.Parallel()
 	rows := []struct {
 		name     string
 		password string
@@ -61,6 +64,7 @@ func TestSignUpAcceptsPasswordsAtAndInsideTheLimits(t *testing.T) {
 
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
 			program := testapp.New(t, testapp.Options{})
 
 			got := postSignUp(t, program.Server.URL, signUpBody(t, "ann@example.com", row.password))
@@ -73,6 +77,7 @@ func TestSignUpAcceptsPasswordsAtAndInsideTheLimits(t *testing.T) {
 }
 
 func TestSignUpStoresPBKDF2HashNeverThePassword(t *testing.T) {
+	t.Parallel()
 	const password = "correct horse battery"
 	program := testapp.New(t, testapp.Options{})
 	got := postSignUp(t, program.Server.URL, signUpBody(t, "ann@example.com", password))

@@ -9,6 +9,7 @@ import (
 )
 
 func TestSignInAcceptsTheCorrectPasswordExactlyWhenTheOldestFailureIsFifteenMinutesOld(t *testing.T) {
+	t.Parallel()
 	program := testapp.New(t, testapp.Options{})
 	signUp(t, program.Server.URL, testEmail, testPassword)
 	failSignIns(t, program, testEmail, 5, time.Minute)
@@ -27,6 +28,7 @@ func TestSignInAcceptsTheCorrectPasswordExactlyWhenTheOldestFailureIsFifteenMinu
 }
 
 func TestSignInAcceptsFailuresSpreadSoNoFifteenMinuteWindowHoldsFive(t *testing.T) {
+	t.Parallel()
 	program := testapp.New(t, testapp.Options{})
 	signUp(t, program.Server.URL, testEmail, testPassword)
 	failSignIns(t, program, testEmail, 5, 4*time.Minute)
@@ -39,6 +41,7 @@ func TestSignInAcceptsFailuresSpreadSoNoFifteenMinuteWindowHoldsFive(t *testing.
 }
 
 func TestSignInClearsTheFailuresOfAnEmailAfterASuccess(t *testing.T) {
+	t.Parallel()
 	program := testapp.New(t, testapp.Options{})
 	signUp(t, program.Server.URL, testEmail, testPassword)
 	failSignIns(t, program, testEmail, 4, 0)
@@ -55,6 +58,7 @@ func TestSignInClearsTheFailuresOfAnEmailAfterASuccess(t *testing.T) {
 }
 
 func TestSignInDoesNotLetFailuresForOneEmailBlockAnother(t *testing.T) {
+	t.Parallel()
 	const otherEmail = "bob@example.com"
 	program := testapp.New(t, testapp.Options{})
 	signUp(t, program.Server.URL, testEmail, testPassword)
@@ -69,6 +73,7 @@ func TestSignInDoesNotLetFailuresForOneEmailBlockAnother(t *testing.T) {
 }
 
 func TestSignInPrunesFailuresOlderThanFifteenMinutesWhenAnotherFailureIsRecorded(t *testing.T) {
+	t.Parallel()
 	program := testapp.New(t, testapp.Options{})
 	signUp(t, program.Server.URL, testEmail, testPassword)
 	failSignIns(t, program, testEmail, 5, 4*time.Minute)

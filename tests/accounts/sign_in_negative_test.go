@@ -20,6 +20,7 @@ const (
 )
 
 func TestSignInRefusesWrongPasswordUnknownEmailAndMalformedEmailAlike(t *testing.T) {
+	t.Parallel()
 	rows := []struct {
 		name     string
 		email    string
@@ -34,27 +35,25 @@ func TestSignInRefusesWrongPasswordUnknownEmailAndMalformedEmailAlike(t *testing
 	var baseline map[string]any
 
 	for _, row := range rows {
-		t.Run(row.name, func(t *testing.T) {
-			got := signIn(t, program.Server.URL, row.email, row.password)
+		got := signIn(t, program.Server.URL, row.email, row.password)
 
-			if got.status != http.StatusUnauthorized {
-				t.Fatalf("status = %d, want %d; body %s", got.status, http.StatusUnauthorized, got.body)
-			}
-			if challenge := got.header.Get("WWW-Authenticate"); challenge != bearerChallengeHeader {
-				t.Errorf("WWW-Authenticate = %q, want %q", challenge, bearerChallengeHeader)
-			}
-			if code := decodeProblem(t, got).Code; code != signInRefusedCode {
-				t.Errorf("code = %q, want %s", code, signInRefusedCode)
-			}
-			body := withoutPerRequestMembers(t, got.body)
-			if baseline == nil {
-				baseline = body
-				return
-			}
-			if !reflect.DeepEqual(body, baseline) {
-				t.Errorf("body = %v, want %v", body, baseline)
-			}
-		})
+		if got.status != http.StatusUnauthorized {
+			t.Fatalf("%s: status = %d, want %d; body %s", row.name, got.status, http.StatusUnauthorized, got.body)
+		}
+		if challenge := got.header.Get("WWW-Authenticate"); challenge != bearerChallengeHeader {
+			t.Errorf("%s: WWW-Authenticate = %q, want %q", row.name, challenge, bearerChallengeHeader)
+		}
+		if code := decodeProblem(t, got).Code; code != signInRefusedCode {
+			t.Errorf("%s: code = %q, want %s", row.name, code, signInRefusedCode)
+		}
+		body := withoutPerRequestMembers(t, got.body)
+		if baseline == nil {
+			baseline = body
+			continue
+		}
+		if !reflect.DeepEqual(body, baseline) {
+			t.Errorf("%s: body = %v, want %v", row.name, body, baseline)
+		}
 	}
 }
 
@@ -89,6 +88,7 @@ func TestSignInTakesAsLongForAnUnknownEmailAsForAWrongPassword(t *testing.T) {
 }
 
 func TestMeRefusesMissingOrInvalidAuthorization(t *testing.T) {
+	t.Parallel()
 	rows := []struct {
 		name          string
 		authorization string
@@ -102,6 +102,7 @@ func TestMeRefusesMissingOrInvalidAuthorization(t *testing.T) {
 	}
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
 			program := testapp.New(t, testapp.Options{})
 
 			got := getMe(t, program.Server.URL, row.authorization)
@@ -112,6 +113,7 @@ func TestMeRefusesMissingOrInvalidAuthorization(t *testing.T) {
 }
 
 func TestMeRefusesATokenOnlyAfterItsLifetime(t *testing.T) {
+	t.Parallel()
 	rows := []struct {
 		name      string
 		elapsed   time.Duration
@@ -122,6 +124,7 @@ func TestMeRefusesATokenOnlyAfterItsLifetime(t *testing.T) {
 	}
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
 			program := testapp.New(t, testapp.Options{})
 			signUp(t, program.Server.URL, testEmail, testPassword)
 			token := issuedToken(t, program.Server.URL, testEmail, testPassword)
@@ -140,6 +143,7 @@ func TestMeRefusesATokenOnlyAfterItsLifetime(t *testing.T) {
 }
 
 func TestSignOutRefusesAMissingOrUnknownToken(t *testing.T) {
+	t.Parallel()
 	rows := []struct {
 		name          string
 		authorization string
@@ -150,6 +154,7 @@ func TestSignOutRefusesAMissingOrUnknownToken(t *testing.T) {
 	}
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
 			program := testapp.New(t, testapp.Options{})
 
 			got := signOut(t, program.Server.URL, row.authorization)

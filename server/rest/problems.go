@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"roombooking/services/accounts"
+	"roombooking/services/booking"
 )
 
 const (
@@ -32,6 +33,9 @@ const (
 	authorizationRequiredDetail = "the request needs a bearer token"
 	authorizationInvalidDetail  = "the bearer token is unknown, expired, or signed out"
 	tooManyAttemptsDetail       = "too many failed sign ins for this email, retry later"
+	adminOnlyDetail             = "only an admin may do this"
+	roomNotFoundDetail          = "no live room has this id"
+	roomNameTakenDetail         = "a live room already has this name"
 )
 
 type problemCode struct {
@@ -53,6 +57,9 @@ var (
 	authorizationRequired = problemCode{code: "authorization_required", title: "Authorization required", status: http.StatusUnauthorized}
 	authorizationInvalid  = problemCode{code: "authorization_invalid", title: "Authorization invalid", status: http.StatusUnauthorized}
 	tooManyAttempts       = problemCode{code: "too_many_attempts", title: "Too many attempts", status: http.StatusTooManyRequests}
+	adminOnly             = problemCode{code: "admin_only", title: "Admin only", status: http.StatusForbidden}
+	roomNotFound          = problemCode{code: "room_not_found", title: "Room not found", status: http.StatusNotFound}
+	roomNameTaken         = problemCode{code: "room_name_taken", title: "Room name taken", status: http.StatusConflict}
 )
 
 func (c problemCode) typeURI() string {
@@ -119,10 +126,31 @@ func toProblem(err error) *problemError {
 		problem.retryAfter = refused.RetryAfter
 		return problem
 	}
+	var bookingValidation *booking.ValidationError
+	if errors.As(err, &bookingValidation) {
+		return newProblem(validationFailed, validationFailedDetail, bookingFieldErrorsFrom(bookingValidation.Fields)...)
+	}
+	if errors.Is(err, booking.ErrAdminOnly) {
+		return newProblem(adminOnly, adminOnlyDetail)
+	}
+	if errors.Is(err, booking.ErrRoomNotFound) {
+		return newProblem(roomNotFound, roomNotFoundDetail)
+	}
+	if errors.Is(err, booking.ErrRoomNameTaken) {
+		return newProblem(roomNameTaken, roomNameTakenDetail)
+	}
 	return nil
 }
 
 func fieldErrorsFrom(fields []accounts.FieldError) []fieldError {
+	converted := make([]fieldError, 0, len(fields))
+	for _, field := range fields {
+		converted = append(converted, fieldError{Field: field.Field, Code: invalidFieldCode, Detail: field.Reason})
+	}
+	return converted
+}
+
+func bookingFieldErrorsFrom(fields []booking.FieldError) []fieldError {
 	converted := make([]fieldError, 0, len(fields))
 	for _, field := range fields {
 		converted = append(converted, fieldError{Field: field.Field, Code: invalidFieldCode, Detail: field.Reason})

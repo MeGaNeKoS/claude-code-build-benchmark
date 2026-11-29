@@ -17,6 +17,7 @@ const (
 )
 
 func TestSignUpRefusesInvalidFields(t *testing.T) {
+	t.Parallel()
 	rows := []struct {
 		name     string
 		email    string
@@ -36,6 +37,7 @@ func TestSignUpRefusesInvalidFields(t *testing.T) {
 
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
 			program := testapp.New(t, testapp.Options{})
 
 			got := postSignUp(t, program.Server.URL, signUpBody(t, row.email, row.password))
@@ -55,6 +57,7 @@ func TestSignUpRefusesInvalidFields(t *testing.T) {
 }
 
 func TestSignUpRefusesTakenEmailInAnyCase(t *testing.T) {
+	t.Parallel()
 	rows := []struct {
 		name  string
 		email string
@@ -66,6 +69,7 @@ func TestSignUpRefusesTakenEmailInAnyCase(t *testing.T) {
 
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
 			program := testapp.New(t, testapp.Options{})
 			first := postSignUp(t, program.Server.URL, signUpBody(t, "ann@example.com", validPassword))
 			if first.status != http.StatusCreated {
@@ -85,6 +89,7 @@ func TestSignUpRefusesTakenEmailInAnyCase(t *testing.T) {
 }
 
 func TestSignUpRefusesMalformedBodies(t *testing.T) {
+	t.Parallel()
 	rows := []struct {
 		name string
 		body string
@@ -98,6 +103,7 @@ func TestSignUpRefusesMalformedBodies(t *testing.T) {
 
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
 			program := testapp.New(t, testapp.Options{})
 
 			got := postSignUp(t, program.Server.URL, []byte(row.body))

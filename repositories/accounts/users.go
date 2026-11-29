@@ -7,13 +7,11 @@ import (
 	"fmt"
 	"time"
 
-	"modernc.org/sqlite"
-
+	"roombooking/infrastructure/sqlite"
 	"roombooking/services/accounts"
 )
 
 const (
-	sqliteConstraintUnique = 2067
 	insertUserQuery        = `INSERT INTO users (email, password_hash, role, created_at) VALUES (?, ?, ?, ?) RETURNING id`
 	findUserByEmailQuery   = `SELECT id, role, created_at, password_hash FROM users WHERE email = ?`
 	demoteOtherAdminsQuery = `UPDATE users SET role = ? WHERE role = ? AND email <> ?`
@@ -100,8 +98,7 @@ func upsertAdmin(ctx context.Context, tx *sql.Tx, email accounts.Email, password
 }
 
 func userWriteError(err error) error {
-	var sqliteErr *sqlite.Error
-	if errors.As(err, &sqliteErr) && sqliteErr.Code() == sqliteConstraintUnique {
+	if sqlite.IsUniqueViolation(err) {
 		return accounts.ErrEmailTaken
 	}
 	return fmt.Errorf("insert user: %w", err)

@@ -10,6 +10,7 @@ import (
 )
 
 func TestSignInRefusesTheCorrectPasswordAfterFiveFailuresInFifteenMinutes(t *testing.T) {
+	t.Parallel()
 	program := testapp.New(t, testapp.Options{})
 	signUp(t, program.Server.URL, testEmail, testPassword)
 	failSignIns(t, program, testEmail, 5, time.Minute)
@@ -28,33 +29,33 @@ func TestSignInRefusesTheCorrectPasswordAfterFiveFailuresInFifteenMinutes(t *tes
 }
 
 func TestSignInRefusesAnUnknownEmailTheSameWayAsARegisteredOne(t *testing.T) {
+	t.Parallel()
 	const unknownEmail = "zed@example.com"
 	program := testapp.New(t, testapp.Options{})
 	signUp(t, program.Server.URL, testEmail, testPassword)
 	var registeredBody map[string]any
 
 	for _, email := range []string{testEmail, unknownEmail} {
-		t.Run(email, func(t *testing.T) {
-			failSignIns(t, program, email, 5, 0)
+		failSignIns(t, program, email, 5, 0)
 
-			got := signIn(t, program.Server.URL, email, wrongPassword)
+		got := signIn(t, program.Server.URL, email, wrongPassword)
 
-			if got.status != http.StatusTooManyRequests {
-				t.Fatalf("sixth attempt status = %d, want %d; body %s", got.status, http.StatusTooManyRequests, got.body)
-			}
-			body := withoutPerRequestMembers(t, got.body)
-			if registeredBody == nil {
-				registeredBody = body
-				return
-			}
-			if !reflect.DeepEqual(body, registeredBody) {
-				t.Errorf("body = %v, want the registered email's body %v", body, registeredBody)
-			}
-		})
+		if got.status != http.StatusTooManyRequests {
+			t.Fatalf("sixth attempt status = %d, want %d; body %s", got.status, http.StatusTooManyRequests, got.body)
+		}
+		body := withoutPerRequestMembers(t, got.body)
+		if registeredBody == nil {
+			registeredBody = body
+			continue
+		}
+		if !reflect.DeepEqual(body, registeredBody) {
+			t.Errorf("body = %v, want the registered email's body %v", body, registeredBody)
+		}
 	}
 }
 
 func TestSignInRefusesWithoutCountingItsOwnAttempt(t *testing.T) {
+	t.Parallel()
 	program := testapp.New(t, testapp.Options{})
 	signUp(t, program.Server.URL, testEmail, testPassword)
 	failSignIns(t, program, testEmail, 5, 0)
@@ -92,6 +93,7 @@ func TestSignInRefusesThrottledAttemptsFasterThanAWrongPasswordCosts(t *testing.
 }
 
 func TestSignInKeepsRefusingAfterARestartOnTheSameDatabase(t *testing.T) {
+	t.Parallel()
 	first := testapp.New(t, testapp.Options{})
 	signUp(t, first.Server.URL, testEmail, testPassword)
 	failSignIns(t, first, testEmail, 5, 0)

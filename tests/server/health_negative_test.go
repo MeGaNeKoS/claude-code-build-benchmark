@@ -27,6 +27,7 @@ type problemBody struct {
 }
 
 func TestReadinessAnswersNotReadyAfterClose(t *testing.T) {
+	t.Parallel()
 	program := testapp.New(t, testapp.Options{})
 	if err := program.App.Close(); err != nil {
 		t.Fatalf("close program: %v", err)

@@ -47,6 +47,7 @@ type requestLine struct {
 }
 
 func TestEveryResponseCarriesDistinctRequestIDs(t *testing.T) {
+	t.Parallel()
 	program := testapp.New(t, testapp.Options{})
 
 	first := get(t, program.Server.URL+"/healthz")
@@ -66,6 +67,7 @@ func TestEveryResponseCarriesDistinctRequestIDs(t *testing.T) {
 }
 
 func TestEveryRequestWritesOneInfoLogLine(t *testing.T) {
+	t.Parallel()
 	logs := &lockedBuffer{}
 	program := testapp.New(t, testapp.Options{LogWriter: logs})
 	longPath := "/" + strings.Repeat("a", longPathLength-1)

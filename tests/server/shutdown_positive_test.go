@@ -47,6 +47,7 @@ type readinessRow struct {
 }
 
 func TestReadinessAnswersNotReadyOnlyAfterShutdownBegins(t *testing.T) {
+	t.Parallel()
 	rows := []readinessRow{
 		{name: "shutdown begun", beginShutdown: true, status: http.StatusServiceUnavailable, code: shuttingDownProblem},
 		{name: "shutdown not begun", beginShutdown: false, status: http.StatusOK},
@@ -54,6 +55,7 @@ func TestReadinessAnswersNotReadyOnlyAfterShutdownBegins(t *testing.T) {
 
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
 			program := testapp.New(t, testapp.Options{})
 			if row.beginShutdown {
 				program.App.BeginShutdown()

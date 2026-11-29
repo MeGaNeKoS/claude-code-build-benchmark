@@ -8,16 +8,22 @@ import (
 	"net/url"
 
 	"github.com/pressly/goose/v3"
-	_ "modernc.org/sqlite"
+	"modernc.org/sqlite"
 
 	"roombooking/migrations"
 )
 
 const (
-	driverName           = "sqlite"
-	busyTimeoutMillis    = 5000
-	immediateTransaction = "immediate"
+	driverName             = "sqlite"
+	busyTimeoutMillis      = 5000
+	immediateTransaction   = "immediate"
+	sqliteConstraintUnique = 2067
 )
+
+func IsUniqueViolation(err error) bool {
+	var sqliteErr *sqlite.Error
+	return errors.As(err, &sqliteErr) && sqliteErr.Code() == sqliteConstraintUnique
+}
 
 func Open(ctx context.Context, path string) (*sql.DB, error) {
 	db, err := sql.Open(driverName, connectionString(path))

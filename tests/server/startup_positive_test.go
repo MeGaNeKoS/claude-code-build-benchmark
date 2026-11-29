@@ -26,6 +26,7 @@ const (
 )
 
 func TestStartupLoadsConfiguredZoneWithoutSystemZoneDatabase(t *testing.T) {
+	t.Parallel()
 	vars := environmentFor(t)
 	vars[goRootVariable] = t.TempDir()
 	server := testapp.StartBinary(t, environmentList(vars))
@@ -41,6 +42,7 @@ func TestStartupLoadsConfiguredZoneWithoutSystemZoneDatabase(t *testing.T) {
 }
 
 func TestBuildTwiceAppliesBaselineMigrationOnce(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "roombooking.db")
 	cfg := config.Config{DBPath: path, AdminEmail: validAdminEmail, AdminPassword: validAdminPassword}
 

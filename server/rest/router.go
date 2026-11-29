@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"roombooking/services/accounts"
+	"roombooking/services/booking"
 )
 
 type Dependencies struct {
@@ -16,12 +17,14 @@ type Dependencies struct {
 	Now          func() time.Time
 	ShuttingDown func() bool
 	Accounts     *accounts.Service
+	Rooms        *booking.Service
 	Location     *time.Location
 }
 
 func NewHandler(deps Dependencies) http.Handler {
 	health := healthHandler{database: deps.Readiness, logger: deps.Logger, shuttingDown: deps.ShuttingDown}
 	signUps := accountsHandler{service: deps.Accounts, logger: deps.Logger, location: deps.Location}
+	rooms := roomsHandler{service: deps.Rooms, logger: deps.Logger}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", health.serveLiveness)
 	mux.HandleFunc("GET /readyz", health.serveReadiness)
@@ -29,6 +32,9 @@ func NewHandler(deps Dependencies) http.Handler {
 	mux.HandleFunc("POST /v1/sessions", signUps.signIn)
 	mux.HandleFunc("DELETE /v1/sessions/current", signUps.signedIn(signUps.signOut))
 	mux.HandleFunc("GET /v1/me", signUps.signedIn(signUps.me))
+	mux.HandleFunc("POST /v1/rooms", signUps.signedIn(rooms.create))
+	mux.HandleFunc("GET /v1/rooms", signUps.signedIn(rooms.list))
+	mux.HandleFunc("GET /v1/rooms/{roomID}", signUps.signedIn(rooms.get))
 
 	handler := routeOrProblem(mux, deps.Logger)
 	handler = withBodyLimit(deps.Logger, handler)

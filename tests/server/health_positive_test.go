@@ -13,6 +13,7 @@ const (
 )
 
 func TestHealthRoutesAnswerWhileRunning(t *testing.T) {
+	t.Parallel()
 	program := testapp.New(t, testapp.Options{})
 
 	cases := []struct {
@@ -24,6 +25,7 @@ func TestHealthRoutesAnswerWhileRunning(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.path, func(t *testing.T) {
+			t.Parallel()
 			got := get(t, program.Server.URL+tc.path)
 
 			if got.status != http.StatusOK {

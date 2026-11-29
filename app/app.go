@@ -14,8 +14,10 @@ import (
 	"roombooking/infrastructure/config"
 	"roombooking/infrastructure/sqlite"
 	accountsrepo "roombooking/repositories/accounts"
+	bookingrepo "roombooking/repositories/booking"
 	"roombooking/server/rest"
 	"roombooking/services/accounts"
+	"roombooking/services/booking"
 )
 
 type Dependencies struct {
@@ -42,6 +44,7 @@ func Build(ctx context.Context, cfg config.Config, deps Dependencies) (*App, err
 	if err := accountService.EnsureAdmin(ctx, cfg.AdminEmail, cfg.AdminPassword); err != nil {
 		return nil, errors.Join(adminSetupError(err), database.Close())
 	}
+	roomService := booking.NewService(bookingrepo.NewStore(database), deps.Clock)
 	built := &App{database: database}
 	built.handler = rest.NewHandler(rest.Dependencies{
 		Readiness:    database,
@@ -50,6 +53,7 @@ func Build(ctx context.Context, cfg config.Config, deps Dependencies) (*App, err
 		Now:          deps.Clock,
 		ShuttingDown: built.shuttingDown.Load,
 		Accounts:     accountService,
+		Rooms:        roomService,
 		Location:     cfg.Location,
 	})
 	return built, nil

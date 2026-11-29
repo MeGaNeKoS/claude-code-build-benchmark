@@ -17,6 +17,7 @@ const (
 )
 
 func TestSignInAnswersTokenAndExpiryOneDayAheadInTheConfiguredZone(t *testing.T) {
+	t.Parallel()
 	location, err := time.LoadLocation(configuredZoneName)
 	if err != nil {
 		t.Fatalf("load zone %s: %v", configuredZoneName, err)
@@ -53,6 +54,7 @@ func TestSignInAnswersTokenAndExpiryOneDayAheadInTheConfiguredZone(t *testing.T)
 }
 
 func TestSignInStoresOnlyTheTokenDigest(t *testing.T) {
+	t.Parallel()
 	program := testapp.New(t, testapp.Options{})
 	signUp(t, program.Server.URL, testEmail, testPassword)
 	token := issuedToken(t, program.Server.URL, testEmail, testPassword)
@@ -71,6 +73,7 @@ func TestSignInStoresOnlyTheTokenDigest(t *testing.T) {
 }
 
 func TestSignInRemovesOnlyThisPersonsExpiredSessions(t *testing.T) {
+	t.Parallel()
 	const otherEmail = "bob@example.com"
 	program := testapp.New(t, testapp.Options{})
 	signUp(t, program.Server.URL, testEmail, testPassword)
@@ -108,9 +111,11 @@ func containsDigest(sessions []sessionRow, digest []byte) bool {
 }
 
 func TestMeAnswersTheSignedInAccountForAnyCaseOfTheScheme(t *testing.T) {
+	t.Parallel()
 	schemes := []string{"Bearer", "bearer", "BEARER"}
 	for _, scheme := range schemes {
 		t.Run(scheme, func(t *testing.T) {
+			t.Parallel()
 			program := testapp.New(t, testapp.Options{})
 			signUp(t, program.Server.URL, testEmail, testPassword)
 			token := issuedToken(t, program.Server.URL, testEmail, testPassword)
@@ -129,6 +134,7 @@ func TestMeAnswersTheSignedInAccountForAnyCaseOfTheScheme(t *testing.T) {
 }
 
 func TestSignOutEndsThatSessionAndKeepsTheOtherOne(t *testing.T) {
+	t.Parallel()
 	program := testapp.New(t, testapp.Options{})
 	signUp(t, program.Server.URL, testEmail, testPassword)
 	signedOut := issuedToken(t, program.Server.URL, testEmail, testPassword)
