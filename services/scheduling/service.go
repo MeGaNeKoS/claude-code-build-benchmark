@@ -27,6 +27,7 @@ type WriteTx interface {
 	InsertBooking(ctx context.Context, booking NewBooking) (Booking, error)
 	FindBooking(ctx context.Context, id BookingID) (Booking, error)
 	SaveCancellation(ctx context.Context, booking Booking) error
+	SaveMove(ctx context.Context, booking Booking) error
 }
 
 type ServiceConfig struct {
@@ -158,19 +159,16 @@ func (s *Service) Cancel(ctx context.Context, caller accounts.Caller, id Booking
 
 func (s *Service) cancelInTx(ctx context.Context, tx WriteTx, account accounts.AccountID, id BookingID) (Booking, error) {
 	now := s.now()
-	booking, err := tx.FindBooking(ctx, id)
-	if err != nil {
-		return Booking{}, err
-	}
-	if booking.AccountID != account {
-		return Booking{}, ErrBookingNotFound
-	}
-	cancelled, err := booking.cancelled(now)
+	booking, err := s.ownedConfirmedBooking(ctx, tx, account, id)
 	if err != nil {
 		return Booking{}, err
 	}
 	if isSlotStarted(booking.Slot, now) {
 		return Booking{}, ErrSlotStarted
+	}
+	cancelled, err := booking.cancelled(now)
+	if err != nil {
+		return Booking{}, err
 	}
 	if err = tx.SaveCancellation(ctx, cancelled); err != nil {
 		return Booking{}, err
@@ -178,27 +176,106 @@ func (s *Service) cancelInTx(ctx context.Context, tx WriteTx, account accounts.A
 	return cancelled, nil
 }
 
+func (s *Service) ownedConfirmedBooking(ctx context.Context, tx WriteTx, account accounts.AccountID, id BookingID) (Booking, error) {
+	booking, err := tx.FindBooking(ctx, id)
+	if err != nil {
+		return Booking{}, err
+	}
+	if booking.AccountID != account {
+		return Booking{}, ErrBookingNotFound
+	}
+	if err = booking.requireConfirmed(); err != nil {
+		return Booking{}, err
+	}
+	return booking, nil
+}
+
+func (s *Service) Reschedule(ctx context.Context, caller accounts.Caller, id BookingID, input BookingInput) (Booking, error) {
+	var moved Booking
+	err := s.store.InWriteTx(ctx, func(tx WriteTx) error {
+		var rescheduleErr error
+		moved, rescheduleErr = s.rescheduleInTx(ctx, tx, caller.AccountID, id, input)
+		return rescheduleErr
+	})
+	return moved, err
+}
+
+func (s *Service) rescheduleInTx(ctx context.Context, tx WriteTx, account accounts.AccountID, id BookingID, input BookingInput) (Booking, error) {
+	now := s.now()
+	booking, err := s.ownedConfirmedBooking(ctx, tx, account, id)
+	if err != nil {
+		return Booking{}, err
+	}
+	if isSlotStarted(booking.Slot, now) {
+		return Booking{}, ErrSlotStarted
+	}
+	slot, err := parseSlotStart(input.SlotStart, s.location)
+	if err != nil {
+		return Booking{}, err
+	}
+	if err = checkSlotTiming(slot, now, s.location); err != nil {
+		return Booking{}, err
+	}
+	room, err := tx.FindRoom(ctx, input.RoomID)
+	if err != nil {
+		return Booking{}, err
+	}
+	moved, err := booking.movedTo(room, slot)
+	if err != nil {
+		return Booking{}, err
+	}
+	if err = checkOpeningHours(room, slot, s.location); err != nil {
+		return Booking{}, err
+	}
+	if !slot.equal(booking.Slot) {
+		if err = s.checkAccountFreeAt(ctx, tx, account, slot); err != nil {
+			return Booking{}, err
+		}
+	}
+	if err = s.checkSeatFree(ctx, tx, room, slot); err != nil {
+		return Booking{}, err
+	}
+	if err = tx.SaveMove(ctx, moved); err != nil {
+		return Booking{}, err
+	}
+	return moved, nil
+}
+
+func (s *Service) checkAccountFreeAt(ctx context.Context, tx WriteTx, account accounts.AccountID, slot SlotStart) error {
+	holds, err := tx.HoldsBookingAt(ctx, account, slot)
+	if err != nil {
+		return err
+	}
+	if holds {
+		return ErrAlreadyBookedThatHour
+	}
+	return nil
+}
+
+func (s *Service) checkSeatFree(ctx context.Context, tx WriteTx, room Room, slot SlotStart) error {
+	confirmed, err := tx.CountConfirmed(ctx, room.ID, slot)
+	if err != nil {
+		return err
+	}
+	if !hasFreeSeat(confirmed, room.Capacity) {
+		return ErrSlotFull
+	}
+	return nil
+}
+
 func (s *Service) bookInTx(ctx context.Context, tx WriteTx, account accounts.AccountID, roomID RoomID, slot SlotStart) (Booking, error) {
 	room, err := tx.FindRoom(ctx, roomID)
 	if err != nil {
 		return Booking{}, err
 	}
-	if !isWithinOpeningHours(room.Hours, slot, s.location) {
-		return Booking{}, ErrOutsideOpeningHours
-	}
-	holds, err := tx.HoldsBookingAt(ctx, account, slot)
-	if err != nil {
+	if err = checkOpeningHours(room, slot, s.location); err != nil {
 		return Booking{}, err
 	}
-	if holds {
-		return Booking{}, ErrAlreadyBookedThatHour
-	}
-	confirmed, err := tx.CountConfirmed(ctx, room.ID, slot)
-	if err != nil {
+	if err = s.checkAccountFreeAt(ctx, tx, account, slot); err != nil {
 		return Booking{}, err
 	}
-	if !hasFreeSeat(confirmed, room.Capacity) {
-		return Booking{}, ErrSlotFull
+	if err = s.checkSeatFree(ctx, tx, room, slot); err != nil {
+		return Booking{}, err
 	}
 	booking, err := tx.InsertBooking(ctx, NewBooking{RoomID: room.ID, AccountID: account, Slot: slot, CreatedAt: s.now()})
 	if err != nil {

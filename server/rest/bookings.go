@@ -10,12 +10,14 @@ import (
 )
 
 const (
-	bookingsPath             = "/bookings"
-	myBookingsPath           = "/me/bookings"
-	bookingCancelPathPattern = bookingsPath + "/{id}/cancel"
-	bookingIDParam           = "id"
-	bookingIDBits            = 63
-	bookingCancelSegment     = "cancel"
+	bookingsPath                 = "/bookings"
+	myBookingsPath               = "/me/bookings"
+	bookingCancelPathPattern     = bookingsPath + "/{id}/cancel"
+	bookingReschedulePathPattern = bookingsPath + "/{id}/reschedule"
+	bookingIDParam               = "id"
+	bookingIDBits                = 63
+	bookingCancelSegment         = "cancel"
+	bookingRescheduleSegment     = "reschedule"
 )
 
 type myBookingsResponse struct {
@@ -103,6 +105,32 @@ func handleCancel(service *scheduling.Service, location *time.Location) callerHa
 			return
 		}
 		booking, err := service.Cancel(r.Context(), caller, id)
+		if err != nil {
+			WriteProblem(w, r, err)
+			return
+		}
+		writeJSON(w, r, http.StatusOK, toBookingResponse(booking, location))
+	}
+}
+
+func handleReschedule(service *scheduling.Service, location *time.Location) callerHandler {
+	return func(w http.ResponseWriter, r *http.Request, caller accounts.Caller) {
+		var request bookingRequest
+		if err := decodeJSON(r, &request); err != nil {
+			WriteProblem(w, r, err)
+			return
+		}
+		input, err := toBookingInput(request)
+		if err != nil {
+			WriteProblem(w, r, err)
+			return
+		}
+		id, err := parseBookingID(r.PathValue(bookingIDParam))
+		if err != nil {
+			WriteProblem(w, r, err)
+			return
+		}
+		booking, err := service.Reschedule(r.Context(), caller, id, input)
 		if err != nil {
 			WriteProblem(w, r, err)
 			return

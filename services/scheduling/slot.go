@@ -19,6 +19,10 @@ func (s SlotStart) End() time.Time {
 	return s.at.Add(slotLength)
 }
 
+func (s SlotStart) equal(other SlotStart) bool {
+	return s.at.Equal(other.at)
+}
+
 func StoredSlotStart(at time.Time) SlotStart {
 	return SlotStart{at: at.UTC()}
 }
@@ -44,6 +48,13 @@ func checkSlotTiming(slot SlotStart, now time.Time, location *time.Location) err
 
 func isSlotStarted(slot SlotStart, now time.Time) bool {
 	return !slot.at.After(now)
+}
+
+func checkOpeningHours(room Room, slot SlotStart, location *time.Location) error {
+	if !isWithinOpeningHours(room.Hours, slot, location) {
+		return ErrOutsideOpeningHours
+	}
+	return nil
 }
 
 func isWithinOpeningHours(hours OpeningHours, slot SlotStart, location *time.Location) bool {

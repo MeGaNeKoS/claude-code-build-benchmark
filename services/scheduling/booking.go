@@ -26,12 +26,29 @@ type Booking struct {
 	CancelledAt time.Time
 }
 
-func (b Booking) cancelled(at time.Time) (Booking, error) {
+func (b Booking) requireConfirmed() error {
 	if b.Status != BookingConfirmed {
-		return Booking{}, ErrBookingCancelled
+		return ErrBookingCancelled
+	}
+	return nil
+}
+
+func (b Booking) cancelled(at time.Time) (Booking, error) {
+	if err := b.requireConfirmed(); err != nil {
+		return Booking{}, err
 	}
 	b.Status = BookingCancelled
 	b.CancelledAt = at.UTC()
+	return b, nil
+}
+
+func (b Booking) movedTo(room Room, slot SlotStart) (Booking, error) {
+	if b.RoomID == room.ID && b.Slot.equal(slot) {
+		return Booking{}, ErrSameSlot
+	}
+	b.RoomID = room.ID
+	b.RoomName = room.Name
+	b.Slot = slot
 	return b, nil
 }
 

@@ -155,6 +155,12 @@ var (
 		Status: http.StatusConflict,
 		Type:   "urn:roombooking:problem:booking-cancelled",
 	}
+	SameSlot = ProblemCode{
+		Code:   "same_slot",
+		Title:  "Same slot",
+		Status: http.StatusUnprocessableEntity,
+		Type:   "urn:roombooking:problem:same-slot",
+	}
 )
 
 type FieldError struct {
@@ -281,6 +287,8 @@ func schedulingAppError(err error) *AppError {
 		return NewAppError(BookingNotFound, "no booking of yours matches this id")
 	case errors.Is(err, scheduling.ErrBookingCancelled):
 		return NewAppError(BookingCancelled, "this booking is already cancelled")
+	case errors.Is(err, scheduling.ErrSameSlot):
+		return NewAppError(SameSlot, "the booking already holds this room and slot")
 	}
 	return nil
 }

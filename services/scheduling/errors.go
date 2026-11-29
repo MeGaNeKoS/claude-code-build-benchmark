@@ -19,6 +19,7 @@ var (
 
 	ErrBookingNotFound  = errors.New("booking not found")
 	ErrBookingCancelled = errors.New("booking cancelled")
+	ErrSameSlot         = errors.New("same slot")
 )
 
 type FieldProblem struct {

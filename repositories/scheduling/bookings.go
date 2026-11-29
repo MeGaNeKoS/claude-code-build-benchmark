@@ -41,6 +41,13 @@ WHERE bookings.id = ?`
 const saveCancellationSQL = `UPDATE bookings SET status = 'cancelled', cancelled_at = ?
 WHERE id = ? AND status = 'confirmed'`
 
+const saveMoveSQL = `UPDATE bookings SET room_id = ?, slot_start = ?
+WHERE id = ? AND status = 'confirmed'
+AND NOT EXISTS (
+SELECT 1 FROM bookings AS other
+WHERE other.account_id = bookings.account_id AND other.slot_start = ?
+AND other.status = 'confirmed' AND other.id <> bookings.id)`
+
 type writeTx struct {
 	tx *sql.Tx
 }
@@ -166,6 +173,22 @@ func (t writeTx) SaveCancellation(ctx context.Context, booking scheduling.Bookin
 	}
 	if affected != 1 {
 		return scheduling.ErrBookingCancelled
+	}
+	return nil
+}
+
+func (t writeTx) SaveMove(ctx context.Context, booking scheduling.Booking) error {
+	slot := booking.Slot.Time().Unix()
+	result, err := t.tx.ExecContext(ctx, saveMoveSQL, int64(booking.RoomID), slot, int64(booking.ID), slot)
+	if err != nil {
+		return err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected != 1 {
+		return scheduling.ErrAlreadyBookedThatHour
 	}
 	return nil
 }
