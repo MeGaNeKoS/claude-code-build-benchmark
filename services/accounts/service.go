@@ -12,6 +12,7 @@ type Store interface {
 	FindCredentials(ctx context.Context, email Email) (Credentials, error)
 	CreateSession(ctx context.Context, session NewSession) error
 	FindSession(ctx context.Context, key SessionKey) (SessionRecord, error)
+	FindEmails(ctx context.Context, ids []AccountID) (map[AccountID]Email, error)
 	DeleteSession(ctx context.Context, key SessionKey) error
 	RecordSignInAttempt(ctx context.Context, attempt SignInAttempt) (bool, error)
 	ClearSignInFailures(ctx context.Context, email Email) error
@@ -142,6 +143,19 @@ func (s *Service) Authenticate(ctx context.Context, rawToken string) (Caller, er
 
 func (s *Service) SignOut(ctx context.Context, caller Caller) error {
 	return s.store.DeleteSession(ctx, caller.Session)
+}
+
+func (s *Service) EmailsOf(ctx context.Context, ids []AccountID) (map[AccountID]Email, error) {
+	emails, err := s.store.FindEmails(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range ids {
+		if _, found := emails[id]; !found {
+			return nil, ErrAccountNotFound
+		}
+	}
+	return emails, nil
 }
 
 func parseSignUp(input SignUpInput) (Email, Password, error) {

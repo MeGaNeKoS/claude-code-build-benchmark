@@ -11,7 +11,12 @@ type Store interface {
 	CreateRoom(ctx context.Context, room NewRoom) (Room, error)
 	ListRooms(ctx context.Context) ([]Room, error)
 	FindRoom(ctx context.Context, id RoomID) (Room, error)
+	ConfirmedBookingsBetween(ctx context.Context, room RoomID, start, end time.Time) ([]DayBooking, error)
 	InWriteTx(ctx context.Context, work func(tx WriteTx) error) error
+}
+
+type AccountDirectory interface {
+	EmailsOf(ctx context.Context, ids []accounts.AccountID) (map[accounts.AccountID]accounts.Email, error)
 }
 
 type WriteTx interface {
@@ -23,18 +28,20 @@ type WriteTx interface {
 
 type ServiceConfig struct {
 	Store    Store
+	Accounts AccountDirectory
 	Now      func() time.Time
 	Location *time.Location
 }
 
 type Service struct {
-	store    Store
-	now      func() time.Time
-	location *time.Location
+	store     Store
+	directory AccountDirectory
+	now       func() time.Time
+	location  *time.Location
 }
 
 func NewService(config ServiceConfig) *Service {
-	return &Service{store: config.Store, now: config.Now, location: config.Location}
+	return &Service{store: config.Store, directory: config.Accounts, now: config.Now, location: config.Location}
 }
 
 func requireAdmin(caller accounts.Caller) error {
@@ -61,6 +68,58 @@ func (s *Service) ListRooms(ctx context.Context) ([]Room, error) {
 
 func (s *Service) GetRoom(ctx context.Context, id RoomID) (Room, error) {
 	return s.store.FindRoom(ctx, id)
+}
+
+func (s *Service) DayView(ctx context.Context, caller accounts.Caller, roomID RoomID, date Date) (DayView, error) {
+	room, err := s.store.FindRoom(ctx, roomID)
+	if err != nil {
+		return DayView{}, err
+	}
+	start, end := dayBounds(date, s.location)
+	bookings, err := s.store.ConfirmedBookingsBetween(ctx, room.ID, start, end)
+	if err != nil {
+		return DayView{}, err
+	}
+	emails, err := s.bookerEmails(ctx, caller, bookings)
+	if err != nil {
+		return DayView{}, err
+	}
+	return buildDayView(room, date, slotsOfDay(date, room.Hours, s.location), bookings, emails), nil
+}
+
+func (s *Service) bookerEmails(ctx context.Context, caller accounts.Caller, bookings []DayBooking) (map[accounts.AccountID]accounts.Email, error) {
+	if !caller.IsAdmin {
+		return nil, nil
+	}
+	ids := make([]accounts.AccountID, 0, len(bookings))
+	for _, booking := range bookings {
+		ids = append(ids, booking.AccountID)
+	}
+	return s.directory.EmailsOf(ctx, ids)
+}
+
+func buildDayView(room Room, date Date, slots []SlotStart, bookings []DayBooking, emails map[accounts.AccountID]accounts.Email) DayView {
+	counts := countBySlot(bookings)
+	var bookers map[time.Time][]accounts.Email
+	if emails != nil {
+		bookers = bookersBySlot(bookings, emails)
+	}
+	daySlots := make([]DaySlot, 0, len(slots))
+	for _, slot := range slots {
+		daySlot := DaySlot{Slot: slot, Capacity: room.Capacity, SeatsTaken: counts[slot.Time()]}
+		if emails != nil {
+			daySlot.Bookers = bookersOf(bookers, slot)
+		}
+		daySlots = append(daySlots, daySlot)
+	}
+	return DayView{RoomID: room.ID, Date: date, Slots: daySlots}
+}
+
+func bookersOf(bookers map[time.Time][]accounts.Email, slot SlotStart) []accounts.Email {
+	if found := bookers[slot.Time()]; found != nil {
+		return found
+	}
+	return []accounts.Email{}
 }
 
 func (s *Service) Book(ctx context.Context, caller accounts.Caller, input BookingInput) (Booking, error) {

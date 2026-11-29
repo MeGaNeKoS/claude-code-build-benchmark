@@ -4,10 +4,13 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"time"
 
 	"roombooking/services/accounts"
 )
+
+const findEmailsSQLPrefix = `SELECT id, email FROM accounts WHERE id IN (`
 
 const insertAccountSQL = `INSERT INTO accounts (email, password_hash, created_at)
 VALUES (?, ?, ?)
@@ -73,6 +76,49 @@ func (s *Store) FindCredentials(ctx context.Context, email accounts.Email) (acco
 		AccountID:    accounts.AccountID(id),
 		PasswordHash: accounts.PasswordHash(passwordHash),
 	}, nil
+}
+
+func (s *Store) FindEmails(ctx context.Context, ids []accounts.AccountID) (emails map[accounts.AccountID]accounts.Email, err error) {
+	emails = make(map[accounts.AccountID]accounts.Email, len(ids))
+	if len(ids) == 0 {
+		return emails, nil
+	}
+	rows, err := s.db.QueryContext(ctx, findEmailsSQL(len(ids)), accountIDArgs(ids)...)
+	if err != nil {
+		return nil, err
+	}
+	defer closeRows(rows, &err)
+	for rows.Next() {
+		var id int64
+		var email string
+		if err = rows.Scan(&id, &email); err != nil {
+			return nil, err
+		}
+		emails[accounts.AccountID(id)] = accounts.Email(email)
+	}
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+	return emails, nil
+}
+
+func findEmailsSQL(count int) string {
+	placeholders := strings.TrimSuffix(strings.Repeat("?, ", count), ", ")
+	return findEmailsSQLPrefix + placeholders + ")"
+}
+
+func accountIDArgs(ids []accounts.AccountID) []any {
+	args := make([]any, 0, len(ids))
+	for _, id := range ids {
+		args = append(args, int64(id))
+	}
+	return args
+}
+
+func closeRows(rows *sql.Rows, err *error) {
+	if closeErr := rows.Close(); closeErr != nil {
+		*err = errors.Join(*err, closeErr)
+	}
 }
 
 func (s *Store) CreateSession(ctx context.Context, session accounts.NewSession) error {

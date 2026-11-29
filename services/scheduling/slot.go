@@ -19,6 +19,10 @@ func (s SlotStart) End() time.Time {
 	return s.at.Add(slotLength)
 }
 
+func StoredSlotStart(at time.Time) SlotStart {
+	return SlotStart{at: at.UTC()}
+}
+
 func parseSlotStart(raw time.Time, location *time.Location) (SlotStart, error) {
 	local := raw.In(location)
 	if local.Minute() != 0 || local.Second() != 0 || local.Nanosecond() != 0 {

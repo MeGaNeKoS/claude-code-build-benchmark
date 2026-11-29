@@ -4,10 +4,15 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"time"
 
 	"roombooking/services/accounts"
 	"roombooking/services/scheduling"
 )
+
+const confirmedBookingsBetweenSQL = `SELECT slot_start, account_id FROM bookings
+WHERE room_id = ? AND status = 'confirmed' AND slot_start >= ? AND slot_start < ?
+ORDER BY created_at, id`
 
 const insertBookingSQL = `INSERT INTO bookings (room_id, account_id, slot_start, status, created_at, cancelled_at)
 VALUES (?, ?, ?, 'confirmed', ?, NULL)
@@ -35,6 +40,29 @@ func (s *Store) InWriteTx(ctx context.Context, work func(tx scheduling.WriteTx) 
 		return err
 	}
 	return tx.Commit()
+}
+
+func (s *Store) ConfirmedBookingsBetween(ctx context.Context, room scheduling.RoomID, start, end time.Time) (bookings []scheduling.DayBooking, err error) {
+	rows, err := s.db.QueryContext(ctx, confirmedBookingsBetweenSQL, int64(room), start.Unix(), end.Unix())
+	if err != nil {
+		return nil, err
+	}
+	defer closeRows(rows, &err)
+	bookings = []scheduling.DayBooking{}
+	for rows.Next() {
+		var slotStart, accountID int64
+		if err = rows.Scan(&slotStart, &accountID); err != nil {
+			return nil, err
+		}
+		bookings = append(bookings, scheduling.DayBooking{
+			Slot:      scheduling.StoredSlotStart(time.Unix(slotStart, 0)),
+			AccountID: accounts.AccountID(accountID),
+		})
+	}
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+	return bookings, nil
 }
 
 func (t writeTx) FindRoom(ctx context.Context, id scheduling.RoomID) (scheduling.Room, error) {
