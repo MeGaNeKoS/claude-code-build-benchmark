@@ -82,6 +82,12 @@ var (
 		Status: http.StatusUnauthorized,
 		Type:   "urn:roombooking:problem:unauthenticated",
 	}
+	SignInLocked = ProblemCode{
+		Code:   "sign_in_locked",
+		Title:  "Sign in locked",
+		Status: http.StatusTooManyRequests,
+		Type:   "urn:roombooking:problem:sign-in-locked",
+	}
 )
 
 type FieldError struct {
@@ -169,6 +175,9 @@ func toAppError(err error, requestID string) *AppError {
 	}
 	if errors.Is(err, accounts.ErrUnauthenticated) {
 		return NewAppError(Unauthenticated, "a valid bearer token is required")
+	}
+	if errors.Is(err, accounts.ErrSignInLocked) {
+		return NewAppError(SignInLocked, "too many failed sign ins were made, try again later")
 	}
 	slog.Error("unhandled error", "request_id", requestID, "error", err)
 	return NewAppError(InternalError, "internal server error")

@@ -11,6 +11,7 @@ var (
 	ErrUnauthenticated    = errors.New("unauthenticated")
 	ErrAccountNotFound    = errors.New("account not found")
 	ErrSessionNotFound    = errors.New("session not found")
+	ErrSignInLocked       = errors.New("sign in locked")
 )
 
 type FieldProblem struct {

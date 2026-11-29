@@ -26,6 +26,12 @@ WHERE sessions.token_hash = ?`
 
 const deleteSessionSQL = `DELETE FROM sessions WHERE token_hash = ?`
 
+const recordSignInAttemptSQL = `INSERT INTO sign_in_failures (email, failed_at)
+SELECT ?, ?
+WHERE (SELECT COUNT(*) FROM sign_in_failures WHERE email = ? AND failed_at > ?) < ?`
+
+const deleteSignInFailuresSQL = `DELETE FROM sign_in_failures WHERE email = ?`
+
 type Store struct {
 	db *sql.DB
 }
@@ -96,5 +102,25 @@ func (s *Store) FindSession(ctx context.Context, key accounts.SessionKey) (accou
 
 func (s *Store) DeleteSession(ctx context.Context, key accounts.SessionKey) error {
 	_, err := s.db.ExecContext(ctx, deleteSessionSQL, string(key))
+	return err
+}
+
+func (s *Store) RecordSignInAttempt(ctx context.Context, attempt accounts.SignInAttempt) (bool, error) {
+	result, err := s.db.ExecContext(ctx, recordSignInAttemptSQL,
+		string(attempt.Email), attempt.At.UTC().Unix(),
+		string(attempt.Email), attempt.WindowStart.UTC().Unix(), attempt.Limit,
+	)
+	if err != nil {
+		return false, err
+	}
+	inserted, err := result.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	return inserted == 1, nil
+}
+
+func (s *Store) ClearSignInFailures(ctx context.Context, email accounts.Email) error {
+	_, err := s.db.ExecContext(ctx, deleteSignInFailuresSQL, string(email))
 	return err
 }

@@ -13,6 +13,8 @@ type Store interface {
 	CreateSession(ctx context.Context, session NewSession) error
 	FindSession(ctx context.Context, key SessionKey) (SessionRecord, error)
 	DeleteSession(ctx context.Context, key SessionKey) error
+	RecordSignInAttempt(ctx context.Context, attempt SignInAttempt) (bool, error)
+	ClearSignInFailures(ctx context.Context, email Email) error
 }
 
 type Service struct {
@@ -48,21 +50,39 @@ func (s *Service) SignIn(ctx context.Context, input SignInInput) (Session, error
 	if err != nil {
 		return Session{}, ErrInvalidCredentials
 	}
+	recorded, err := s.store.RecordSignInAttempt(ctx, newSignInAttempt(email, s.now()))
+	if err != nil {
+		return Session{}, err
+	}
+	if !recorded {
+		return Session{}, ErrSignInLocked
+	}
+	accountID, err := s.checkCredentials(ctx, email, input.Password)
+	if err != nil {
+		return Session{}, err
+	}
+	if err := s.store.ClearSignInFailures(ctx, email); err != nil {
+		return Session{}, err
+	}
+	return s.startSession(ctx, accountID)
+}
+
+func (s *Service) checkCredentials(ctx context.Context, email Email, password string) (AccountID, error) {
 	credentials, err := s.store.FindCredentials(ctx, email)
 	if errors.Is(err, ErrAccountNotFound) {
-		return Session{}, s.rejectUnknownAccount(ctx, input.Password)
+		return 0, s.rejectUnknownAccount(ctx, password)
 	}
 	if err != nil {
-		return Session{}, err
+		return 0, err
 	}
-	matches, err := s.hasher.verify(ctx, input.Password, credentials.PasswordHash)
+	matches, err := s.hasher.verify(ctx, password, credentials.PasswordHash)
 	if err != nil {
-		return Session{}, err
+		return 0, err
 	}
 	if !matches {
-		return Session{}, ErrInvalidCredentials
+		return 0, ErrInvalidCredentials
 	}
-	return s.startSession(ctx, credentials.AccountID)
+	return credentials.AccountID, nil
 }
 
 func (s *Service) rejectUnknownAccount(ctx context.Context, password string) error {
