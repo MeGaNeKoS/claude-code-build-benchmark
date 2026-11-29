@@ -1,19 +1,18 @@
-import re
 from dataclasses import dataclass
 
+from starlette.requests import Request
 from starlette.responses import Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from ticketdesk.server.rest.problem import (
-    PayloadTooLargeError,
-    RequestInvalidError,
-    problem_response,
-)
+from ticketdesk.server.rest.problem import PayloadTooLargeError, problem_response
 from ticketdesk.server.rest.request_context import request_id_of
 
 REQUEST_BODY_LIMIT_BYTES = 65536
 CONTENT_LENGTH_HEADER_NAME = b"content-length"
-CONTENT_LENGTH_PATTERN = re.compile(r"[0-9]+")
+
+
+class BodyTooLargeError(Exception):
+    pass
 
 
 @dataclass
@@ -31,9 +30,6 @@ class BodyLimitMiddleware:
             await self.app(scope, receive, send)
             return
         declared_text = declared_content_length_text(scope)
-        if declared_text is not None and not CONTENT_LENGTH_PATTERN.fullmatch(declared_text):
-            await respond_with(scope, receive, send, RequestInvalidError("Content-Length header is not a non-negative integer"))
-            return
         if declared_text is not None and int(declared_text) > REQUEST_BODY_LIMIT_BYTES:
             await respond_with(scope, receive, send, PayloadTooLargeError())
             return
@@ -48,7 +44,7 @@ class BodyLimitMiddleware:
                 count.received_bytes += len(message.get("body", b""))
                 count.exceeded = count.received_bytes > REQUEST_BODY_LIMIT_BYTES
                 if count.exceeded:
-                    return {"type": "http.disconnect"}
+                    raise BodyTooLargeError()
             return message
 
         response_started = False
@@ -77,3 +73,7 @@ def declared_content_length_text(scope: Scope) -> str | None:
 async def respond_with(scope: Scope, receive: Receive, send: Send, error: Exception) -> None:
     response: Response = problem_response(error, request_id_of(scope))
     await response(scope, receive, send)
+
+
+async def answer_body_too_large(request: Request, error: Exception) -> Response:
+    return problem_response(PayloadTooLargeError(), request_id_of(request.scope))

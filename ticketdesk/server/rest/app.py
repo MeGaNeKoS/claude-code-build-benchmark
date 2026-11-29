@@ -3,7 +3,11 @@ from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.responses import Response
 
-from ticketdesk.server.rest.body_limit import BodyLimitMiddleware
+from ticketdesk.server.rest.body_limit import (
+    BodyLimitMiddleware,
+    BodyTooLargeError,
+    answer_body_too_large,
+)
 from ticketdesk.server.rest.problem import problem_response
 from ticketdesk.server.rest.request_context import (
     RequestLogMiddleware,
@@ -22,5 +26,6 @@ def create_rest_app() -> FastAPI:
     app.add_middleware(RequestLogMiddleware, make_request_id=new_request_id)
     app.add_exception_handler(StarletteHTTPException, answer_with_problem)
     app.add_exception_handler(RequestValidationError, answer_with_problem)
+    app.add_exception_handler(BodyTooLargeError, answer_body_too_large)
     app.add_exception_handler(Exception, answer_with_problem)
     return app
