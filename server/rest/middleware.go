@@ -111,6 +111,9 @@ func recoverPanic(logger *slog.Logger) func(http.Handler) http.Handler {
 				if panicValue == nil {
 					return
 				}
+				if panicValue == http.ErrAbortHandler {
+					panic(http.ErrAbortHandler)
+				}
 				logger.Error("handler panicked",
 					"request_id", requestIDFrom(r.Context()),
 					"panic", panicValue,
