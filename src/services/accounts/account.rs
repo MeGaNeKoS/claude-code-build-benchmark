@@ -25,12 +25,22 @@ impl From<Uuid> for AccountId {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Role {
     Customer,
+    Agent,
 }
 
 impl Role {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Customer => "customer",
+            Self::Agent => "agent",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Role> {
+        match raw {
+            "customer" => Some(Self::Customer),
+            "agent" => Some(Self::Agent),
+            _ => None,
         }
     }
 }

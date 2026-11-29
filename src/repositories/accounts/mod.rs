@@ -7,16 +7,18 @@ use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 use uuid::Uuid;
 
-use crate::services::accounts::account::{Account, AccountId, NewAccount};
+use crate::services::accounts::account::{Account, AccountId, NewAccount, Role};
 use crate::services::accounts::email::Email;
 use crate::services::accounts::session::NewSession;
 use crate::services::accounts::store::{
-    AccountStore, AccountStoreError, StoreFuture, StoredCredentials,
+    AccountStore, AccountStoreError, StoreFuture, StoredCredentials, StoredRole,
 };
 
 const INSERT_ACCOUNT_SQL: &str =
     "INSERT INTO accounts (id, email, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?)";
 const FIND_CREDENTIALS_SQL: &str = "SELECT id, password_hash FROM accounts WHERE email = ?";
+const FIND_ROLE_SQL: &str = "SELECT id, role FROM accounts WHERE email = ?";
+const SET_PASSWORD_HASH_SQL: &str = "UPDATE accounts SET password_hash = ? WHERE id = ?";
 const DELETE_EXPIRED_SESSIONS_SQL: &str =
     "DELETE FROM sessions WHERE account_id = ? AND julianday(expires_at) <= julianday(?)";
 const INSERT_SESSION_SQL: &str =
@@ -79,6 +81,49 @@ impl AccountStore for SqliteAccountStore {
         })
     }
 
+    fn find_role(
+        &self,
+        email: &Email,
+    ) -> StoreFuture<'_, Result<Option<StoredRole>, AccountStoreError>> {
+        let email = email.as_str().to_owned();
+        Box::pin(async move {
+            let row: Option<(String, String)> = sqlx::query_as(FIND_ROLE_SQL)
+                .bind(email)
+                .fetch_optional(&self.pool)
+                .await
+                .map_err(unavailable)?;
+            row.map(|(id, raw_role)| {
+                let account_id = Uuid::parse_str(&id).map_err(unavailable)?;
+                let role = Role::parse(&raw_role)
+                    .ok_or_else(|| unavailable(UnknownRole(raw_role.clone())))?;
+                Ok(StoredRole {
+                    account_id: AccountId::from(account_id),
+                    role,
+                })
+            })
+            .transpose()
+        })
+    }
+
+    fn set_password_hash(
+        &self,
+        account_id: AccountId,
+        password_hash: String,
+    ) -> StoreFuture<'_, Result<(), AccountStoreError>> {
+        Box::pin(async move {
+            let result = sqlx::query(SET_PASSWORD_HASH_SQL)
+                .bind(password_hash)
+                .bind(account_id.as_uuid().to_string())
+                .execute(&self.pool)
+                .await
+                .map_err(unavailable)?;
+            if result.rows_affected() == 0 {
+                return Err(unavailable(MissingAccountRow));
+            }
+            Ok(())
+        })
+    }
+
     fn delete_expired_sessions(
         &self,
         account_id: AccountId,
@@ -126,3 +171,11 @@ fn classify_insert_error(failure: sqlx::Error) -> AccountStoreError {
 fn unavailable(cause: impl Error + Send + Sync + 'static) -> AccountStoreError {
     AccountStoreError::Unavailable(Box::new(cause))
 }
+
+#[derive(Debug, thiserror::Error)]
+#[error("stored account role `{0}` is not a known role")]
+struct UnknownRole(String);
+
+#[derive(Debug, thiserror::Error)]
+#[error("no account row matched the password update")]
+struct MissingAccountRow;

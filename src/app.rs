@@ -21,7 +21,11 @@ use crate::pkg::password::PasswordHasher;
 use crate::repositories::accounts::SqliteAccountStore;
 use crate::repositories::accounts::sign_in_failures::InMemorySignInFailures;
 use crate::server::rest::{self, RestState};
-use crate::services::accounts::service::{AccountDependencies, AccountService};
+use crate::services::accounts::email::{Email, EmailError};
+use crate::services::accounts::password::{Password, PasswordError};
+use crate::services::accounts::service::{
+    AccountDependencies, AccountService, ProvisionAgentError,
+};
 
 const HEADER_READ_TIMEOUT: Duration = Duration::from_secs(10);
 const SHUTDOWN_GRACE: Duration = Duration::from_secs(20);
@@ -40,6 +44,14 @@ pub enum StartupError {
         #[source]
         source: std::io::Error,
     },
+    #[error("TICKET_DESK_AGENT_EMAIL: {0}")]
+    AgentEmail(EmailError),
+    #[error("TICKET_DESK_AGENT_PASSWORD: {0}")]
+    AgentPassword(PasswordError),
+    #[error("TICKET_DESK_AGENT_EMAIL: the email belongs to a customer account")]
+    AgentBelongsToCustomer,
+    #[error("agent account provisioning failed: {0}")]
+    AgentProvisioning(#[source] Box<dyn std::error::Error + Send + Sync>),
 }
 
 pub async fn run() -> Result<(), StartupError> {
@@ -53,21 +65,38 @@ pub async fn run() -> Result<(), StartupError> {
 
 async fn serve(pool: &SqlitePool, settings: &Settings) -> Result<(), StartupError> {
     database::apply_migrations(pool).await?;
-    let listener = TcpListener::bind(settings.bind_address)
-        .await
-        .map_err(|source| StartupError::Bind {
-            address: settings.bind_address,
-            source,
-        })?;
     let accounts = Arc::new(AccountService::new(AccountDependencies {
         store: Arc::new(SqliteAccountStore::new(pool.clone())),
         failures: Arc::new(InMemorySignInFailures::new()),
         hasher: PasswordHasher::new(),
         clock: Arc::new(SystemClock),
     }));
+    provision_agent_from(&accounts, settings).await?;
+    let listener = TcpListener::bind(settings.bind_address)
+        .await
+        .map_err(|source| StartupError::Bind {
+            address: settings.bind_address,
+            source,
+        })?;
     let router = rest::build_router(rest::v1_routes(RestState { accounts }));
     serve_until_shutdown(listener, router, shutdown_requested()).await;
     Ok(())
+}
+
+async fn provision_agent_from(
+    accounts: &AccountService,
+    settings: &Settings,
+) -> Result<(), StartupError> {
+    let email = Email::parse(&settings.agent_email).map_err(StartupError::AgentEmail)?;
+    let password = Password::parse(settings.agent_password.expose().to_owned())
+        .map_err(StartupError::AgentPassword)?;
+    accounts
+        .provision_agent(email, password)
+        .await
+        .map_err(|error| match error {
+            ProvisionAgentError::BelongsToCustomer => StartupError::AgentBelongsToCustomer,
+            ProvisionAgentError::Unavailable(cause) => StartupError::AgentProvisioning(cause),
+        })
 }
 
 pub async fn serve_until_shutdown(

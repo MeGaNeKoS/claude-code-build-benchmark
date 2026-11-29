@@ -4,7 +4,7 @@ use std::pin::Pin;
 
 use time::OffsetDateTime;
 
-use super::account::{Account, AccountId, NewAccount};
+use super::account::{Account, AccountId, NewAccount, Role};
 use super::email::Email;
 use super::session::NewSession;
 
@@ -13,6 +13,11 @@ pub type StoreFuture<'a, Output> = Pin<Box<dyn Future<Output = Output> + Send + 
 pub struct StoredCredentials {
     pub account_id: AccountId,
     pub password_hash: String,
+}
+
+pub struct StoredRole {
+    pub account_id: AccountId,
+    pub role: Role,
 }
 
 pub trait AccountStore: Send + Sync {
@@ -25,6 +30,17 @@ pub trait AccountStore: Send + Sync {
         &self,
         email: &Email,
     ) -> StoreFuture<'_, Result<Option<StoredCredentials>, AccountStoreError>>;
+
+    fn find_role(
+        &self,
+        email: &Email,
+    ) -> StoreFuture<'_, Result<Option<StoredRole>, AccountStoreError>>;
+
+    fn set_password_hash(
+        &self,
+        account_id: AccountId,
+        password_hash: String,
+    ) -> StoreFuture<'_, Result<(), AccountStoreError>>;
 
     fn delete_expired_sessions(
         &self,

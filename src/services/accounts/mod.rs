@@ -1,4 +1,5 @@
 pub mod account;
+pub mod agent;
 pub mod email;
 pub mod password;
 pub mod service;

@@ -1,10 +1,13 @@
 use std::env::{self, VarError};
+use std::fmt;
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4};
 use std::path::PathBuf;
 
 pub const BIND_VARIABLE: &str = "TICKET_DESK_BIND";
 pub const DATABASE_PATH_VARIABLE: &str = "TICKET_DESK_DATABASE_PATH";
 pub const LOG_FILTER_VARIABLE: &str = "RUST_LOG";
+pub const AGENT_EMAIL_VARIABLE: &str = "TICKET_DESK_AGENT_EMAIL";
+pub const AGENT_PASSWORD_VARIABLE: &str = "TICKET_DESK_AGENT_PASSWORD";
 
 pub const DEFAULT_BIND_ADDRESS: SocketAddr =
     SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 8080));
@@ -16,6 +19,23 @@ pub struct Settings {
     pub bind_address: SocketAddr,
     pub database_path: PathBuf,
     pub log_filter: String,
+    pub agent_email: String,
+    pub agent_password: SecretText,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct SecretText(String);
+
+impl SecretText {
+    pub fn expose(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Debug for SecretText {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("SecretText(<redacted>)")
+    }
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -32,10 +52,24 @@ pub fn load_settings() -> Result<Settings, ConfigError> {
     let database_path = parse_database_path(read_variable(DATABASE_PATH_VARIABLE)?)?;
     let log_filter =
         read_variable(LOG_FILTER_VARIABLE)?.unwrap_or_else(|| DEFAULT_LOG_FILTER.to_owned());
+    let agent_email = require(AGENT_EMAIL_VARIABLE, read_variable(AGENT_EMAIL_VARIABLE)?)?;
+    let agent_password = SecretText(require(
+        AGENT_PASSWORD_VARIABLE,
+        read_variable(AGENT_PASSWORD_VARIABLE)?,
+    )?);
     Ok(Settings {
         bind_address,
         database_path,
         log_filter,
+        agent_email,
+        agent_password,
+    })
+}
+
+fn require(name: &'static str, raw: Option<String>) -> Result<String, ConfigError> {
+    raw.ok_or(ConfigError::Invalid {
+        variable: name,
+        reason: "is required".to_owned(),
     })
 }
 

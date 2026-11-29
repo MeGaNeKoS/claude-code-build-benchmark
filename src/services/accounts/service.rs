@@ -2,10 +2,13 @@ use std::error::Error;
 use std::sync::Arc;
 use std::time::Duration;
 
+use tracing::info;
+
 use crate::pkg::clock::Clock;
 use crate::pkg::password::{PasswordHashError, PasswordHasher};
 
 use super::account::{Account, AccountId, NewAccount, Role};
+use super::agent::{self, AgentProvisioning};
 use super::email::Email;
 use super::password::Password;
 use super::session::{IssuedSession, NewSession, SessionToken, SessionTokenError};
@@ -48,6 +51,14 @@ pub enum SignInError {
     Unavailable(#[source] Box<dyn Error + Send + Sync>),
 }
 
+#[derive(Debug, thiserror::Error)]
+pub enum ProvisionAgentError {
+    #[error("the email belongs to a customer account")]
+    BelongsToCustomer,
+    #[error("agent provisioning is unavailable: {0}")]
+    Unavailable(#[source] Box<dyn Error + Send + Sync>),
+}
+
 impl AccountService {
     pub fn new(dependencies: AccountDependencies) -> Self {
         Self {
@@ -68,6 +79,53 @@ impl AccountService {
             created_at: self.clock.now(),
         };
         Ok(self.store.insert_account(account).await?)
+    }
+
+    pub async fn provision_agent(
+        &self,
+        email: Email,
+        password: Password,
+    ) -> Result<(), ProvisionAgentError> {
+        let existing = self.store.find_role(&email).await?;
+        let provisioning = agent::provisioning_for(existing.as_ref())?;
+        let password_hash = self.hasher.hash(password.expose()).await?;
+        match provisioning {
+            AgentProvisioning::Create => self.create_agent(email, password_hash).await,
+            AgentProvisioning::ResetPassword(account_id) => {
+                self.reset_agent_password(account_id, &email, password_hash)
+                    .await
+            }
+        }
+    }
+
+    async fn create_agent(
+        &self,
+        email: Email,
+        password_hash: String,
+    ) -> Result<(), ProvisionAgentError> {
+        let account = NewAccount {
+            id: AccountId::new_v7(),
+            email: email.clone(),
+            password_hash,
+            role: Role::Agent,
+            created_at: self.clock.now(),
+        };
+        self.store.insert_account(account).await?;
+        info!(email = email.as_str(), "agent account created");
+        Ok(())
+    }
+
+    async fn reset_agent_password(
+        &self,
+        account_id: AccountId,
+        email: &Email,
+        password_hash: String,
+    ) -> Result<(), ProvisionAgentError> {
+        self.store
+            .set_password_hash(account_id, password_hash)
+            .await?;
+        info!(email = email.as_str(), "agent password set from config");
+        Ok(())
     }
 
     pub async fn sign_in(
@@ -145,6 +203,23 @@ impl From<AccountStoreError> for SignInError {
             }
             AccountStoreError::Unavailable(cause) => Self::Unavailable(cause),
         }
+    }
+}
+
+impl From<AccountStoreError> for ProvisionAgentError {
+    fn from(error: AccountStoreError) -> Self {
+        match error {
+            AccountStoreError::EmailTaken => {
+                Self::Unavailable("unexpected email conflict while provisioning".into())
+            }
+            AccountStoreError::Unavailable(cause) => Self::Unavailable(cause),
+        }
+    }
+}
+
+impl From<PasswordHashError> for ProvisionAgentError {
+    fn from(error: PasswordHashError) -> Self {
+        Self::Unavailable(error.to_string().into())
     }
 }
 
