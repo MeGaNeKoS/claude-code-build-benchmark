@@ -101,16 +101,18 @@ export type ViewTicketResult =
   | { ok: false; error: TicketNotFoundError };
 
 export type TicketRefusal =
-  | { kind: "agents_only" }
-  | { kind: "ticket_not_open"; status: Exclude<Ticket["status"], "open"> };
+  | { kind: "agents_only"; action: TicketEvent["kind"] }
+  | { kind: "ticket_not_open"; status: Exclude<Ticket["status"], "open"> }
+  | { kind: "ticket_not_in_progress"; status: Exclude<Ticket["status"], "in_progress"> }
+  | { kind: "not_assignee" };
 
-export type TicketEvent = { kind: "take" };
+export type TicketEvent = { kind: "take" } | { kind: "resolve" };
 
 export type TransitionResult = { ok: true; ticket: Ticket } | { ok: false; refusal: TicketRefusal };
 
 export type TransitionOutcome = "applied" | "stale";
 
-export type TakeTicketResult =
+export type ChangeTicketResult =
   | { ok: true; ticket: Ticket; comments: Comment[] }
   | { ok: false; error: TicketNotFoundError | TicketRefusal };
 
@@ -125,5 +127,6 @@ export type TicketsService = {
   listTickets(actor: Actor, request: ListTicketsRequest): ListTicketsResult;
   viewTicket(actor: Actor, ticketId: TicketId): ViewTicketResult;
   addComment(actor: Actor, ticketId: TicketId, input: AddCommentInput): AddCommentResult;
-  takeTicket(actor: Actor, ticketId: TicketId): TakeTicketResult;
+  takeTicket(actor: Actor, ticketId: TicketId): ChangeTicketResult;
+  resolveTicket(actor: Actor, ticketId: TicketId): ChangeTicketResult;
 };

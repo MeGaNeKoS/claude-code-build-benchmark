@@ -29,6 +29,7 @@ const TICKETS_PATH = "/tickets";
 const TICKET_PATH = "/tickets/:id";
 const TICKET_COMMENTS_PATH = "/tickets/:id/comments";
 const TICKET_TAKE_PATH = "/tickets/:id/take";
+const TICKET_RESOLVE_PATH = "/tickets/:id/resolve";
 const CREATED_STATUS = 201;
 const OK_STATUS = 200;
 const TICKET_NOT_FOUND_DETAIL = "no ticket matches this id";
@@ -106,10 +107,22 @@ export function registerTicketRoutes(
   app.post<{ Params: { id: string } }>(TICKET_TAKE_PATH, { onRequest: requireActor(accounts) }, async (request, reply) => {
     const result = tickets.takeTicket(actorOf(request), request.params.id);
     if (!result.ok) {
-      return writeProblem(reply, problemForTakeError(result.error, request.id));
+      return writeProblem(reply, problemForTransitionError(result.error, request.id));
     }
     return reply.code(OK_STATUS).send(ticketDetail(result.ticket, result.comments));
   });
+
+  app.post<{ Params: { id: string } }>(
+    TICKET_RESOLVE_PATH,
+    { onRequest: requireActor(accounts) },
+    async (request, reply) => {
+      const result = tickets.resolveTicket(actorOf(request), request.params.id);
+      if (!result.ok) {
+        return writeProblem(reply, problemForTransitionError(result.error, request.id));
+      }
+      return reply.code(OK_STATUS).send(ticketDetail(result.ticket, result.comments));
+    },
+  );
 
   app.get(TICKETS_PATH, { onRequest: requireActor(accounts) }, async (request, reply) => {
     const decoding = decodeListQuery(request.query);
@@ -212,18 +225,26 @@ function problemForTicketsError(error: TicketsError, requestId: string): Problem
   }
 }
 
-function problemForTakeError(error: TicketNotFoundError | TicketRefusal, requestId: string): ProblemRequest {
+function problemForTransitionError(error: TicketNotFoundError | TicketRefusal, requestId: string): ProblemRequest {
   switch (error.kind) {
     case "ticket_not_found":
       return problemForTicketNotFound(error, requestId);
     case "agents_only":
-      return { code: "agents_only", requestId };
+      return { code: "agents_only", requestId, detail: `only agents ${error.action} tickets` };
     case "ticket_not_open":
       return {
         code: "ticket_not_open",
         requestId,
         detail: `the ticket is ${error.status}; only an open ticket can be taken`,
       };
+    case "ticket_not_in_progress":
+      return {
+        code: "ticket_not_in_progress",
+        requestId,
+        detail: `the ticket is ${error.status}; only an in_progress ticket can be resolved`,
+      };
+    case "not_assignee":
+      return { code: "not_assignee", requestId };
   }
 }
 

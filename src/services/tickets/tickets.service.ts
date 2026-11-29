@@ -5,8 +5,9 @@ import { transitionTicket } from "./tickets.transitions.js";
 import type {
   AddCommentInput,
   AddCommentResult,
+  ChangeTicketResult,
   Comment,
-  TakeTicketResult,
+  TicketEvent,
   ListTicketsRequest,
   ListTicketsResult,
   OpenTicket,
@@ -32,30 +33,41 @@ export function createTicketsService(deps: TicketsDependencies): TicketsService 
     listTickets: (actor, request) => listTickets(deps, actor, request),
     viewTicket: (actor, ticketId) => viewTicket(deps, actor, ticketId),
     addComment: (actor, ticketId, input) => addComment(deps, actor, ticketId, input),
-    takeTicket: (actor, ticketId) => takeTicket(deps, actor, ticketId),
+    takeTicket: (actor, ticketId) => changeTicketState(deps, actor, ticketId, { kind: "take" }),
+    resolveTicket: (actor, ticketId) => changeTicketState(deps, actor, ticketId, { kind: "resolve" }),
   };
 }
 
-type TakeAttempt = TakeTicketResult | "stale";
+type ChangeAttempt = ChangeTicketResult | "stale";
 
-function takeTicket(deps: TicketsDependencies, actor: Actor, ticketId: TicketId): TakeTicketResult {
-  const firstAttempt = attemptTake(deps, actor, ticketId);
+function changeTicketState(
+  deps: TicketsDependencies,
+  actor: Actor,
+  ticketId: TicketId,
+  event: TicketEvent,
+): ChangeTicketResult {
+  const firstAttempt = attemptChange(deps, actor, ticketId, event);
   if (firstAttempt !== "stale") {
     return firstAttempt;
   }
-  const secondAttempt = attemptTake(deps, actor, ticketId);
+  const secondAttempt = attemptChange(deps, actor, ticketId, event);
   if (secondAttempt === "stale") {
-    throw new Error(`take of ticket ${ticketId} found the ticket changed on both attempts`);
+    throw new Error(`${event.kind} of ticket ${ticketId} found the ticket changed on both attempts`);
   }
   return secondAttempt;
 }
 
-function attemptTake(deps: TicketsDependencies, actor: Actor, ticketId: TicketId): TakeAttempt {
+function attemptChange(
+  deps: TicketsDependencies,
+  actor: Actor,
+  ticketId: TicketId,
+  event: TicketEvent,
+): ChangeAttempt {
   const ticket = findVisibleTicket(deps, actor, ticketId);
   if (ticket === undefined) {
     return { ok: false, error: { kind: "ticket_not_found" } };
   }
-  const decision = transitionTicket(ticket, { kind: "take" }, actor, deps.clock.nowMilliseconds());
+  const decision = transitionTicket(ticket, event, actor, deps.clock.nowMilliseconds());
   if (!decision.ok) {
     return { ok: false, error: decision.refusal };
   }
