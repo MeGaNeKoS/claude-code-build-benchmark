@@ -5,7 +5,9 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
+	"time"
 
 	"roombooking/services/accounts"
 )
@@ -16,6 +18,7 @@ const (
 	problemInstancePrefix  = "/problems/"
 	challengeHeader        = "WWW-Authenticate"
 	bearerChallenge        = "Bearer"
+	retryAfterHeader       = "Retry-After"
 	internalErrorDetail    = "internal server error"
 	payloadTooLargeDetail  = "the request body exceeds the size limit"
 	routeNotFoundDetail    = "no route matches the request path"
@@ -28,6 +31,7 @@ const (
 	signInRefusedDetail         = "the email or password is wrong"
 	authorizationRequiredDetail = "the request needs a bearer token"
 	authorizationInvalidDetail  = "the bearer token is unknown, expired, or signed out"
+	tooManyAttemptsDetail       = "too many failed sign ins for this email, retry later"
 )
 
 type problemCode struct {
@@ -48,6 +52,7 @@ var (
 	invalidCredentials    = problemCode{code: "invalid_credentials", title: "Invalid credentials", status: http.StatusUnauthorized}
 	authorizationRequired = problemCode{code: "authorization_required", title: "Authorization required", status: http.StatusUnauthorized}
 	authorizationInvalid  = problemCode{code: "authorization_invalid", title: "Authorization invalid", status: http.StatusUnauthorized}
+	tooManyAttempts       = problemCode{code: "too_many_attempts", title: "Too many attempts", status: http.StatusTooManyRequests}
 )
 
 func (c problemCode) typeURI() string {
@@ -61,9 +66,10 @@ type fieldError struct {
 }
 
 type problemError struct {
-	code   problemCode
-	detail string
-	fields []fieldError
+	code       problemCode
+	detail     string
+	fields     []fieldError
+	retryAfter time.Duration
 }
 
 func (e *problemError) Error() string {
@@ -107,6 +113,12 @@ func toProblem(err error) *problemError {
 	if errors.Is(err, accounts.ErrUnauthenticated) {
 		return newProblem(authorizationInvalid, authorizationInvalidDetail)
 	}
+	var refused *accounts.TooManyAttemptsError
+	if errors.As(err, &refused) {
+		problem := newProblem(tooManyAttempts, tooManyAttemptsDetail)
+		problem.retryAfter = refused.RetryAfter
+		return problem
+	}
 	return nil
 }
 
@@ -132,6 +144,9 @@ func writeProblem(w http.ResponseWriter, r *http.Request, logger *slog.Logger, e
 	if problem.code.status == http.StatusUnauthorized {
 		w.Header().Set(challengeHeader, bearerChallenge)
 	}
+	if problem.retryAfter > 0 {
+		w.Header().Set(retryAfterHeader, strconv.FormatInt(wholeSecondsCeiling(problem.retryAfter), 10))
+	}
 	body := problemBody{
 		Type:      problem.code.typeURI(),
 		Title:     problem.code.title,
@@ -145,6 +160,10 @@ func writeProblem(w http.ResponseWriter, r *http.Request, logger *slog.Logger, e
 	if writeErr := writeJSON(w, problem.code.status, problemContentType, body); writeErr != nil {
 		logger.ErrorContext(r.Context(), "problem response not written", "request_id", requestID, "error", writeErr)
 	}
+}
+
+func wholeSecondsCeiling(duration time.Duration) int64 {
+	return int64((duration + time.Second - 1) / time.Second)
 }
 
 func fieldErrorsOrEmpty(fields []fieldError) []fieldError {

@@ -21,6 +21,9 @@ type Store interface {
 	DeleteExpiredSessions(ctx context.Context, userID UserID, now time.Time) error
 	FindSession(ctx context.Context, tokenHash [tokenDigestSize]byte) (SessionOwner, error)
 	DeleteSession(ctx context.Context, tokenHash [tokenDigestSize]byte) error
+	RecentSignInFailures(ctx context.Context, key string, since time.Time) ([]time.Time, error)
+	RecordSignInFailure(ctx context.Context, key string, at time.Time) error
+	ClearSignInFailures(ctx context.Context, key string) error
 }
 
 type Service struct {

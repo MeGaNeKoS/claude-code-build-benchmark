@@ -41,8 +41,10 @@ func (c *Clock) Set(instant time.Time) {
 }
 
 type Options struct {
-	LogWriter io.Writer
-	Location  *time.Location
+	LogWriter    io.Writer
+	Location     *time.Location
+	DatabasePath string
+	Clock        *Clock
 }
 
 type Program struct {
@@ -58,8 +60,14 @@ func New(t testing.TB, options Options) *Program {
 	if logWriter == nil {
 		logWriter = io.Discard
 	}
-	clock := NewClock(startOfTests)
-	databasePath := filepath.Join(t.TempDir(), databaseFileName)
+	clock := options.Clock
+	if clock == nil {
+		clock = NewClock(startOfTests)
+	}
+	databasePath := options.DatabasePath
+	if databasePath == "" {
+		databasePath = filepath.Join(t.TempDir(), databaseFileName)
+	}
 	location := options.Location
 	if location == nil {
 		location = time.UTC

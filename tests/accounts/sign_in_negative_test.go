@@ -159,7 +159,7 @@ func TestSignOutRefusesAMissingOrUnknownToken(t *testing.T) {
 	}
 }
 
-func assertUnauthorized(t *testing.T, got reply, wantCode string) {
+func assertUnauthorized(t testing.TB, got reply, wantCode string) {
 	t.Helper()
 	if got.status != http.StatusUnauthorized {
 		t.Fatalf("status = %d, want %d; body %s", got.status, http.StatusUnauthorized, got.body)

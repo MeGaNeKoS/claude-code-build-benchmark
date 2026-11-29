@@ -52,29 +52,54 @@ type SessionOwner struct {
 }
 
 func (s *Service) SignIn(ctx context.Context, rawEmail, rawPassword string) (Session, error) {
-	email, err := ParseEmail(rawEmail)
-	if err != nil {
-		return Session{}, s.refuseSignIn(ctx, rawPassword)
-	}
-	user, err := s.store.FindUserByEmail(ctx, email)
-	if errors.Is(err, ErrUserNotFound) {
-		return Session{}, s.refuseSignIn(ctx, rawPassword)
-	}
+	now := s.clock()
+	key := signInKey(rawEmail)
+	failures, err := s.store.RecentSignInFailures(ctx, key, now.Add(-ThrottleWindow))
 	if err != nil {
 		return Session{}, err
 	}
-	matches, err := s.verify(ctx, user.PasswordHash, rawPassword)
-	if err != nil {
+	if err := checkThrottle(failures, now); err != nil {
 		return Session{}, err
 	}
-	if !matches {
+	user, err := s.authenticateUser(ctx, rawEmail, rawPassword)
+	if errors.Is(err, ErrInvalidCredentials) {
+		if recordErr := s.store.RecordSignInFailure(ctx, key, now); recordErr != nil {
+			return Session{}, recordErr
+		}
 		return Session{}, ErrInvalidCredentials
 	}
-	now := s.clock()
+	if err != nil {
+		return Session{}, err
+	}
+	if err := s.store.ClearSignInFailures(ctx, key); err != nil {
+		return Session{}, err
+	}
 	if err := s.store.DeleteExpiredSessions(ctx, user.Account.ID, now); err != nil {
 		return Session{}, err
 	}
 	return s.openSession(ctx, user.Account.ID, now)
+}
+
+func (s *Service) authenticateUser(ctx context.Context, rawEmail, rawPassword string) (StoredUser, error) {
+	email, err := ParseEmail(rawEmail)
+	if err != nil {
+		return StoredUser{}, s.refuseSignIn(ctx, rawPassword)
+	}
+	user, err := s.store.FindUserByEmail(ctx, email)
+	if errors.Is(err, ErrUserNotFound) {
+		return StoredUser{}, s.refuseSignIn(ctx, rawPassword)
+	}
+	if err != nil {
+		return StoredUser{}, err
+	}
+	matches, err := s.verify(ctx, user.PasswordHash, rawPassword)
+	if err != nil {
+		return StoredUser{}, err
+	}
+	if !matches {
+		return StoredUser{}, ErrInvalidCredentials
+	}
+	return user, nil
 }
 
 func (s *Service) refuseSignIn(ctx context.Context, rawPassword string) error {
