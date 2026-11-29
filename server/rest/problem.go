@@ -40,24 +40,31 @@ func newProblemCode(code string, title string, status int) ProblemCode {
 }
 
 var (
-	ProblemCodeRequestInvalid      = newProblemCode("request_invalid", "Request is invalid", http.StatusBadRequest)
-	ProblemCodeNotFound            = newProblemCode("not_found", "Not found", http.StatusNotFound)
-	ProblemCodeMethodNotAllowed    = newProblemCode("method_not_allowed", "Method not allowed", http.StatusMethodNotAllowed)
-	ProblemCodePayloadTooLarge     = newProblemCode("payload_too_large", "Payload too large", http.StatusRequestEntityTooLarge)
-	ProblemCodeStorageUnavailable  = newProblemCode("storage_unavailable", "Storage unavailable", http.StatusServiceUnavailable)
-	ProblemCodeInternalError       = newProblemCode("internal_error", "Internal error", http.StatusInternalServerError)
-	ProblemCodeInvalidEmail        = newProblemCode("invalid_email", "Invalid email", http.StatusUnprocessableEntity)
-	ProblemCodePasswordLength      = newProblemCode("password_length", "Password length", http.StatusUnprocessableEntity)
-	ProblemCodeEmailTaken          = newProblemCode("email_taken", "Email taken", http.StatusConflict)
-	ProblemCodeInvalidCredentials  = newProblemCode("invalid_credentials", "Invalid credentials", http.StatusUnauthorized)
-	ProblemCodeUnauthenticated     = newProblemCode("unauthenticated", "Unauthenticated", http.StatusUnauthorized)
-	ProblemCodeSignInLocked        = newProblemCode("sign_in_locked", "Sign in locked", http.StatusTooManyRequests)
-	ProblemCodeAdminOnly           = newProblemCode("admin_only", "Admin only", http.StatusForbidden)
-	ProblemCodeInvalidRoomName     = newProblemCode("invalid_room_name", "Invalid room name", http.StatusUnprocessableEntity)
-	ProblemCodeInvalidCapacity     = newProblemCode("invalid_capacity", "Invalid capacity", http.StatusUnprocessableEntity)
-	ProblemCodeInvalidOpeningHours = newProblemCode("invalid_opening_hours", "Invalid opening hours", http.StatusUnprocessableEntity)
-	ProblemCodeRoomNameTaken       = newProblemCode("room_name_taken", "Room name taken", http.StatusConflict)
-	ProblemCodeRoomNotFound        = newProblemCode("room_not_found", "Room not found", http.StatusNotFound)
+	ProblemCodeRequestInvalid        = newProblemCode("request_invalid", "Request is invalid", http.StatusBadRequest)
+	ProblemCodeNotFound              = newProblemCode("not_found", "Not found", http.StatusNotFound)
+	ProblemCodeMethodNotAllowed      = newProblemCode("method_not_allowed", "Method not allowed", http.StatusMethodNotAllowed)
+	ProblemCodePayloadTooLarge       = newProblemCode("payload_too_large", "Payload too large", http.StatusRequestEntityTooLarge)
+	ProblemCodeStorageUnavailable    = newProblemCode("storage_unavailable", "Storage unavailable", http.StatusServiceUnavailable)
+	ProblemCodeInternalError         = newProblemCode("internal_error", "Internal error", http.StatusInternalServerError)
+	ProblemCodeInvalidEmail          = newProblemCode("invalid_email", "Invalid email", http.StatusUnprocessableEntity)
+	ProblemCodePasswordLength        = newProblemCode("password_length", "Password length", http.StatusUnprocessableEntity)
+	ProblemCodeEmailTaken            = newProblemCode("email_taken", "Email taken", http.StatusConflict)
+	ProblemCodeInvalidCredentials    = newProblemCode("invalid_credentials", "Invalid credentials", http.StatusUnauthorized)
+	ProblemCodeUnauthenticated       = newProblemCode("unauthenticated", "Unauthenticated", http.StatusUnauthorized)
+	ProblemCodeSignInLocked          = newProblemCode("sign_in_locked", "Sign in locked", http.StatusTooManyRequests)
+	ProblemCodeAdminOnly             = newProblemCode("admin_only", "Admin only", http.StatusForbidden)
+	ProblemCodeInvalidRoomName       = newProblemCode("invalid_room_name", "Invalid room name", http.StatusUnprocessableEntity)
+	ProblemCodeInvalidCapacity       = newProblemCode("invalid_capacity", "Invalid capacity", http.StatusUnprocessableEntity)
+	ProblemCodeInvalidOpeningHours   = newProblemCode("invalid_opening_hours", "Invalid opening hours", http.StatusUnprocessableEntity)
+	ProblemCodeRoomNameTaken         = newProblemCode("room_name_taken", "Room name taken", http.StatusConflict)
+	ProblemCodeRoomNotFound          = newProblemCode("room_not_found", "Room not found", http.StatusNotFound)
+	ProblemCodeInvalidSlotStart      = newProblemCode("invalid_slot_start", "Invalid slot start", http.StatusBadRequest)
+	ProblemCodeSlotNotOnHour         = newProblemCode("slot_not_on_hour", "Slot not on the hour", http.StatusUnprocessableEntity)
+	ProblemCodeSlotStarted           = newProblemCode("slot_started", "Slot started", http.StatusUnprocessableEntity)
+	ProblemCodeSlotTooFarAhead       = newProblemCode("slot_too_far_ahead", "Slot too far ahead", http.StatusUnprocessableEntity)
+	ProblemCodeOutsideOpeningHours   = newProblemCode("outside_opening_hours", "Outside opening hours", http.StatusUnprocessableEntity)
+	ProblemCodeAlreadyBookedThisHour = newProblemCode("already_booked_this_hour", "Already booked this hour", http.StatusConflict)
+	ProblemCodeSlotFull              = newProblemCode("slot_full", "Slot full", http.StatusConflict)
 )
 
 type FieldError struct {
@@ -160,6 +167,18 @@ func toAppError(err error) error {
 		return NewAppError(ProblemCodeRoomNameTaken, "An active room already has this name.")
 	case errors.Is(err, schedulingservice.ErrRoomNotFound):
 		return NewAppError(ProblemCodeRoomNotFound, "No active room has this id.")
+	case errors.Is(err, schedulingservice.ErrSlotNotOnHour):
+		return NewAppError(ProblemCodeSlotNotOnHour, "The slot start must be a whole hour written with the system zone's offset.")
+	case errors.Is(err, schedulingservice.ErrSlotStarted):
+		return NewAppError(ProblemCodeSlotStarted, "This slot has already started.")
+	case errors.Is(err, schedulingservice.ErrSlotTooFarAhead):
+		return NewAppError(ProblemCodeSlotTooFarAhead, "Slots can be booked at most 30 days ahead.")
+	case errors.Is(err, schedulingservice.ErrOutsideOpeningHours):
+		return NewAppError(ProblemCodeOutsideOpeningHours, "The room is not open for this slot.")
+	case errors.Is(err, schedulingservice.ErrAlreadyBookedThisHour):
+		return NewAppError(ProblemCodeAlreadyBookedThisHour, "You already hold a booking at this hour.")
+	case errors.Is(err, schedulingservice.ErrSlotFull):
+		return NewAppError(ProblemCodeSlotFull, "This slot is full. Its waitlist is open.")
 	case errors.Is(err, accountsservice.ErrInvalidEmail):
 		return NewAppError(ProblemCodeInvalidEmail, "The email is not a plain address.")
 	case errors.Is(err, accountsservice.ErrPasswordLength):

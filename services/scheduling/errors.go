@@ -7,6 +7,13 @@ var (
 	ErrInvalidCapacity = errors.New("room capacity is outside 1 to 1000")
 	ErrRoomNameTaken   = errors.New("an active room already has this name")
 	ErrRoomNotFound    = errors.New("no active room has this id")
+
+	ErrSlotNotOnHour         = errors.New("slot start is not a whole hour in the system zone with its offset")
+	ErrSlotStarted           = errors.New("slot start is at or before the current time")
+	ErrSlotTooFarAhead       = errors.New("slot is beyond the booking horizon")
+	ErrOutsideOpeningHours   = errors.New("slot is outside the room's opening hours or the room is closed that day")
+	ErrAlreadyBookedThisHour = errors.New("caller already holds a booking at this slot start")
+	ErrSlotFull              = errors.New("the room's confirmed bookings fill its capacity for this slot")
 )
 
 type InvalidOpeningHoursError struct {

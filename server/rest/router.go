@@ -3,6 +3,7 @@ package rest
 import (
 	"log/slog"
 	"net/http"
+	"time"
 
 	accountsservice "roombooking/services/accounts"
 	schedulingservice "roombooking/services/scheduling"
@@ -13,6 +14,7 @@ type Dependencies struct {
 	Readiness  ReadinessChecker
 	Accounts   *accountsservice.Service
 	Scheduling *schedulingservice.Service
+	Location   *time.Location
 }
 
 func NewHandler(deps Dependencies) http.Handler {
@@ -25,6 +27,7 @@ func NewHandler(deps Dependencies) http.Handler {
 	routes.Handle("POST /rooms", requireSignedIn(deps.Accounts, requireAdmin(createRoomHandler(deps.Scheduling))))
 	routes.Handle("GET /rooms", requireSignedIn(deps.Accounts, listRoomsHandler(deps.Scheduling)))
 	routes.Handle("GET /rooms/{room_id}", requireSignedIn(deps.Accounts, getRoomHandler(deps.Scheduling)))
+	routes.Handle("POST /bookings", requireSignedIn(deps.Accounts, bookHandler(deps.Scheduling, deps.Location)))
 	return assignRequestID(logRequests(deps.Logger, recoverPanics(deps.Logger, limitBodies(routeOrRefuse(routes)))))
 }
 

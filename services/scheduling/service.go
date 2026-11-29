@@ -3,6 +3,8 @@ package scheduling
 import (
 	"context"
 	"time"
+
+	accountsservice "roombooking/services/accounts"
 )
 
 type Clock interface {
@@ -17,15 +19,18 @@ type Tx interface {
 	InsertRoom(ctx context.Context, spec RoomSpec, createdAt time.Time) (Room, error)
 	ListActiveRooms(ctx context.Context) ([]Room, error)
 	FindActiveRoom(ctx context.Context, id RoomID) (Room, error)
+	SlotOccupancy(ctx context.Context, room RoomID, slot SlotStart, caller accountsservice.AccountID) (SlotOccupancy, error)
+	InsertBooking(ctx context.Context, booking NewBooking) (Booking, error)
 }
 
 type Service struct {
 	store Store
 	clock Clock
+	grid  Grid
 }
 
-func NewService(store Store, clock Clock) *Service {
-	return &Service{store: store, clock: clock}
+func NewService(store Store, clock Clock, grid Grid) *Service {
+	return &Service{store: store, clock: clock, grid: grid}
 }
 
 func (s *Service) CreateRoom(ctx context.Context, request RoomSpecRequest) (Room, error) {

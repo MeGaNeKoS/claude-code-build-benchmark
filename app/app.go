@@ -50,8 +50,15 @@ func Build(ctx context.Context, cfg config.Config, clock Clock, logger *slog.Log
 	if err := accounts.EnsureAdmin(ctx, admin); err != nil {
 		return nil, closeAfterBuildFailure(db, adminConfigError(err))
 	}
-	scheduling := schedulingservice.NewService(schedulingstore.NewStore(db), clock)
-	handler := rest.NewHandler(rest.Dependencies{Logger: logger, Readiness: db, Accounts: accounts, Scheduling: scheduling})
+	grid := schedulingservice.NewGrid(cfg.Location)
+	scheduling := schedulingservice.NewService(schedulingstore.NewStore(db), clock, grid)
+	handler := rest.NewHandler(rest.Dependencies{
+		Logger:     logger,
+		Readiness:  db,
+		Accounts:   accounts,
+		Scheduling: scheduling,
+		Location:   cfg.Location,
+	})
 	return &Program{Handler: handler, db: db}, nil
 }
 
