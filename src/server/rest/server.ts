@@ -4,23 +4,31 @@ import type { Socket } from "node:net";
 import {
   categoryForClientError,
   categoryForFrameworkError,
+  INVALID_FIELDS_DETAIL,
+  NOT_OBJECT_BODY_ERROR,
   writeProblem,
   writeSocketProblem,
 } from "./problem.js";
 import { errorLogSerializer, LOG_REDACTION_OPTIONS, requestLogSerializer } from "./logging.js";
+import { registerAccountRoutes } from "./accounts.routes.js";
+import type { AccountsService } from "../../services/accounts/accounts.types.js";
 
 const BODY_LIMIT_BYTES = 64 * 1024;
 const HEADERS_TIMEOUT_MILLISECONDS = 10_000;
 const REQUEST_TIMEOUT_MILLISECONDS = 30_000;
 const KEEP_ALIVE_TIMEOUT_MILLISECONDS = 72_000;
 const CONNECTION_CHECK_INTERVAL_MILLISECONDS = 1_000;
-const SHUTDOWN_RETRY_AFTER_SECONDS = 1;
+const BODY_PARSE_ERROR_CODES: ReadonlySet<string> = new Set([
+  "FST_ERR_CTP_INVALID_JSON_BODY",
+  "FST_ERR_CTP_EMPTY_JSON_BODY",
+]);
 
-type ClientError = Error & { code?: string };
+type ErrorWithCode = Error & { code?: string };
 
 export type RestServerOptions = {
   trustProxy: string;
   logLevel: string;
+  accounts: AccountsService;
 };
 
 export type RestServer = {
@@ -29,10 +37,20 @@ export type RestServer = {
 };
 
 function answerRequestError(
-  error: Error & { statusCode?: number },
+  error: Error & { statusCode?: number; code?: string },
   request: FastifyRequest,
   reply: FastifyReply,
 ): void {
+  if (error.code !== undefined && BODY_PARSE_ERROR_CODES.has(error.code)) {
+    request.log.info({ code: error.code }, "request body refused");
+    writeProblem(reply, {
+      code: "request_invalid",
+      requestId: request.id,
+      detail: INVALID_FIELDS_DETAIL,
+      errors: [NOT_OBJECT_BODY_ERROR],
+    });
+    return;
+  }
   const code = categoryForFrameworkError(error);
   if (code === "internal_error") {
     request.log.error({ err: error }, "request failed");
@@ -43,7 +61,7 @@ function answerRequestError(
     reply.raw.destroy();
     return;
   }
-  writeProblem(reply, code, request.id);
+  writeProblem(reply, { code, requestId: request.id });
 }
 
 export function buildRestServer(options: RestServerOptions): RestServer {
@@ -67,13 +85,13 @@ export function buildRestServer(options: RestServerOptions): RestServer {
     genReqId: () => randomUUID(),
     return503OnClosing: false,
     frameworkErrors: answerRequestError,
-    clientErrorHandler: (error: ClientError, socket: Socket) => {
+    clientErrorHandler: (error: ErrorWithCode, socket: Socket) => {
       const requestId = randomUUID();
       app.log.info({ requestId, err: error }, "connection refused");
       if (!socket.writable) {
         return;
       }
-      writeSocketProblem(socket, categoryForClientError(error), requestId);
+      writeSocketProblem(socket, { code: categoryForClientError(error), requestId });
     },
   });
 
@@ -82,15 +100,16 @@ export function buildRestServer(options: RestServerOptions): RestServer {
       return;
     }
     reply.header("Connection", "close");
-    reply.header("Retry-After", String(SHUTDOWN_RETRY_AFTER_SECONDS));
-    return writeProblem(reply, "shutting_down", request.id);
+    return writeProblem(reply, { code: "shutting_down", requestId: request.id });
   });
 
   app.setNotFoundHandler((request, reply) => {
-    writeProblem(reply, "not_found", request.id);
+    writeProblem(reply, { code: "not_found", requestId: request.id });
   });
 
   app.setErrorHandler(answerRequestError);
+
+  registerAccountRoutes(app, options.accounts);
 
   return {
     app,

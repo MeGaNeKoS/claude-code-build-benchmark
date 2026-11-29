@@ -11,15 +11,35 @@ const CATEGORIES = {
   request_invalid: { title: "Request invalid", status: 400, detail: "the request is invalid" },
   not_found: { title: "Not found", status: 404, detail: "no route matches this request" },
   request_timeout: { title: "Request timeout", status: 408, detail: "the request was not received in time" },
+  email_taken: { title: "Email taken", status: 409, detail: "that email already has an account" },
   payload_too_large: { title: "Payload too large", status: 413, detail: "the request body is larger than 65536 bytes" },
   uri_too_long: { title: "URI too long", status: 414, detail: "the request URI is longer than the server accepts" },
   unsupported_media_type: { title: "Unsupported media type", status: 415, detail: "the request content type is not supported" },
   request_header_too_large: { title: "Request header too large", status: 431, detail: "the request headers are larger than the server accepts" },
   internal_error: { title: "Internal error", status: 500, detail: "internal server error" },
   shutting_down: { title: "Shutting down", status: 503, detail: "the service is stopping and takes no new requests" },
+  overloaded: { title: "Overloaded", status: 503, detail: "the service is busy, retry shortly" },
 } as const;
 
+const RETRY_AFTER_SECONDS: Partial<Record<ProblemCategoryCode, number>> = {
+  shutting_down: 1,
+  overloaded: 1,
+};
+
 export type ProblemCategoryCode = keyof typeof CATEGORIES;
+
+export type FieldError = {
+  field: string;
+  code: string;
+  detail: string;
+};
+
+export type ProblemRequest = {
+  code: ProblemCategoryCode;
+  requestId: string;
+  detail?: string;
+  errors?: FieldError[];
+};
 
 export type ProblemBody = {
   type: string;
@@ -28,7 +48,15 @@ export type ProblemBody = {
   detail: string;
   code: ProblemCategoryCode;
   request_id: string;
-  errors: never[];
+  errors: FieldError[];
+};
+
+export const INVALID_FIELDS_DETAIL = "the request has invalid fields";
+
+export const NOT_OBJECT_BODY_ERROR: FieldError = {
+  field: "body",
+  code: "not_object",
+  detail: "the request body must be a JSON object",
 };
 
 const FRAMEWORK_STATUS_CATEGORIES: Partial<Record<number, ProblemCategoryCode>> = {
@@ -62,36 +90,40 @@ export function categoryForClientError(error: { code?: string }): ProblemCategor
   return (error.code && CLIENT_ERROR_CATEGORIES[error.code]) || FALLBACK_CLIENT_ERROR_CATEGORY;
 }
 
-export function buildProblem(code: ProblemCategoryCode, requestId: string): ProblemBody {
-  const category = CATEGORIES[code];
+export function buildProblem(problem: ProblemRequest): ProblemBody {
+  const category = CATEGORIES[problem.code];
   return {
-    type: `${PROBLEM_TYPE_PREFIX}${code.replaceAll("_", "-")}`,
+    type: `${PROBLEM_TYPE_PREFIX}${problem.code.replaceAll("_", "-")}`,
     title: category.title,
     status: category.status,
-    detail: category.detail,
-    code,
-    request_id: requestId,
-    errors: [],
+    detail: problem.detail ?? category.detail,
+    code: problem.code,
+    request_id: problem.requestId,
+    errors: problem.errors ?? [],
   };
 }
 
-export function writeProblem(reply: FastifyReply, code: ProblemCategoryCode, requestId: string): FastifyReply {
-  const problem = buildProblem(code, requestId);
-  reply.code(problem.status).header("Content-Type", PROBLEM_CONTENT_TYPE);
-  if (problem.status === UNAUTHORIZED_STATUS) {
+export function writeProblem(reply: FastifyReply, problem: ProblemRequest): FastifyReply {
+  const body = buildProblem(problem);
+  reply.code(body.status).header("Content-Type", PROBLEM_CONTENT_TYPE);
+  if (body.status === UNAUTHORIZED_STATUS) {
     reply.header("WWW-Authenticate", WWW_AUTHENTICATE_CHALLENGE);
   }
+  const retryAfterSeconds = RETRY_AFTER_SECONDS[problem.code];
+  if (retryAfterSeconds !== undefined) {
+    reply.header("Retry-After", String(retryAfterSeconds));
+  }
   return reply
-    .serializer((body) => JSON.stringify(body))
-    .send(problem);
+    .serializer((value) => JSON.stringify(value))
+    .send(body);
 }
 
-export function writeSocketProblem(socket: Socket, code: ProblemCategoryCode, requestId: string): void {
-  const problem = buildProblem(code, requestId);
-  const body = JSON.stringify(problem);
+export function writeSocketProblem(socket: Socket, problem: ProblemRequest): void {
+  const built = buildProblem(problem);
+  const body = JSON.stringify(built);
   socket.end(
     [
-      `HTTP/1.1 ${problem.status} ${STATUS_CODES[problem.status]}`,
+      `HTTP/1.1 ${built.status} ${STATUS_CODES[built.status]}`,
       `Content-Type: ${PROBLEM_CONTENT_TYPE}`,
       `Content-Length: ${Buffer.byteLength(body)}`,
       "Connection: close",
