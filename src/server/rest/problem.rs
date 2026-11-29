@@ -156,6 +156,14 @@ pub const TICKET_TRANSITION_REFUSED: ErrorCode = ErrorCode {
     detail: "This change does not apply to the ticket's current status.",
 };
 
+pub const REOPEN_WINDOW_ENDED: ErrorCode = ErrorCode {
+    name: "reopen_window_ended",
+    title: "Reopen window ended",
+    status: StatusCode::CONFLICT,
+    problem_type: "urn:ticket-desk:problem:reopen-window-ended",
+    detail: "The 7 day window to reopen this ticket has ended.",
+};
+
 pub const RATE_LIMITED: ErrorCode = ErrorCode {
     name: "rate_limited",
     title: "Too many failed sign ins",

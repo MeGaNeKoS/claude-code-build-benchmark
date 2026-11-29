@@ -140,6 +140,15 @@ impl TicketService {
             .await
     }
 
+    pub async fn reopen_ticket(
+        &self,
+        actor: &Actor,
+        id: TicketId,
+    ) -> Result<Ticket, ChangeTicketError> {
+        self.apply_change(actor, id, TicketChange::Reopen { by: *actor })
+            .await
+    }
+
     async fn apply_change(
         &self,
         actor: &Actor,

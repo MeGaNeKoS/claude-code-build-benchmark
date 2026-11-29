@@ -144,6 +144,16 @@ impl Ticket {
         }
     }
 
+    pub(super) fn reopened(self, now: OffsetDateTime) -> Ticket {
+        Ticket {
+            status: TicketStatus::Open,
+            assigned_to: None,
+            resolved_at: None,
+            updated_at: now,
+            ..self
+        }
+    }
+
     pub fn id(&self) -> TicketId {
         self.id
     }

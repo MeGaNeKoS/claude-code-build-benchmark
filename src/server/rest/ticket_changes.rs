@@ -3,6 +3,8 @@ use axum::Router;
 use axum::extract::rejection::PathRejection;
 use axum::extract::{Path, State};
 use axum::routing::post;
+use time::OffsetDateTime;
+use time::format_description::well_known::Rfc3339;
 use tracing::error;
 
 use crate::services::accounts::actor::Actor;
@@ -14,7 +16,7 @@ use super::RestState;
 use super::authentication::CurrentActor;
 use super::json_body::invalid_fields;
 use super::problem::{
-    AppError, INTERNAL_ERROR, NOT_FOUND, PERMISSION_REQUIRED, TICKET_CLOSED,
+    AppError, INTERNAL_ERROR, NOT_FOUND, PERMISSION_REQUIRED, REOPEN_WINDOW_ENDED, TICKET_CLOSED,
     TICKET_TRANSITION_REFUSED,
 };
 use super::tickets::{
@@ -27,6 +29,7 @@ pub fn ticket_change_routes() -> Router<RestState> {
     Router::new()
         .route("/tickets/{id}/take", post(take_ticket))
         .route("/tickets/{id}/resolve", post(resolve_ticket))
+        .route("/tickets/{id}/reopen", post(reopen_ticket))
 }
 
 struct ChangeWording {
@@ -44,10 +47,16 @@ const RESOLVE_WORDING: ChangeWording = ChangeWording {
     permission: "Only an agent can resolve a ticket.",
 };
 
+const REOPEN_WORDING: ChangeWording = ChangeWording {
+    only_from: "only a resolved ticket can be reopened",
+    permission: "Only the customer who opened a ticket can reopen it.",
+};
+
 #[derive(Clone, Copy)]
 enum ChangeKind {
     Take,
     Resolve,
+    Reopen,
 }
 
 async fn take_ticket(
@@ -66,6 +75,14 @@ async fn resolve_ticket(
     change_ticket(state, actor, path, ChangeKind::Resolve, RESOLVE_WORDING).await
 }
 
+async fn reopen_ticket(
+    State(state): State<RestState>,
+    CurrentActor(actor): CurrentActor,
+    path: Result<Path<String>, PathRejection>,
+) -> Result<Json<TicketBody>, AppError> {
+    change_ticket(state, actor, path, ChangeKind::Reopen, REOPEN_WORDING).await
+}
+
 async fn change_ticket(
     state: RestState,
     actor: Actor,
@@ -78,6 +95,7 @@ async fn change_ticket(
     let outcome = match kind {
         ChangeKind::Take => state.tickets.take_ticket(&actor, id).await,
         ChangeKind::Resolve => state.tickets.resolve_ticket(&actor, id).await,
+        ChangeKind::Reopen => state.tickets.reopen_ticket(&actor, id).await,
     };
     let ticket = outcome.map_err(|failure| change_problem(failure, wording))?;
     let body = TicketBody::try_from(&ticket).map_err(response_format_failed)?;
@@ -94,11 +112,24 @@ fn change_problem(failure: ChangeTicketError, wording: ChangeWording) -> AppErro
         ChangeTicketError::Refused(TransitionRefusal::WrongStatus { current }) => {
             wrong_status_problem(current, wording.only_from)
         }
+        ChangeTicketError::Refused(TransitionRefusal::WindowEnded { ended_at }) => {
+            window_ended_problem(ended_at)
+        }
         ChangeTicketError::Raced => AppError::new(TICKET_TRANSITION_REFUSED, RACED_DETAIL),
         ChangeTicketError::Unavailable(cause) => {
             error!(%cause, "changing a ticket failed");
             INTERNAL_ERROR.error()
         }
+    }
+}
+
+fn window_ended_problem(ended_at: OffsetDateTime) -> AppError {
+    match ended_at.format(&Rfc3339) {
+        Ok(ended_text) => AppError::new(
+            REOPEN_WINDOW_ENDED,
+            format!("the reopen window ended at {ended_text}"),
+        ),
+        Err(cause) => response_format_failed(cause),
     }
 }
 
