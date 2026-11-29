@@ -54,18 +54,9 @@ type roomsHandler struct {
 }
 
 func (h roomsHandler) create(w http.ResponseWriter, r *http.Request, caller accounts.Caller) {
-	var request roomRequest
-	if err := decodeJSON(r, &request); err != nil {
-		writeProblem(w, r, h.logger, err)
-		return
-	}
-	input, decoded, err := toRoomInput(request)
+	input, err := readRoomInput(r)
 	if err != nil {
 		writeProblem(w, r, h.logger, err)
-		return
-	}
-	if len(decoded) > 0 {
-		writeProblem(w, r, h.logger, roomValidationError(input, decoded))
 		return
 	}
 	room, err := h.service.CreateRoom(r.Context(), caller, input)
@@ -74,6 +65,40 @@ func (h roomsHandler) create(w http.ResponseWriter, r *http.Request, caller acco
 		return
 	}
 	h.writeBody(w, r, http.StatusCreated, toRoomResponse(room))
+}
+
+func (h roomsHandler) edit(w http.ResponseWriter, r *http.Request, caller accounts.Caller) {
+	id, err := parseRoomID(r)
+	if err != nil {
+		writeProblem(w, r, h.logger, err)
+		return
+	}
+	input, err := readRoomInput(r)
+	if err != nil {
+		writeProblem(w, r, h.logger, err)
+		return
+	}
+	room, err := h.service.EditRoom(r.Context(), caller, booking.RoomEdit{ID: id, Input: input})
+	if err != nil {
+		writeProblem(w, r, h.logger, err)
+		return
+	}
+	h.writeBody(w, r, http.StatusOK, toRoomResponse(room))
+}
+
+func readRoomInput(r *http.Request) (booking.RoomInput, error) {
+	var request roomRequest
+	if err := decodeJSON(r, &request); err != nil {
+		return booking.RoomInput{}, err
+	}
+	input, decoded, err := toRoomInput(request)
+	if err != nil {
+		return booking.RoomInput{}, err
+	}
+	if len(decoded) > 0 {
+		return booking.RoomInput{}, roomValidationError(input, decoded)
+	}
+	return input, nil
 }
 
 func (h roomsHandler) list(w http.ResponseWriter, r *http.Request, _ accounts.Caller) {

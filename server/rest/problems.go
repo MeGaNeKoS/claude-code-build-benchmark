@@ -46,6 +46,7 @@ const (
 	bookingCancelledDetail      = "the booking is already cancelled"
 	bookingStartedDetail        = "the booking's slot has already started"
 	sameSlotDetail              = "the booking already holds this room and slot"
+	roomEditStrandsDetail       = "the new hours or capacity would leave confirmed bookings outside the room"
 )
 
 type problemCode struct {
@@ -80,6 +81,7 @@ var (
 	bookingCancelled      = problemCode{code: "booking_cancelled", title: "Booking cancelled", status: http.StatusConflict}
 	bookingStarted        = problemCode{code: "slot_started", title: "Slot started", status: http.StatusConflict}
 	sameSlot              = problemCode{code: "same_slot", title: "Same slot", status: http.StatusUnprocessableEntity}
+	roomEditStrands       = problemCode{code: "room_edit_strands_bookings", title: "Room edit strands bookings", status: http.StatusConflict}
 )
 
 var bookingRefusals = []struct {
@@ -110,10 +112,11 @@ type fieldError struct {
 }
 
 type problemError struct {
-	code       problemCode
-	detail     string
-	fields     []fieldError
-	retryAfter time.Duration
+	code             problemCode
+	detail           string
+	fields           []fieldError
+	retryAfter       time.Duration
+	affectedBookings *int
 }
 
 func (e *problemError) Error() string {
@@ -133,6 +136,7 @@ type problemBody struct {
 	Code      string       `json:"code"`
 	RequestID string       `json:"request_id"`
 	Errors    []fieldError `json:"errors"`
+	Affected  *int         `json:"affected_bookings,omitempty"`
 }
 
 func toProblem(err error) *problemError {
@@ -175,6 +179,12 @@ func toProblem(err error) *problemError {
 	}
 	if errors.Is(err, booking.ErrRoomNameTaken) {
 		return newProblem(roomNameTaken, roomNameTakenDetail)
+	}
+	var stranding *booking.RoomEditStrandsBookingsError
+	if errors.As(err, &stranding) {
+		problem := newProblem(roomEditStrands, roomEditStrandsDetail)
+		problem.affectedBookings = &stranding.Affected
+		return problem
 	}
 	for _, refusal := range bookingRefusals {
 		if errors.Is(err, refusal.err) {
@@ -226,6 +236,7 @@ func writeProblem(w http.ResponseWriter, r *http.Request, logger *slog.Logger, e
 		Code:      problem.code.code,
 		RequestID: requestID,
 		Errors:    fieldErrorsOrEmpty(problem.fields),
+		Affected:  problem.affectedBookings,
 	}
 	if writeErr := writeJSON(w, problem.code.status, problemContentType, body); writeErr != nil {
 		logger.ErrorContext(r.Context(), "problem response not written", "request_id", requestID, "error", writeErr)

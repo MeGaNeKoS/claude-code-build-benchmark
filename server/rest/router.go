@@ -36,6 +36,7 @@ func NewHandler(deps Dependencies) http.Handler {
 	mux.HandleFunc("POST /v1/rooms", signUps.signedIn(rooms.create))
 	mux.HandleFunc("GET /v1/rooms", signUps.signedIn(rooms.list))
 	mux.HandleFunc("GET /v1/rooms/{roomID}", signUps.signedIn(rooms.get))
+	mux.HandleFunc("PUT /v1/rooms/{roomID}", signUps.signedIn(rooms.edit))
 	mux.HandleFunc("POST /v1/bookings", signUps.signedIn(bookings.create))
 	mux.HandleFunc("GET /v1/me/bookings", signUps.signedIn(bookings.listOwn))
 	mux.HandleFunc("POST /v1/bookings/{bookingID}/cancel", signUps.signedIn(bookings.cancel))

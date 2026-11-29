@@ -6,11 +6,16 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"strconv"
 	"testing"
+
+	"roombooking/infrastructure/sqlite"
+	"roombooking/tests/testapp"
 )
 
 const (
 	roomsPath          = "/v1/rooms"
+	bookingsPath       = "/v1/bookings"
 	openHour           = 9
 	closeHour          = 17
 	nameField          = "name"
@@ -43,8 +48,13 @@ type roomListReply struct {
 }
 
 type problemReply struct {
-	Code   string       `json:"code"`
-	Errors []fieldError `json:"errors"`
+	Code             string       `json:"code"`
+	Errors           []fieldError `json:"errors"`
+	AffectedBookings *int         `json:"affected_bookings"`
+}
+
+type bookingReply struct {
+	ID int64 `json:"id"`
 }
 
 type fieldError struct {
@@ -153,4 +163,57 @@ func fieldNames(problem problemReply) []string {
 		names = append(names, entry.Field)
 	}
 	return names
+}
+
+func roomIDText(id int64) string {
+	return strconv.FormatInt(id, 10)
+}
+
+func hoursEveryDay(open, closing int) map[string]any {
+	hours := make(map[string]any, len(weekdays))
+	for _, day := range weekdays {
+		hours[day] = map[string]int{"open": open, "close": closing}
+	}
+	return hours
+}
+
+func putRoom(t testing.TB, baseURL, token, id string, body []byte) reply {
+	t.Helper()
+	return send(t, http.MethodPut, baseURL+roomsPath+"/"+id, token, body)
+}
+
+func bookSlot(t testing.TB, baseURL, token string, roomID int64, start string) reply {
+	t.Helper()
+	return send(t, http.MethodPost, baseURL+bookingsPath, token, marshal(t, map[string]any{"room_id": roomID, "start": start}))
+}
+
+func decodeBooking(t testing.TB, got reply) bookingReply {
+	t.Helper()
+	var booked bookingReply
+	if err := json.Unmarshal(got.body, &booked); err != nil {
+		t.Fatalf("decode booking from %s: %v", got.body, err)
+	}
+	return booked
+}
+
+func cancelBooking(t testing.TB, baseURL, token string, bookingID int64) reply {
+	t.Helper()
+	return send(t, http.MethodPost, baseURL+bookingsPath+"/"+strconv.FormatInt(bookingID, 10)+"/cancel", token, nil)
+}
+
+func softDeleteRoom(t testing.TB, program *testapp.Program, roomID int64) {
+	t.Helper()
+	database, err := sqlite.Open(context.Background(), program.DatabasePath)
+	if err != nil {
+		t.Fatalf("open database %s: %v", program.DatabasePath, err)
+	}
+	defer func() {
+		if err := database.Close(); err != nil {
+			t.Errorf("close database: %v", err)
+		}
+	}()
+	statement := `UPDATE rooms SET deleted_at = ? WHERE id = ?`
+	if _, err := database.ExecContext(context.Background(), statement, program.Clock.Now().Unix(), roomID); err != nil {
+		t.Fatalf("soft delete room %d: %v", roomID, err)
+	}
 }

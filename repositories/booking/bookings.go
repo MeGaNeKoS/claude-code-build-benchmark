@@ -21,6 +21,7 @@ const (
 	slotOccupancyQuery           = `SELECT slot_start, user_id FROM bookings WHERE room_id = ? AND status = ? AND slot_start >= ? AND slot_start < ? ORDER BY slot_start, id`
 	findBookingQuery             = `SELECT id, room_id, user_id, slot_start, status, created_at, cancelled_at FROM bookings WHERE id = ?`
 	writeStatusQuery             = `UPDATE bookings SET status = ?, cancelled_at = ? WHERE id = ? RETURNING id, room_id, user_id, slot_start, status, created_at, cancelled_at`
+	futureConfirmedCountsQuery   = `SELECT slot_start, COUNT(*) FROM bookings WHERE room_id = ? AND status = ? AND slot_start > ? GROUP BY slot_start`
 )
 
 type rowScanner interface {
@@ -71,6 +72,27 @@ func (t *bookingTx) CountConfirmed(ctx context.Context, room booking.RoomID, slo
 		return 0, fmt.Errorf("count confirmed bookings: %w", err)
 	}
 	return taken, nil
+}
+
+func (t *bookingTx) FutureConfirmedCounts(ctx context.Context, room booking.RoomID, after time.Time) (counts map[int64]int, err error) {
+	rows, err := t.tx.QueryContext(ctx, futureConfirmedCountsQuery, int64(room), string(booking.StatusConfirmed), after.Unix())
+	if err != nil {
+		return nil, fmt.Errorf("query future confirmed counts: %w", err)
+	}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+	counts = make(map[int64]int)
+	for rows.Next() {
+		var slotStart int64
+		var taken int
+		if err := rows.Scan(&slotStart, &taken); err != nil {
+			return nil, fmt.Errorf("scan future confirmed count: %w", err)
+		}
+		counts[slotStart] = taken
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read future confirmed counts: %w", err)
+	}
+	return counts, nil
 }
 
 func (t *bookingTx) FindBooking(ctx context.Context, id booking.BookingID) (booking.Booking, error) {
