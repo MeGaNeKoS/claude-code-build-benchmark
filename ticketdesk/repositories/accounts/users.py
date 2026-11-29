@@ -27,6 +27,7 @@ SELECT_USER_BY_EMAIL_SQL = (
     "SELECT id, email, role, created_at FROM users WHERE email = ?"
 )
 SELECT_CREDENTIALS_BY_EMAIL_SQL = "SELECT id, password_hash FROM users WHERE email = ?"
+UPDATE_PASSWORD_HASH_SQL = "UPDATE users SET password_hash = ? WHERE id = ?"
 
 UserRow = tuple[int, str, str, str]
 CredentialsRow = tuple[int, str]
@@ -53,6 +54,23 @@ class SqliteUserStore:
                 SELECT_CREDENTIALS_BY_EMAIL_SQL, (email.value,)
             ).fetchone()
         return None if row is None else credentials_from_row(row)
+
+    def find_user(self, email: EmailAddress) -> User | None:
+        with (
+            storage_errors_as_accounts_errors(),
+            self._database.connect() as connection,
+        ):
+            row: UserRow | None = connection.execute(
+                SELECT_USER_BY_EMAIL_SQL, (email.value,)
+            ).fetchone()
+        return None if row is None else user_from_row(row)
+
+    def set_password_hash(self, user_id: UserId, password_hash: PasswordHash) -> None:
+        with (
+            storage_errors_as_accounts_errors(),
+            self._database.connect() as connection,
+        ):
+            connection.execute(UPDATE_PASSWORD_HASH_SQL, (password_hash, user_id))
 
 
 @contextmanager

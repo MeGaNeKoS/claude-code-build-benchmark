@@ -10,6 +10,7 @@ from email_validator import EmailNotValidError, validate_email
 from ticketdesk.services.accounts.errors import (
     PASSWORD_TOO_LONG,
     PASSWORD_TOO_SHORT,
+    AgentEmailHeldByCustomer,
     InvalidEmail,
     InvalidPassword,
 )
@@ -122,3 +123,26 @@ def new_session(user_id: UserId, token: SessionToken, now: datetime) -> NewSessi
         created_at=now,
         expires_at=session_expiry(now),
     )
+
+
+@dataclass(frozen=True)
+class CreateAgent:
+    pass
+
+
+@dataclass(frozen=True)
+class ResetAgentPassword:
+    user_id: UserId
+
+
+AgentSeedingAction = CreateAgent | ResetAgentPassword
+
+
+def agent_seeding_action(existing: User | None) -> AgentSeedingAction:
+    if existing is None:
+        return CreateAgent()
+    match existing.role:
+        case Role.AGENT:
+            return ResetAgentPassword(existing.id)
+        case Role.CUSTOMER:
+            raise AgentEmailHeldByCustomer()

@@ -11,15 +11,57 @@ from ticketdesk.pkg.clock.clock import Clock
 from ticketdesk.repositories.accounts.sessions import SqliteSessionStore
 from ticketdesk.repositories.accounts.users import SqliteUserStore
 from ticketdesk.server.rest.app import create_rest_app
-from ticketdesk.services.accounts.accounts import new_session_token
+from ticketdesk.services.accounts.accounts import (
+    EmailAddress,
+    Password,
+    new_session_token,
+    parse_email,
+    parse_password,
+)
+from ticketdesk.services.accounts.errors import (
+    AgentEmailHeldByCustomer,
+    InvalidEmail,
+    InvalidPassword,
+)
 from ticketdesk.services.accounts.service import AccountService
 from ticketdesk.services.accounts.sign_in_limit import SignInFailures
 
 MIGRATIONS_DIR = Path(__file__).resolve().parent.parent / "migrations"
+AGENT_EMAIL_SETTING = "TICKETDESK_AGENT_EMAIL"
+AGENT_PASSWORD_SETTING = "TICKETDESK_AGENT_PASSWORD"
 
 
 class StartupError(Exception):
     pass
+
+
+def seed_agent(accounts: AccountService, config: Config) -> None:
+    email = parse_agent_email(config.agent_email)
+    password = parse_agent_password(config.agent_password)
+    try:
+        accounts.ensure_agent(email, password)
+    except AgentEmailHeldByCustomer as error:
+        raise StartupError(
+            f"{AGENT_EMAIL_SETTING} is held by a customer account"
+        ) from error
+
+
+def parse_agent_email(raw: str) -> EmailAddress:
+    try:
+        return parse_email(raw)
+    except InvalidEmail as error:
+        raise StartupError(
+            f"{AGENT_EMAIL_SETTING} is invalid: {error.detail}"
+        ) from error
+
+
+def parse_agent_password(raw: str) -> Password:
+    try:
+        return parse_password(raw)
+    except InvalidPassword as error:
+        raise StartupError(
+            f"{AGENT_PASSWORD_SETTING} is invalid: {error.detail}"
+        ) from error
 
 
 def build_app(config: Config, clock: Clock) -> FastAPI:
@@ -36,4 +78,5 @@ def build_app(config: Config, clock: Clock) -> FastAPI:
         new_token=new_session_token,
         clock=clock,
     )
+    seed_agent(accounts, config)
     return create_rest_app(accounts)

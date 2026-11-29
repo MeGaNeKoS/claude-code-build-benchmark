@@ -9,6 +9,7 @@ from ticketdesk.services.accounts.accounts import (
     PasswordHash,
     StoredCredentials,
     User,
+    UserId,
 )
 
 
@@ -16,6 +17,12 @@ class UserStore(Protocol):
     def add_user(self, new_user: NewUser) -> User: ...
 
     def find_credentials(self, email: EmailAddress) -> StoredCredentials | None: ...
+
+    def find_user(self, email: EmailAddress) -> User | None: ...
+
+    def set_password_hash(
+        self, user_id: UserId, password_hash: PasswordHash
+    ) -> None: ...
 
 
 class SessionStore(Protocol):

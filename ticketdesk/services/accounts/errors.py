@@ -37,3 +37,7 @@ class InvalidCredentials(AccountsError):
 
 class SignInRateLimited(AccountsError):
     pass
+
+
+class AgentEmailHeldByCustomer(AccountsError):
+    pass
