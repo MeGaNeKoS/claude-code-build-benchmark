@@ -26,6 +26,8 @@ type Tx interface {
 	FindBooking(ctx context.Context, id BookingID) (Booking, error)
 	SaveCancellation(ctx context.Context, booking Booking) error
 	MoveBooking(ctx context.Context, id BookingID, room RoomID, slot SlotStart) (Booking, error)
+	InsertWaitlistEntry(ctx context.Context, entry NewWaitlistEntry) (WaitlistEntry, error)
+	WaitingEntriesOfAccount(ctx context.Context, account accountsservice.AccountID, slotStartAfter time.Time) ([]WaitlistEntryWithRoom, error)
 }
 
 type AccountDirectory interface {

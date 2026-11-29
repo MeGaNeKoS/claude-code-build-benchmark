@@ -11,6 +11,8 @@ var (
 	ErrBookingNotFound    = errors.New("no booking of the caller has this id")
 	ErrBookingCancelled   = errors.New("booking is already cancelled")
 	ErrRescheduleSameSlot = errors.New("the booking already holds this room and slot")
+	ErrSlotHasFreeSeats   = errors.New("the slot has a free seat, so it cannot be waited for")
+	ErrAlreadyWaiting     = errors.New("caller already waits for this room and slot start")
 
 	ErrSlotNotOnHour         = errors.New("slot start is not a whole hour in the system zone with its offset")
 	ErrSlotStarted           = errors.New("slot start is at or before the current time")

@@ -31,6 +31,8 @@ func NewHandler(deps Dependencies) http.Handler {
 	routes.Handle("POST /bookings", requireSignedIn(deps.Accounts, bookHandler(deps.Scheduling, deps.Location)))
 	routes.Handle("POST /bookings/{booking_id}/cancel", requireSignedIn(deps.Accounts, cancelHandler(deps.Scheduling, deps.Location)))
 	routes.Handle("POST /bookings/{booking_id}/reschedule", requireSignedIn(deps.Accounts, rescheduleHandler(deps.Scheduling, deps.Location)))
+	routes.Handle("POST /waitlist-entries", requireSignedIn(deps.Accounts, joinWaitlistHandler(deps.Scheduling, deps.Location)))
+	routes.Handle("GET /me/waitlist-entries", requireSignedIn(deps.Accounts, myWaitlistEntriesHandler(deps.Scheduling, deps.Location)))
 	routes.Handle("GET /me/bookings", requireSignedIn(deps.Accounts, myBookingsHandler(deps.Scheduling, deps.Location)))
 	return assignRequestID(logRequests(deps.Logger, recoverPanics(deps.Logger, limitBodies(routeOrRefuse(routes)))))
 }
