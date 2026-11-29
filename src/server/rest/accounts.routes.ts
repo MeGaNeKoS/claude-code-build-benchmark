@@ -19,7 +19,7 @@ import {
 const SIGN_UP_PATH = "/auth/signup";
 const CREATED_STATUS = 201;
 
-const signUpBodyObject = z.object({ email: z.unknown(), password: z.unknown() });
+const signUpBodyObject = z.object({ email: z.unknown().optional(), password: z.unknown().optional() });
 
 type FieldResult<Value> = { ok: true; value: Value } | { ok: false; error: FieldError };
 
