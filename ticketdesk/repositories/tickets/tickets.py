@@ -15,6 +15,7 @@ from ticketdesk.infrastructure.database.timestamps import (
 )
 from ticketdesk.repositories.tickets.comments import insert_comment, select_comment_page
 from ticketdesk.services.tickets.errors import TicketsStorageUnavailable
+from ticketdesk.services.tickets.lifecycle import REOPEN_WINDOW
 from ticketdesk.services.tickets.ports import TicketWork
 from ticketdesk.services.tickets.tickets import (
     Comment,
@@ -42,6 +43,10 @@ INSERT_TICKET_SQL = (
     f"RETURNING {TICKET_COLUMNS}"
 )
 SELECT_TICKET_BY_ID_SQL = f"SELECT {TICKET_COLUMNS} FROM tickets WHERE id = ?"
+SELECT_RESOLVED_DUE_TO_CLOSE_SQL = (
+    f"SELECT {TICKET_COLUMNS} FROM tickets "
+    "WHERE status = ? AND resolved_at <= ? ORDER BY id"
+)
 SELECT_TICKET_PAGE_SQL = (
     f"SELECT {TICKET_COLUMNS} FROM tickets "
     "WHERE (? IS NULL OR owner_id = ?) AND (? IS NULL OR id < ?) "
@@ -128,6 +133,13 @@ class SqliteTicketWork:
             ),
         )
         return cursor.rowcount == 1
+
+    def resolved_due_to_close(self, now: datetime) -> list[Ticket]:
+        cutoff = format_timestamp(now - REOPEN_WINDOW)
+        rows: list[TicketRow] = self._connection.execute(
+            SELECT_RESOLVED_DUE_TO_CLOSE_SQL, (TicketStatus.RESOLVED.value, cutoff)
+        ).fetchall()
+        return [ticket_from_row(row) for row in rows]
 
     def add_comment(self, new_comment: NewComment) -> Comment:
         return insert_comment(self._connection, new_comment)

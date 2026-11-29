@@ -1,4 +1,5 @@
 from contextlib import AbstractContextManager
+from datetime import datetime
 from typing import Protocol
 
 from ticketdesk.services.tickets.tickets import (
@@ -35,3 +36,5 @@ class TicketWork(Protocol):
     ) -> CommentPage: ...
 
     def save_change(self, before: Ticket, after: Ticket) -> bool: ...
+
+    def resolved_due_to_close(self, now: datetime) -> list[Ticket]: ...

@@ -31,7 +31,12 @@ class Reopen:
     actor: Actor
 
 
-TicketEvent = Take | Resolve | Reopen
+@dataclass(frozen=True)
+class WindowEnded:
+    pass
+
+
+TicketEvent = Take | Resolve | Reopen | WindowEnded
 
 
 def transition(ticket: Ticket, event: TicketEvent, now: datetime) -> Ticket:
@@ -42,13 +47,15 @@ def transition(ticket: Ticket, event: TicketEvent, now: datetime) -> Ticket:
             return resolve(ticket, actor, now)
         case Reopen(actor=actor):
             return reopen(ticket, actor, now)
+        case WindowEnded():
+            return end_window(ticket, now)
 
 
 def take(ticket: Ticket, actor: Actor, now: datetime) -> Ticket:
     if actor.role is not Role.AGENT:
         raise TicketPermissionDenied()
     if ticket.status is not TicketStatus.OPEN:
-        raise refuse_take(ticket.status)
+        raise _refuse(ticket.status, "only an open ticket can be taken", TicketNotOpen)
     return replace(
         ticket,
         status=TicketStatus.IN_PROGRESS,
@@ -61,7 +68,11 @@ def resolve(ticket: Ticket, actor: Actor, now: datetime) -> Ticket:
     if actor.role is not Role.AGENT:
         raise TicketPermissionDenied()
     if ticket.status is not TicketStatus.IN_PROGRESS:
-        raise refuse_resolve(ticket.status)
+        raise _refuse(
+            ticket.status,
+            "only an in progress ticket can be resolved",
+            TicketNotInProgress,
+        )
     if ticket.assignee_id != participant_of(actor):
         raise TicketPermissionDenied()
     return replace(
@@ -76,12 +87,13 @@ def reopen(ticket: Ticket, actor: Actor, now: datetime) -> Ticket:
     if actor.role is not Role.CUSTOMER:
         raise TicketPermissionDenied()
     if ticket.status is not TicketStatus.RESOLVED:
-        raise refuse_reopen(ticket.status)
-    if ticket.resolved_at is None:
-        raise ValueError(f"resolved ticket {ticket.id} has no resolved_at")
+        raise _refuse(
+            ticket.status, "only a resolved ticket can be reopened", TicketNotResolved
+        )
+    resolved_at = resolved_at_of(ticket)
     if ticket.owner_id != participant_of(actor):
         raise TicketPermissionDenied()
-    if not reopen_window_open(ticket.resolved_at, now):
+    if not reopen_window_open(resolved_at, now):
         raise TicketClosed(
             "ticket is resolved; the reopen window ended 7 days after it was resolved"
         )
@@ -94,6 +106,43 @@ def reopen(ticket: Ticket, actor: Actor, now: datetime) -> Ticket:
     )
 
 
+def end_window(ticket: Ticket, now: datetime) -> Ticket:
+    if ticket.status is not TicketStatus.RESOLVED:
+        raise _refuse(
+            ticket.status, "only a resolved ticket's window can end", TicketNotResolved
+        )
+    resolved_at = resolved_at_of(ticket)
+    if reopen_window_open(resolved_at, now):
+        raise TicketTransitionRefused(
+            "ticket is resolved; the reopen window has not ended"
+        )
+    closed_at = reopen_deadline(resolved_at)
+    return replace(
+        ticket,
+        status=TicketStatus.CLOSED,
+        closed_at=closed_at,
+        updated_at=closed_at,
+    )
+
+
+def ensure_commentable(ticket: Ticket) -> None:
+    match ticket.status:
+        case TicketStatus.OPEN | TicketStatus.IN_PROGRESS | TicketStatus.RESOLVED:
+            return
+        case TicketStatus.CLOSED:
+            raise TicketClosed(
+                "ticket is closed; comments are allowed on open, in_progress, "
+                "and resolved tickets"
+            )
+    raise ValueError(f"unknown ticket status {ticket.status!r}")
+
+
+def resolved_at_of(ticket: Ticket) -> datetime:
+    if ticket.resolved_at is None:
+        raise ValueError(f"resolved ticket {ticket.id} has no resolved_at")
+    return ticket.resolved_at
+
+
 def reopen_deadline(resolved_at: datetime) -> datetime:
     return resolved_at + REOPEN_WINDOW
 
@@ -102,35 +151,15 @@ def reopen_window_open(resolved_at: datetime, now: datetime) -> bool:
     return now < reopen_deadline(resolved_at)
 
 
-def refuse_take(status: TicketStatus) -> TicketTransitionRefused:
-    detail = _refusal_detail(status, "only an open ticket can be taken")
+def _refuse(
+    status: TicketStatus,
+    requirement: str,
+    refusal: type[TicketTransitionRefused],
+) -> TicketTransitionRefused:
+    detail = f"ticket is {status.value}; {requirement}"
     match status:
         case TicketStatus.CLOSED:
             return TicketClosed(detail)
         case TicketStatus.OPEN | TicketStatus.IN_PROGRESS | TicketStatus.RESOLVED:
-            return TicketNotOpen(detail)
+            return refusal(detail)
     raise ValueError(f"unknown ticket status {status!r}")
-
-
-def refuse_resolve(status: TicketStatus) -> TicketTransitionRefused:
-    detail = _refusal_detail(status, "only an in progress ticket can be resolved")
-    match status:
-        case TicketStatus.CLOSED:
-            return TicketClosed(detail)
-        case TicketStatus.OPEN | TicketStatus.IN_PROGRESS | TicketStatus.RESOLVED:
-            return TicketNotInProgress(detail)
-    raise ValueError(f"unknown ticket status {status!r}")
-
-
-def refuse_reopen(status: TicketStatus) -> TicketTransitionRefused:
-    detail = _refusal_detail(status, "only a resolved ticket can be reopened")
-    match status:
-        case TicketStatus.CLOSED:
-            return TicketClosed(detail)
-        case TicketStatus.OPEN | TicketStatus.IN_PROGRESS | TicketStatus.RESOLVED:
-            return TicketNotResolved(detail)
-    raise ValueError(f"unknown ticket status {status!r}")
-
-
-def _refusal_detail(status: TicketStatus, requirement: str) -> str:
-    return f"ticket is {status.value}; {requirement}"
