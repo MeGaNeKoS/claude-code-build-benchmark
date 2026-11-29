@@ -39,6 +39,7 @@ export function createAccountsService(deps: AccountsDependencies): AccountsServi
     signIn: (input) => signIn(deps, input),
     ensureAgent: (input) => ensureAgent(deps, input),
     authenticate: (token) => authenticate(deps, token),
+    purgeExpiredSessions: () => deps.sessions.deleteSessionsExpiredBy(deps.clock.nowMilliseconds()),
   };
 }
 

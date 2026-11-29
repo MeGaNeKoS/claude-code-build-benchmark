@@ -8,12 +8,14 @@ import type {
   TicketPageQuery,
   TicketStore,
   Title,
+  TransitionOutcome,
 } from "../../services/tickets/tickets.types.js";
 
 const TICKET_COLUMNS =
   "id, owner_id, title, description, status, assignee_id, resolved_at, created_at, updated_at";
 const COMMENT_COLUMNS = "id, ticket_id, author_id, author_role, body, created_at";
 const LOOKAHEAD_ROWS = 1;
+const SINGLE_ROW = 1;
 
 type CommentRow = {
   id: string;
@@ -38,6 +40,18 @@ type TicketRow = {
 
 type PageParameters = Record<string, string | number>;
 
+type TouchParameters = {
+  ticketId: TicketId;
+  status: Ticket["status"];
+  updatedAt: number;
+  previousUpdatedAt: number;
+};
+
+type ResolvedBeforeParameters = {
+  resolvedAtOrBefore: number;
+  limit: number;
+};
+
 type TransitionParameters = {
   id: TicketId;
   status: Ticket["status"];
@@ -61,7 +75,12 @@ export function createTicketsStore(db: DatabaseConnection): TicketStore {
   const insertCommentStatement = db.prepare(
     "INSERT INTO comments (id, ticket_id, author_id, author_role, body, created_at) VALUES (@id, @ticketId, @authorId, @authorRole, @body, @createdAt)",
   );
-  const touchTicketStatement = db.prepare("UPDATE tickets SET updated_at = @updatedAt WHERE id = @ticketId");
+  const touchTicketStatement = db.prepare<TouchParameters>(
+    "UPDATE tickets SET updated_at = @updatedAt WHERE id = @ticketId AND status = @status AND updated_at = @previousUpdatedAt",
+  );
+  const listResolvedBeforeStatement = db.prepare<ResolvedBeforeParameters, TicketRow>(
+    `SELECT ${TICKET_COLUMNS} FROM tickets WHERE status = 'resolved' AND resolved_at <= @resolvedAtOrBefore ORDER BY resolved_at ASC, id ASC LIMIT @limit`,
+  );
   const applyTransitionStatement = db.prepare<TransitionParameters>(
     "UPDATE tickets SET status = @status, assignee_id = @assigneeId, resolved_at = @resolvedAt, updated_at = @updatedAt WHERE id = @id AND status = @previousStatus AND updated_at = @previousUpdatedAt",
   );
@@ -78,7 +97,16 @@ export function createTicketsStore(db: DatabaseConnection): TicketStore {
       });
       return written.changes === 1 ? "applied" : "stale";
     },
-    insertComment: db.transaction((comment: Comment) => {
+    insertComment: db.transaction((previous: Ticket, comment: Comment): TransitionOutcome => {
+      const touched = touchTicketStatement.run({
+        ticketId: previous.id,
+        status: previous.status,
+        updatedAt: comment.createdAt,
+        previousUpdatedAt: previous.updatedAt,
+      });
+      if (touched.changes !== SINGLE_ROW) {
+        return "stale";
+      }
       insertCommentStatement.run({
         id: comment.id,
         ticketId: comment.ticketId,
@@ -87,11 +115,10 @@ export function createTicketsStore(db: DatabaseConnection): TicketStore {
         body: comment.body,
         createdAt: comment.createdAt,
       });
-      const touched = touchTicketStatement.run({ ticketId: comment.ticketId, updatedAt: comment.createdAt });
-      if (touched.changes !== 1) {
-        throw new Error(`comment ${comment.id} names ticket ${comment.ticketId}, which matched ${touched.changes} rows`);
-      }
+      return "applied";
     }),
+    listResolvedBefore: (resolvedAtOrBefore: number, limit: number) =>
+      listResolvedBeforeStatement.all({ resolvedAtOrBefore, limit }).map(ticketFromRow),
     findTicket: (id: TicketId) => {
       const row = findTicketStatement.get({ id });
       return row === undefined ? undefined : ticketFromRow(row);

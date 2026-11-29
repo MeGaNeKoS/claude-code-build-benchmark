@@ -49,6 +49,7 @@ export type StoredSession = {
 export type SessionStore = {
   insertSession(record: NewSession): void;
   findSessionByTokenHash(tokenHash: string): StoredSession | undefined;
+  deleteSessionsExpiredBy(nowMilliseconds: number): number;
 };
 
 export type Actor = {
@@ -110,4 +111,5 @@ export type AccountsService = {
   signIn(input: SignInInput): Promise<SignInResult>;
   ensureAgent(input: EnsureAgentInput): Promise<EnsureAgentResult>;
   authenticate(token: string): AuthenticationResult;
+  purgeExpiredSessions(): number;
 };

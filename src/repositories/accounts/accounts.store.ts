@@ -43,7 +43,12 @@ export function createAccountsStore(db: DatabaseConnection): UserStore & Session
   const findSessionStatement = db.prepare<[string], SessionRow>(
     "SELECT users.id AS user_id, users.role, sessions.expires_at FROM sessions JOIN users ON users.id = sessions.user_id WHERE sessions.token_hash = ?",
   );
+  const deleteExpiredSessionsStatement = db.prepare<{ nowMilliseconds: number }>(
+    "DELETE FROM sessions WHERE expires_at <= @nowMilliseconds",
+  );
   return {
+    deleteSessionsExpiredBy: (nowMilliseconds) =>
+      deleteExpiredSessionsStatement.run({ nowMilliseconds }).changes,
     insertUser: (record) => {
       try {
         insertUserStatement.run(record);

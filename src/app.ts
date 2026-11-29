@@ -14,6 +14,7 @@ import type {
 } from "./services/accounts/accounts.types.js";
 import { createTicketsStore } from "./repositories/tickets/tickets.store.js";
 import { createTicketsService } from "./services/tickets/tickets.service.js";
+import { startHousekeeping, type Housekeeping } from "./server/jobs/housekeeping.js";
 import { buildRestServer, type RestServer } from "./server/rest/server.js";
 
 export type AppDependencies = {
@@ -26,6 +27,7 @@ export type AppDependencies = {
 export type App = {
   rest: RestServer;
   bootstrapAgent: () => Promise<void>;
+  startHousekeeping: () => Housekeeping;
 };
 
 const FIELD_VARIABLES = { email: "AGENT_EMAIL", password: "AGENT_PASSWORD" } as const;
@@ -46,14 +48,16 @@ export function buildApp(deps: AppDependencies): App {
     clock: deps.clock,
     newId: () => randomUUID(),
   });
+  const rest = buildRestServer({
+    trustProxy: deps.config.trustProxy,
+    logLevel: deps.config.logLevel,
+    accounts,
+    tickets,
+  });
   return {
-    rest: buildRestServer({
-      trustProxy: deps.config.trustProxy,
-      logLevel: deps.config.logLevel,
-      accounts,
-      tickets,
-    }),
+    rest,
     bootstrapAgent: () => bootstrapAgent(accounts, deps.config),
+    startHousekeeping: () => startHousekeeping({ tickets, accounts, logger: rest.app.log }),
   };
 }
 

@@ -71,8 +71,9 @@ export type TicketStore = {
   listPage(query: TicketPageQuery): TicketPage;
   findTicket(id: TicketId): Ticket | undefined;
   listComments(ticketId: TicketId): Comment[];
-  insertComment(comment: Comment): void;
+  insertComment(previous: Ticket, comment: Comment): TransitionOutcome;
   applyTransition(previous: Ticket, next: Ticket): TransitionOutcome;
+  listResolvedBefore(resolvedAtOrBefore: number, limit: number): Ticket[];
 };
 
 export type ListTicketsRequest = {
@@ -110,7 +111,7 @@ export type TicketRefusal =
   | { kind: "reopen_window_passed"; windowEndedAt: number }
   | { kind: "ticket_closed" };
 
-export type TicketEvent = { kind: "take" } | { kind: "resolve" } | { kind: "reopen" };
+export type TicketEvent = { kind: "take" } | { kind: "resolve" } | { kind: "reopen" } | { kind: "comment" };
 
 export type TransitionResult =
   | { kind: "changed"; ticket: Ticket }
@@ -127,7 +128,9 @@ export type AddCommentInput = {
   body: CommentBody;
 };
 
-export type AddCommentResult = { ok: true; comment: Comment } | { ok: false; error: TicketNotFoundError };
+export type AddCommentResult =
+  | { ok: true; comment: Comment }
+  | { ok: false; error: TicketNotFoundError | TicketRefusal };
 
 export type TicketsService = {
   openTicket(actor: Actor, input: OpenTicketInput): OpenTicketResult;
@@ -137,4 +140,5 @@ export type TicketsService = {
   takeTicket(actor: Actor, ticketId: TicketId): ChangeTicketResult;
   resolveTicket(actor: Actor, ticketId: TicketId): ChangeTicketResult;
   reopenTicket(actor: Actor, ticketId: TicketId): ChangeTicketResult;
+  closeExpiredTickets(): number;
 };

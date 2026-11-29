@@ -99,7 +99,7 @@ export function registerTicketRoutes(
       }
       const result = tickets.addComment(actorOf(request), request.params.id, decoding.input);
       if (!result.ok) {
-        return writeProblem(reply, problemForTicketNotFound(result.error, request.id));
+        return writeProblem(reply, problemForTransitionError(result.error, request.id));
       }
       return reply.code(CREATED_STATUS).send(commentBody(result.comment));
     },

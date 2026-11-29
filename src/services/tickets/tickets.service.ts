@@ -1,7 +1,7 @@
 import type { Actor } from "../accounts/accounts.types.js";
 import type { Clock } from "../../pkg/clock/clock.js";
 import { canSeeTicket } from "./tickets.rules.js";
-import { transitionTicket } from "./tickets.transitions.js";
+import { closeIfExpired, REOPEN_WINDOW_MILLISECONDS, transitionTicket } from "./tickets.transitions.js";
 import type {
   AddCommentInput,
   AddCommentResult,
@@ -28,6 +28,8 @@ export type TicketsDependencies = {
   newId: () => TicketId;
 };
 
+const CLOSE_BATCH_SIZE = 100;
+
 export function createTicketsService(deps: TicketsDependencies): TicketsService {
   return {
     openTicket: (actor, input) => openTicket(deps, actor, input),
@@ -37,10 +39,25 @@ export function createTicketsService(deps: TicketsDependencies): TicketsService 
     takeTicket: (actor, ticketId) => changeTicketState(deps, actor, ticketId, { kind: "take" }),
     resolveTicket: (actor, ticketId) => changeTicketState(deps, actor, ticketId, { kind: "resolve" }),
     reopenTicket: (actor, ticketId) => changeTicketState(deps, actor, ticketId, { kind: "reopen" }),
+    closeExpiredTickets: () => closeExpiredTickets(deps),
   };
 }
 
 type ChangeAttempt = ChangeTicketResult | "stale";
+type CommentAttempt = AddCommentResult | "stale";
+type RefusedWrite = { ok: false; error: TicketRefusal };
+
+function retryOnStale<Result>(attempt: () => Result | "stale", description: string): Result {
+  const firstAttempt = attempt();
+  if (firstAttempt !== "stale") {
+    return firstAttempt;
+  }
+  const secondAttempt = attempt();
+  if (secondAttempt === "stale") {
+    throw new Error(`${description} found the ticket changed on both attempts`);
+  }
+  return secondAttempt;
+}
 
 function changeTicketState(
   deps: TicketsDependencies,
@@ -48,15 +65,7 @@ function changeTicketState(
   ticketId: TicketId,
   event: TicketEvent,
 ): ChangeTicketResult {
-  const firstAttempt = attemptChange(deps, actor, ticketId, event);
-  if (firstAttempt !== "stale") {
-    return firstAttempt;
-  }
-  const secondAttempt = attemptChange(deps, actor, ticketId, event);
-  if (secondAttempt === "stale") {
-    throw new Error(`${event.kind} of ticket ${ticketId} found the ticket changed on both attempts`);
-  }
-  return secondAttempt;
+  return retryOnStale(() => attemptChange(deps, actor, ticketId, event), `${event.kind} of ticket ${ticketId}`);
 }
 
 function attemptChange(
@@ -92,19 +101,11 @@ function writeRefusedAndClosed(
   previous: Ticket,
   closed: Ticket,
   refusal: TicketRefusal,
-): ChangeAttempt {
+): "stale" | RefusedWrite {
   if (deps.tickets.applyTransition(previous, closed) === "stale") {
     return "stale";
   }
   return { ok: false, error: refusal };
-}
-
-function viewTicket(deps: TicketsDependencies, actor: Actor, ticketId: TicketId): ViewTicketResult {
-  const ticket = findVisibleTicket(deps, actor, ticketId);
-  if (ticket === undefined) {
-    return { ok: false, error: { kind: "ticket_not_found" } };
-  }
-  return { ok: true, ticket, comments: deps.tickets.listComments(ticket.id) };
 }
 
 function addComment(
@@ -113,20 +114,58 @@ function addComment(
   ticketId: TicketId,
   input: AddCommentInput,
 ): AddCommentResult {
+  return retryOnStale(() => attemptComment(deps, actor, ticketId, input), `comment on ticket ${ticketId}`);
+}
+
+function attemptComment(
+  deps: TicketsDependencies,
+  actor: Actor,
+  ticketId: TicketId,
+  input: AddCommentInput,
+): CommentAttempt {
   const ticket = findVisibleTicket(deps, actor, ticketId);
   if (ticket === undefined) {
     return { ok: false, error: { kind: "ticket_not_found" } };
   }
+  const now = deps.clock.nowMilliseconds();
+  const decision = transitionTicket(ticket, { kind: "comment" }, actor, now);
+  switch (decision.kind) {
+    case "changed":
+      return writeComment(deps, ticket, actor, input, now);
+    case "refused":
+      return { ok: false, error: decision.refusal };
+    case "refused_and_closed":
+      return writeRefusedAndClosed(deps, ticket, decision.closed, decision.refusal);
+  }
+}
+
+function writeComment(
+  deps: TicketsDependencies,
+  ticket: Ticket,
+  actor: Actor,
+  input: AddCommentInput,
+  createdAt: number,
+): CommentAttempt {
   const comment: Comment = {
     id: deps.newId(),
     ticketId: ticket.id,
     authorId: actor.userId,
     authorRole: actor.role,
     body: input.body,
-    createdAt: deps.clock.nowMilliseconds(),
+    createdAt,
   };
-  deps.tickets.insertComment(comment);
+  if (deps.tickets.insertComment(ticket, comment) === "stale") {
+    return "stale";
+  }
   return { ok: true, comment };
+}
+
+function viewTicket(deps: TicketsDependencies, actor: Actor, ticketId: TicketId): ViewTicketResult {
+  const ticket = findVisibleTicket(deps, actor, ticketId);
+  if (ticket === undefined) {
+    return { ok: false, error: { kind: "ticket_not_found" } };
+  }
+  return { ok: true, ticket, comments: deps.tickets.listComments(ticket.id) };
 }
 
 function findVisibleTicket(deps: TicketsDependencies, actor: Actor, ticketId: TicketId): Ticket | undefined {
@@ -169,4 +208,26 @@ function openTicket(deps: TicketsDependencies, actor: Actor, input: OpenTicketIn
   };
   deps.tickets.insertTicket(ticket);
   return { ok: true, ticket };
+}
+
+function closeExpiredTickets(deps: TicketsDependencies): number {
+  const now = deps.clock.nowMilliseconds();
+  const expiredBefore = now - REOPEN_WINDOW_MILLISECONDS;
+  let closedCount = 0;
+  for (;;) {
+    const batch = deps.tickets.listResolvedBefore(expiredBefore, CLOSE_BATCH_SIZE);
+    const closedInBatch = batch.filter((ticket) => closeExpiredTicket(deps, ticket, now)).length;
+    closedCount += closedInBatch;
+    if (batch.length < CLOSE_BATCH_SIZE || closedInBatch === 0) {
+      return closedCount;
+    }
+  }
+}
+
+function closeExpiredTicket(deps: TicketsDependencies, ticket: Ticket, nowMilliseconds: number): boolean {
+  const closed = closeIfExpired(ticket, nowMilliseconds);
+  if (closed === undefined) {
+    throw new Error(`ticket ${ticket.id} was listed as resolved past its window but is not expired`);
+  }
+  return deps.tickets.applyTransition(ticket, closed) === "applied";
 }
