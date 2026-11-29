@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"time"
 
 	"roombooking/infrastructure/sqlite"
 	"roombooking/services/booking"
@@ -15,6 +16,7 @@ const (
 	insertRoomHourQuery  = `INSERT INTO room_hours (room_id, weekday, open_hour, close_hour) VALUES (?, ?, ?, ?)`
 	updateRoomQuery      = `UPDATE rooms SET name = ?, name_key = ?, capacity = ? WHERE id = ? AND deleted_at IS NULL`
 	deleteRoomHoursQuery = `DELETE FROM room_hours WHERE room_id = ?`
+	markRoomDeletedQuery = `UPDATE rooms SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL`
 	findLiveRoomQuery    = `SELECT id, name, capacity FROM rooms WHERE id = ? AND deleted_at IS NULL`
 	listLiveRoomsQuery   = `SELECT id, name, capacity FROM rooms WHERE deleted_at IS NULL ORDER BY name_key, id`
 	roomHoursQuery       = `SELECT weekday, open_hour, close_hour FROM room_hours WHERE room_id = ?`
@@ -71,6 +73,13 @@ func insertHours(ctx context.Context, tx *sql.Tx, id booking.RoomID, hours booki
 		if _, err := tx.ExecContext(ctx, insertRoomHourQuery, int64(id), index, day.Open, day.Close); err != nil {
 			return fmt.Errorf("insert room hours: %w", err)
 		}
+	}
+	return nil
+}
+
+func (t *bookingTx) MarkRoomDeleted(ctx context.Context, room booking.RoomID, at time.Time) error {
+	if _, err := t.tx.ExecContext(ctx, markRoomDeletedQuery, at.Unix(), int64(room)); err != nil {
+		return fmt.Errorf("mark room deleted: %w", err)
 	}
 	return nil
 }

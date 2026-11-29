@@ -6,6 +6,7 @@ var (
 	ErrAdminOnly             = errors.New("only an admin may do this")
 	ErrRoomNotFound          = errors.New("no live room has this id")
 	ErrRoomNameTaken         = errors.New("a live room already has this name")
+	ErrRoomHasFutureBookings = errors.New("the room has confirmed bookings for slots not yet started")
 	ErrStartNotOnTheHour     = errors.New("the start is not on a local hour")
 	ErrSlotStarted           = errors.New("the slot has already started")
 	ErrBeyondBookingWindow   = errors.New("the slot is further ahead than the booking window")

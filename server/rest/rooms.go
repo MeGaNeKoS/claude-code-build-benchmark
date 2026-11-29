@@ -86,6 +86,19 @@ func (h roomsHandler) edit(w http.ResponseWriter, r *http.Request, caller accoun
 	h.writeBody(w, r, http.StatusOK, toRoomResponse(room))
 }
 
+func (h roomsHandler) remove(w http.ResponseWriter, r *http.Request, caller accounts.Caller) {
+	id, err := parseRoomID(r)
+	if err != nil {
+		writeProblem(w, r, h.logger, err)
+		return
+	}
+	if err := h.service.DeleteRoom(r.Context(), caller, id); err != nil {
+		writeProblem(w, r, h.logger, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func readRoomInput(r *http.Request) (booking.RoomInput, error) {
 	var request roomRequest
 	if err := decodeJSON(r, &request); err != nil {

@@ -22,6 +22,7 @@ const (
 	findBookingQuery             = `SELECT id, room_id, user_id, slot_start, status, created_at, cancelled_at FROM bookings WHERE id = ?`
 	writeStatusQuery             = `UPDATE bookings SET status = ?, cancelled_at = ? WHERE id = ? RETURNING id, room_id, user_id, slot_start, status, created_at, cancelled_at`
 	futureConfirmedCountsQuery   = `SELECT slot_start, COUNT(*) FROM bookings WHERE room_id = ? AND status = ? AND slot_start > ? GROUP BY slot_start`
+	hasFutureConfirmedQuery      = `SELECT EXISTS (SELECT 1 FROM bookings WHERE room_id = ? AND status = ? AND slot_start > ?)`
 )
 
 type rowScanner interface {
@@ -93,6 +94,15 @@ func (t *bookingTx) FutureConfirmedCounts(ctx context.Context, room booking.Room
 		return nil, fmt.Errorf("read future confirmed counts: %w", err)
 	}
 	return counts, nil
+}
+
+func (t *bookingTx) HasFutureConfirmed(ctx context.Context, room booking.RoomID, after time.Time) (bool, error) {
+	var held bool
+	err := t.tx.QueryRowContext(ctx, hasFutureConfirmedQuery, int64(room), string(booking.StatusConfirmed), after.Unix()).Scan(&held)
+	if err != nil {
+		return false, fmt.Errorf("check future confirmed bookings: %w", err)
+	}
+	return held, nil
 }
 
 func (t *bookingTx) FindBooking(ctx context.Context, id booking.BookingID) (booking.Booking, error) {

@@ -165,6 +165,54 @@ func fieldNames(problem problemReply) []string {
 	return names
 }
 
+type ownBookingsReply struct {
+	Bookings []ownBookingReply `json:"bookings"`
+}
+
+type ownBookingReply struct {
+	ID       int64  `json:"id"`
+	RoomID   int64  `json:"room_id"`
+	RoomName string `json:"room_name"`
+	Status   string `json:"status"`
+}
+
+func deleteRoom(t testing.TB, baseURL, token, id string) reply {
+	t.Helper()
+	return send(t, http.MethodDelete, baseURL+roomsPath+"/"+id, token, nil)
+}
+
+func bookedSlot(t testing.TB, baseURL, token string, roomID int64, start string) bookingReply {
+	t.Helper()
+	got := bookSlot(t, baseURL, token, roomID, start)
+	if got.status != http.StatusCreated {
+		t.Fatalf("book %s: status = %d, want %d; body %s", start, got.status, http.StatusCreated, got.body)
+	}
+	return decodeBooking(t, got)
+}
+
+func listOwnBookings(t testing.TB, baseURL, token string) ownBookingsReply {
+	t.Helper()
+	got := send(t, http.MethodGet, baseURL+"/v1/me/bookings", token, nil)
+	if got.status != http.StatusOK {
+		t.Fatalf("list own bookings: status = %d, want %d; body %s", got.status, http.StatusOK, got.body)
+	}
+	var listed ownBookingsReply
+	if err := json.Unmarshal(got.body, &listed); err != nil {
+		t.Fatalf("decode own bookings from %s: %v", got.body, err)
+	}
+	return listed
+}
+
+func requireProblem(t testing.TB, got reply, wantStatus int, wantCode string) {
+	t.Helper()
+	if got.status != wantStatus {
+		t.Fatalf("status = %d, want %d; body %s", got.status, wantStatus, got.body)
+	}
+	if code := decodeProblem(t, got).Code; code != wantCode {
+		t.Errorf("problem code = %q, want %q", code, wantCode)
+	}
+}
+
 func roomIDText(id int64) string {
 	return strconv.FormatInt(id, 10)
 }

@@ -47,6 +47,7 @@ const (
 	bookingStartedDetail        = "the booking's slot has already started"
 	sameSlotDetail              = "the booking already holds this room and slot"
 	roomEditStrandsDetail       = "the new hours or capacity would leave confirmed bookings outside the room"
+	roomHasFutureBookingsDetail = "the room has confirmed bookings for slots not yet started"
 )
 
 type problemCode struct {
@@ -82,6 +83,7 @@ var (
 	bookingStarted        = problemCode{code: "slot_started", title: "Slot started", status: http.StatusConflict}
 	sameSlot              = problemCode{code: "same_slot", title: "Same slot", status: http.StatusUnprocessableEntity}
 	roomEditStrands       = problemCode{code: "room_edit_strands_bookings", title: "Room edit strands bookings", status: http.StatusConflict}
+	roomHasFutureBookings = problemCode{code: "room_has_future_bookings", title: "Room has future bookings", status: http.StatusConflict}
 )
 
 var bookingRefusals = []struct {
@@ -179,6 +181,9 @@ func toProblem(err error) *problemError {
 	}
 	if errors.Is(err, booking.ErrRoomNameTaken) {
 		return newProblem(roomNameTaken, roomNameTakenDetail)
+	}
+	if errors.Is(err, booking.ErrRoomHasFutureBookings) {
+		return newProblem(roomHasFutureBookings, roomHasFutureBookingsDetail)
 	}
 	var stranding *booking.RoomEditStrandsBookingsError
 	if errors.As(err, &stranding) {

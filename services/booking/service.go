@@ -36,6 +36,8 @@ type Tx interface {
 	MoveBooking(ctx context.Context, move BookingMove) (Booking, error)
 	FutureConfirmedCounts(ctx context.Context, room RoomID, after time.Time) (map[int64]int, error)
 	UpdateRoom(ctx context.Context, update RoomUpdate) (Room, error)
+	HasFutureConfirmed(ctx context.Context, room RoomID, after time.Time) (bool, error)
+	MarkRoomDeleted(ctx context.Context, room RoomID, at time.Time) error
 }
 
 type Service struct {
