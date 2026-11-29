@@ -7,7 +7,9 @@ from ticketdesk.services.accounts.accounts import (
     NewUser,
     Password,
     PasswordHash,
+    SessionRecord,
     StoredCredentials,
+    TokenDigest,
     User,
     UserId,
 )
@@ -27,6 +29,8 @@ class UserStore(Protocol):
 
 class SessionStore(Protocol):
     def start_session(self, session: NewSession, now: datetime) -> None: ...
+
+    def find_session(self, digest: TokenDigest) -> SessionRecord | None: ...
 
 
 class PasswordHasher(Protocol):

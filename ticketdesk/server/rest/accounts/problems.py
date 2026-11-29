@@ -1,4 +1,5 @@
 from ticketdesk.server.rest.problem import (
+    AuthorizationInvalidError,
     EmailTakenError,
     InvalidCredentialsError,
     ProblemError,
@@ -14,6 +15,7 @@ from ticketdesk.services.accounts.errors import (
     InvalidCredentials,
     InvalidEmail,
     InvalidPassword,
+    InvalidSessionToken,
     PasswordHashingBusy,
     SignInRateLimited,
 )
@@ -51,4 +53,6 @@ def accounts_problem(error: Exception) -> ProblemError:
             return InvalidCredentialsError()
         case SignInRateLimited():
             return RateLimitedError()
+        case InvalidSessionToken():
+            return AuthorizationInvalidError()
     raise error

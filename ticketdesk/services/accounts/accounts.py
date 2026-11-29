@@ -78,6 +78,23 @@ class IssuedSession:
     expires_at: datetime
 
 
+@dataclass(frozen=True)
+class SessionRecord:
+    user_id: UserId
+    role: Role
+    expires_at: datetime
+
+
+@dataclass(frozen=True)
+class Actor:
+    user_id: UserId
+    role: Role
+
+
+def session_is_active(expires_at: datetime, now: datetime) -> bool:
+    return now < expires_at
+
+
 def parse_email(raw: str) -> EmailAddress:
     try:
         checked = validate_email(raw, check_deliverability=False)

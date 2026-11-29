@@ -2,6 +2,7 @@ from collections.abc import Callable
 
 from ticketdesk.pkg.clock.clock import Clock
 from ticketdesk.services.accounts.accounts import (
+    Actor,
     AgentSeedingAction,
     CreateAgent,
     EmailAddress,
@@ -18,9 +19,15 @@ from ticketdesk.services.accounts.accounts import (
     new_session,
     parse_email,
     session_expiry,
+    session_is_active,
     sign_in_attempt_key,
+    token_digest,
 )
-from ticketdesk.services.accounts.errors import InvalidCredentials, InvalidEmail
+from ticketdesk.services.accounts.errors import (
+    InvalidCredentials,
+    InvalidEmail,
+    InvalidSessionToken,
+)
 from ticketdesk.services.accounts.ports import PasswordHasher, SessionStore, UserStore
 from ticketdesk.services.accounts.sign_in_limit import SignInFailures
 
@@ -67,6 +74,13 @@ class AccountService:
         token = self._new_token()
         self._sessions.start_session(new_session(credentials.user_id, token, now), now)
         return IssuedSession(token=token, expires_at=session_expiry(now))
+
+    def authenticate(self, token_text: str) -> Actor:
+        now = self._clock.now()
+        record = self._sessions.find_session(token_digest(SessionToken(token_text)))
+        if record is None or not session_is_active(record.expires_at, now):
+            raise InvalidSessionToken()
+        return Actor(user_id=record.user_id, role=record.role)
 
     def ensure_agent(self, email: EmailAddress, password: Password) -> None:
         existing = self._users.find_user(email)

@@ -41,3 +41,7 @@ class SignInRateLimited(AccountsError):
 
 class AgentEmailHeldByCustomer(AccountsError):
     pass
+
+
+class InvalidSessionToken(AccountsError):
+    pass

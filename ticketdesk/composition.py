@@ -10,6 +10,7 @@ from ticketdesk.infrastructure.passwords.scrypt import ScryptPasswordHasher
 from ticketdesk.pkg.clock.clock import Clock
 from ticketdesk.repositories.accounts.sessions import SqliteSessionStore
 from ticketdesk.repositories.accounts.users import SqliteUserStore
+from ticketdesk.repositories.tickets.tickets import SqliteTicketRepository
 from ticketdesk.server.rest.app import create_rest_app
 from ticketdesk.services.accounts.accounts import (
     EmailAddress,
@@ -25,6 +26,7 @@ from ticketdesk.services.accounts.errors import (
 )
 from ticketdesk.services.accounts.service import AccountService
 from ticketdesk.services.accounts.sign_in_limit import SignInFailures
+from ticketdesk.services.tickets.service import TicketService
 
 MIGRATIONS_DIR = Path(__file__).resolve().parent.parent / "migrations"
 AGENT_EMAIL_SETTING = "TICKETDESK_AGENT_EMAIL"
@@ -79,4 +81,8 @@ def build_app(config: Config, clock: Clock) -> FastAPI:
         clock=clock,
     )
     seed_agent(accounts, config)
-    return create_rest_app(accounts)
+    tickets = TicketService(
+        tickets=SqliteTicketRepository(database),
+        clock=clock,
+    )
+    return create_rest_app(accounts, tickets)

@@ -1,10 +1,16 @@
 import sqlite3
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import UTC, datetime
-from typing import TypeVar
 
-from ticketdesk.infrastructure.database.database import Database, is_storage_unavailable
+from ticketdesk.infrastructure.database.database import (
+    Database,
+    is_storage_unavailable,
+    write_transaction,
+)
+from ticketdesk.infrastructure.database.timestamps import (
+    format_timestamp,
+    parse_timestamp,
+)
 from ticketdesk.services.accounts.accounts import (
     EmailAddress,
     NewUser,
@@ -16,10 +22,6 @@ from ticketdesk.services.accounts.accounts import (
 )
 from ticketdesk.services.accounts.errors import AccountsStorageUnavailable, EmailTaken
 
-TIMESTAMP_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
-BEGIN_WRITE_SQL = "BEGIN IMMEDIATE"
-COMMIT_SQL = "COMMIT"
-ROLLBACK_SQL = "ROLLBACK"
 INSERT_USER_SQL = (
     "INSERT INTO users (email, password_hash, role, created_at) VALUES (?, ?, ?, ?)"
 )
@@ -31,7 +33,6 @@ UPDATE_PASSWORD_HASH_SQL = "UPDATE users SET password_hash = ? WHERE id = ?"
 
 UserRow = tuple[int, str, str, str]
 CredentialsRow = tuple[int, str]
-ResultT = TypeVar("ResultT")
 
 
 class SqliteUserStore:
@@ -41,7 +42,7 @@ class SqliteUserStore:
     def add_user(self, new_user: NewUser) -> User:
         with (
             storage_errors_as_accounts_errors(),
-            self._database.connect() as connection,
+            write_transaction(self._database) as connection,
         ):
             return insert_user(connection, new_user)
 
@@ -83,32 +84,12 @@ def storage_errors_as_accounts_errors() -> Iterator[None]:
         raise
 
 
-def in_write_transaction(
-    connection: sqlite3.Connection, write: Callable[[], ResultT]
-) -> ResultT:
-    connection.execute(BEGIN_WRITE_SQL)
-    try:
-        result = write()
-    except Exception:
-        connection.execute(ROLLBACK_SQL)
-        raise
-    connection.execute(COMMIT_SQL)
-    return result
-
-
 def insert_user(connection: sqlite3.Connection, new_user: NewUser) -> User:
-    row = in_write_transaction(
-        connection, lambda: write_user_and_fetch(connection, new_user)
-    )
-    return user_from_row(row)
-
-
-def write_user_and_fetch(connection: sqlite3.Connection, new_user: NewUser) -> UserRow:
     write_user_row(connection, new_user)
     row: UserRow = connection.execute(
         SELECT_USER_BY_EMAIL_SQL, (new_user.email.value,)
     ).fetchone()
-    return row
+    return user_from_row(row)
 
 
 def write_user_row(connection: sqlite3.Connection, new_user: NewUser) -> None:
@@ -143,11 +124,3 @@ def credentials_from_row(row: CredentialsRow) -> StoredCredentials:
     return StoredCredentials(
         user_id=UserId(user_id), password_hash=PasswordHash(password_hash)
     )
-
-
-def format_timestamp(value: datetime) -> str:
-    return value.astimezone(UTC).strftime(TIMESTAMP_FORMAT)
-
-
-def parse_timestamp(text: str) -> datetime:
-    return datetime.strptime(text, TIMESTAMP_FORMAT).replace(tzinfo=UTC)

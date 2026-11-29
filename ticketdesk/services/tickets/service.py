@@ -1,0 +1,50 @@
+from ticketdesk.pkg.clock.clock import Clock
+from ticketdesk.services.accounts.accounts import Actor
+from ticketdesk.services.tickets.access import (
+    listed_owner,
+    may_open_ticket,
+    may_see_ticket,
+    participant_of,
+)
+from ticketdesk.services.tickets.errors import TicketNotFound, TicketPermissionDenied
+from ticketdesk.services.tickets.ports import TicketRepository
+from ticketdesk.services.tickets.tickets import (
+    NewTicket,
+    PageRequest,
+    Ticket,
+    TicketDescription,
+    TicketId,
+    TicketPage,
+    TicketTitle,
+)
+
+
+class TicketService:
+    def __init__(self, tickets: TicketRepository, clock: Clock) -> None:
+        self._tickets = tickets
+        self._clock = clock
+
+    def open_ticket(
+        self, actor: Actor, title: TicketTitle, description: TicketDescription
+    ) -> Ticket:
+        if not may_open_ticket(actor):
+            raise TicketPermissionDenied()
+        new_ticket = NewTicket(
+            owner_id=participant_of(actor),
+            title=title,
+            description=description,
+            created_at=self._clock.now(),
+        )
+        with self._tickets.unit_of_work() as work:
+            return work.add_ticket(new_ticket)
+
+    def get_ticket(self, actor: Actor, ticket_id: TicketId) -> Ticket:
+        with self._tickets.unit_of_work() as work:
+            ticket = work.find_ticket(ticket_id)
+        if ticket is None or not may_see_ticket(actor, ticket):
+            raise TicketNotFound()
+        return ticket
+
+    def list_tickets(self, actor: Actor, page: PageRequest) -> TicketPage:
+        with self._tickets.unit_of_work() as work:
+            return work.list_tickets(listed_owner(actor), page)

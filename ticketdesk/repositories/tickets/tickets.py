@@ -1,0 +1,146 @@
+import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
+from datetime import datetime
+
+from ticketdesk.infrastructure.database.database import (
+    Database,
+    is_storage_unavailable,
+    write_transaction,
+)
+from ticketdesk.infrastructure.database.timestamps import (
+    format_timestamp,
+    parse_timestamp,
+)
+from ticketdesk.services.tickets.errors import TicketsStorageUnavailable
+from ticketdesk.services.tickets.ports import TicketWork
+from ticketdesk.services.tickets.tickets import (
+    NewTicket,
+    PageRequest,
+    ParticipantId,
+    Ticket,
+    TicketDescription,
+    TicketId,
+    TicketPage,
+    TicketStatus,
+    TicketTitle,
+)
+
+TICKET_COLUMNS = (
+    "id, owner_id, assignee_id, title, description, status, "
+    "created_at, updated_at, resolved_at, closed_at"
+)
+INSERT_TICKET_SQL = (
+    "INSERT INTO tickets (owner_id, title, description, status, created_at, updated_at) "
+    "VALUES (?, ?, ?, ?, ?, ?) "
+    f"RETURNING {TICKET_COLUMNS}"
+)
+SELECT_TICKET_BY_ID_SQL = f"SELECT {TICKET_COLUMNS} FROM tickets WHERE id = ?"
+SELECT_TICKET_PAGE_SQL = (
+    f"SELECT {TICKET_COLUMNS} FROM tickets "
+    "WHERE (? IS NULL OR owner_id = ?) AND (? IS NULL OR id < ?) "
+    "ORDER BY id DESC LIMIT ?"
+)
+EXTRA_ROW_FOR_NEXT_CURSOR = 1
+
+TicketRow = tuple[int, int, int | None, str, str, str, str, str, str | None, str | None]
+
+
+class SqliteTicketRepository:
+    def __init__(self, database: Database) -> None:
+        self._database = database
+
+    @contextmanager
+    def unit_of_work(self) -> Iterator[TicketWork]:
+        with (
+            storage_errors_as_tickets_errors(),
+            write_transaction(self._database) as connection,
+        ):
+            yield SqliteTicketWork(connection)
+
+
+class SqliteTicketWork:
+    def __init__(self, connection: sqlite3.Connection) -> None:
+        self._connection = connection
+
+    def add_ticket(self, new_ticket: NewTicket) -> Ticket:
+        created_at = format_timestamp(new_ticket.created_at)
+        row: TicketRow = self._connection.execute(
+            INSERT_TICKET_SQL,
+            (
+                new_ticket.owner_id,
+                new_ticket.title.value,
+                new_ticket.description.value,
+                TicketStatus.OPEN.value,
+                created_at,
+                created_at,
+            ),
+        ).fetchone()
+        return ticket_from_row(row)
+
+    def find_ticket(self, ticket_id: TicketId) -> Ticket | None:
+        row: TicketRow | None = self._connection.execute(
+            SELECT_TICKET_BY_ID_SQL, (ticket_id,)
+        ).fetchone()
+        return None if row is None else ticket_from_row(row)
+
+    def list_tickets(
+        self, owner_id: ParticipantId | None, page: PageRequest
+    ) -> TicketPage:
+        rows: list[TicketRow] = self._connection.execute(
+            SELECT_TICKET_PAGE_SQL,
+            (
+                owner_id,
+                owner_id,
+                page.cursor,
+                page.cursor,
+                page.limit + EXTRA_ROW_FOR_NEXT_CURSOR,
+            ),
+        ).fetchall()
+        tickets = [ticket_from_row(row) for row in rows[: page.limit]]
+        has_more = len(rows) > page.limit
+        return TicketPage(
+            tickets=tickets,
+            next_cursor=tickets[-1].id if has_more else None,
+        )
+
+
+@contextmanager
+def storage_errors_as_tickets_errors() -> Iterator[None]:
+    try:
+        yield
+    except sqlite3.Error as error:
+        if is_storage_unavailable(error):
+            raise TicketsStorageUnavailable() from error
+        raise
+
+
+def ticket_from_row(row: TicketRow) -> Ticket:
+    (
+        ticket_id,
+        owner_id,
+        assignee_id,
+        title,
+        description,
+        status,
+        created_at,
+        updated_at,
+        resolved_at,
+        closed_at,
+    ) = row
+    return Ticket(
+        id=TicketId(ticket_id),
+        owner_id=ParticipantId(owner_id),
+        assignee_id=None if assignee_id is None else ParticipantId(assignee_id),
+        title=TicketTitle(title),
+        description=TicketDescription(description),
+        status=TicketStatus(status),
+        created_at=parse_timestamp(created_at),
+        updated_at=parse_timestamp(updated_at),
+        resolved_at=optional_timestamp(resolved_at),
+        closed_at=optional_timestamp(closed_at),
+    )
+
+
+def optional_timestamp(text: str | None) -> datetime | None:
+    return None if text is None else parse_timestamp(text)
