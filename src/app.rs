@@ -16,7 +16,11 @@ use tokio::time::sleep;
 use crate::infrastructure::config::{self, ConfigError, Settings};
 use crate::infrastructure::database::{self, DatabaseError};
 use crate::infrastructure::telemetry::{self, TelemetryError};
-use crate::server::rest;
+use crate::pkg::clock::SystemClock;
+use crate::pkg::password::PasswordHasher;
+use crate::repositories::accounts::SqliteAccountStore;
+use crate::server::rest::{self, RestState};
+use crate::services::accounts::service::AccountService;
 
 const HEADER_READ_TIMEOUT: Duration = Duration::from_secs(10);
 const SHUTDOWN_GRACE: Duration = Duration::from_secs(20);
@@ -54,7 +58,12 @@ async fn serve(pool: &SqlitePool, settings: &Settings) -> Result<(), StartupErro
             address: settings.bind_address,
             source,
         })?;
-    let router = rest::build_router(rest::v1_routes());
+    let accounts = Arc::new(AccountService::new(
+        Arc::new(SqliteAccountStore::new(pool.clone())),
+        PasswordHasher::new(),
+        Arc::new(SystemClock),
+    ));
+    let router = rest::build_router(rest::v1_routes(RestState { accounts }));
     serve_until_shutdown(listener, router, shutdown_requested()).await;
     Ok(())
 }

@@ -89,6 +89,22 @@ pub const SERVICE_UNAVAILABLE: ErrorCode = ErrorCode {
     detail: "The service cannot answer this request now.",
 };
 
+pub const EMAIL_TAKEN: ErrorCode = ErrorCode {
+    name: "email_taken",
+    title: "Email already taken",
+    status: StatusCode::CONFLICT,
+    problem_type: "urn:ticket-desk:problem:email-taken",
+    detail: "The email already has an account.",
+};
+
+pub const SERVICE_BUSY: ErrorCode = ErrorCode {
+    name: "service_busy",
+    title: "Service busy",
+    status: StatusCode::SERVICE_UNAVAILABLE,
+    problem_type: "urn:ticket-desk:problem:service-busy",
+    detail: "The service is busy with other requests; try again shortly.",
+};
+
 pub const ERROR_CODES: [ErrorCode; 8] = [
     REQUEST_INVALID,
     NOT_FOUND,

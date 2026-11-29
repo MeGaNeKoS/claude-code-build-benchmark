@@ -1,7 +1,9 @@
+pub mod accounts;
 pub mod problem;
 pub mod request_id;
 
 use std::any::Any;
+use std::sync::Arc;
 use std::time::Duration;
 
 use axum::BoxError;
@@ -23,6 +25,8 @@ use tracing::{Span, error, info, info_span};
 use problem::{AppError, INTERNAL_ERROR, SERVICE_UNAVAILABLE};
 use request_id::request_id_of;
 
+use crate::services::accounts::service::AccountService;
+
 const MAX_REQUEST_BODY_BYTES: usize = 64 * 1024;
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_LOGGED_PATH_CHARS: usize = 256;
@@ -30,8 +34,13 @@ const MILLISECONDS_PER_SECOND: f64 = 1000.0;
 const REQUEST_TOOK_TOO_LONG_DETAIL: &str = "The request took too long to complete.";
 const PANIC_PAYLOAD_UNKNOWN: &str = "panic payload is not a string";
 
-pub fn v1_routes() -> Router {
-    Router::new().nest("/v1", Router::new())
+#[derive(Clone)]
+pub struct RestState {
+    pub accounts: Arc<AccountService>,
+}
+
+pub fn v1_routes(state: RestState) -> Router {
+    Router::new().nest("/v1", accounts::account_routes().with_state(state))
 }
 
 pub fn build_router(routes: Router) -> Router {
