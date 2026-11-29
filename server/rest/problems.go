@@ -2,11 +2,12 @@ package rest
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
 	"strings"
+
+	"roombooking/services/accounts"
 )
 
 const (
@@ -19,6 +20,10 @@ const (
 	payloadTooLargeDetail  = "the request body exceeds the size limit"
 	routeNotFoundDetail    = "no route matches the request path"
 	methodNotAllowedDetail = "the route does not accept this method"
+	requestInvalidDetail   = "the request body is not one JSON object with known fields"
+	validationFailedDetail = "one or more fields break a rule"
+	emailTakenDetail       = "the email is already registered"
+	invalidFieldCode       = "invalid"
 )
 
 type problemCode struct {
@@ -33,6 +38,9 @@ var (
 	payloadTooLarge  = problemCode{code: "payload_too_large", title: "Payload too large", status: http.StatusRequestEntityTooLarge}
 	notReady         = problemCode{code: "not_ready", title: "Not ready", status: http.StatusServiceUnavailable}
 	internalError    = problemCode{code: "internal_error", title: "Internal error", status: http.StatusInternalServerError}
+	requestInvalid   = problemCode{code: "request_invalid", title: "Request invalid", status: http.StatusBadRequest}
+	validationFailed = problemCode{code: "validation_failed", title: "Validation failed", status: http.StatusUnprocessableEntity}
+	emailTaken       = problemCode{code: "email_taken", title: "Email taken", status: http.StatusConflict}
 )
 
 func (c problemCode) typeURI() string {
@@ -79,7 +87,22 @@ func toProblem(err error) *problemError {
 	if errors.As(err, &tooLarge) {
 		return payloadTooLargeProblem()
 	}
+	var validation *accounts.ValidationError
+	if errors.As(err, &validation) {
+		return newProblem(validationFailed, validationFailedDetail, fieldErrorsFrom(validation.Fields)...)
+	}
+	if errors.Is(err, accounts.ErrEmailTaken) {
+		return newProblem(emailTaken, emailTakenDetail)
+	}
 	return nil
+}
+
+func fieldErrorsFrom(fields []accounts.FieldError) []fieldError {
+	converted := make([]fieldError, 0, len(fields))
+	for _, field := range fields {
+		converted = append(converted, fieldError{Field: field.Field, Code: invalidFieldCode, Detail: field.Reason})
+	}
+	return converted
 }
 
 func payloadTooLargeProblem() *problemError {
@@ -116,18 +139,6 @@ func fieldErrorsOrEmpty(fields []fieldError) []fieldError {
 		return []fieldError{}
 	}
 	return fields
-}
-
-func writeJSON(w http.ResponseWriter, status int, contentType string, body any) error {
-	encoded, err := json.Marshal(body)
-	if err != nil {
-		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
-		return err
-	}
-	w.Header().Set("Content-Type", contentType)
-	w.WriteHeader(status)
-	_, err = w.Write(encoded)
-	return err
 }
 
 func requestIDFrom(ctx context.Context) string {

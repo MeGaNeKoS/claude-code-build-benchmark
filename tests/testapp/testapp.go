@@ -45,9 +45,10 @@ type Options struct {
 }
 
 type Program struct {
-	App    *app.App
-	Server *httptest.Server
-	Clock  *Clock
+	App          *app.App
+	Server       *httptest.Server
+	Clock        *Clock
+	DatabasePath string
 }
 
 func New(t testing.TB, options Options) *Program {
@@ -57,7 +58,8 @@ func New(t testing.TB, options Options) *Program {
 		logWriter = io.Discard
 	}
 	clock := NewClock(startOfTests)
-	cfg := config.Config{DBPath: filepath.Join(t.TempDir(), databaseFileName)}
+	databasePath := filepath.Join(t.TempDir(), databaseFileName)
+	cfg := config.Config{DBPath: databasePath}
 	built, err := app.Build(context.Background(), cfg, app.Dependencies{
 		Clock:  clock.Now,
 		Random: rand.Reader,
@@ -73,5 +75,5 @@ func New(t testing.TB, options Options) *Program {
 			t.Errorf("close program: %v", err)
 		}
 	})
-	return &Program{App: built, Server: server, Clock: clock}
+	return &Program{App: built, Server: server, Clock: clock, DatabasePath: databasePath}
 }

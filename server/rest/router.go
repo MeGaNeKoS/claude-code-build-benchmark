@@ -5,6 +5,8 @@ import (
 	"log/slog"
 	"net/http"
 	"time"
+
+	"roombooking/services/accounts"
 )
 
 type Dependencies struct {
@@ -13,13 +15,16 @@ type Dependencies struct {
 	Random       io.Reader
 	Now          func() time.Time
 	ShuttingDown func() bool
+	Accounts     *accounts.Service
 }
 
 func NewHandler(deps Dependencies) http.Handler {
 	health := healthHandler{database: deps.Readiness, logger: deps.Logger, shuttingDown: deps.ShuttingDown}
+	signUps := accountsHandler{service: deps.Accounts, logger: deps.Logger}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", health.serveLiveness)
 	mux.HandleFunc("GET /readyz", health.serveReadiness)
+	mux.HandleFunc("POST /v1/accounts", signUps.signUp)
 
 	handler := routeOrProblem(mux, deps.Logger)
 	handler = withBodyLimit(deps.Logger, handler)

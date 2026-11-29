@@ -1,0 +1,64 @@
+package accounts
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"time"
+)
+
+type NewUser struct {
+	Email        Email
+	PasswordHash string
+	Role         Role
+	CreatedAt    time.Time
+}
+
+type Store interface {
+	CreateUser(ctx context.Context, user NewUser) (Account, error)
+}
+
+type Service struct {
+	store   Store
+	clock   func() time.Time
+	random  io.Reader
+	limiter *hashLimiter
+}
+
+func NewService(store Store, clock func() time.Time, random io.Reader) *Service {
+	return &Service{store: store, clock: clock, random: random, limiter: newHashLimiter(passwordHashLimit)}
+}
+
+func (s *Service) SignUp(ctx context.Context, rawEmail, rawPassword string) (Account, error) {
+	email, emailErr := ParseEmail(rawEmail)
+	passwordErr := checkPassword(rawPassword)
+	if err := validationErrorFrom(emailErr, passwordErr); err != nil {
+		return Account{}, err
+	}
+	hash, err := s.hashPassword(ctx, rawPassword)
+	if err != nil {
+		return Account{}, err
+	}
+	return s.store.CreateUser(ctx, NewUser{
+		Email:        email,
+		PasswordHash: hash,
+		Role:         RoleMember,
+		CreatedAt:    s.clock(),
+	})
+}
+
+func (s *Service) hashPassword(ctx context.Context, password string) (string, error) {
+	if err := s.limiter.acquire(ctx); err != nil {
+		return "", err
+	}
+	defer s.limiter.release()
+	salt := make([]byte, saltBytes)
+	if _, err := io.ReadFull(s.random, salt); err != nil {
+		return "", fmt.Errorf("read password salt: %w", err)
+	}
+	key, err := derivePasswordKey(password, salt, pbkdf2Iterations)
+	if err != nil {
+		return "", err
+	}
+	return encodePasswordHash(pbkdf2Iterations, salt, key), nil
+}

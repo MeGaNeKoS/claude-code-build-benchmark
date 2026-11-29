@@ -12,7 +12,9 @@ import (
 
 	"roombooking/infrastructure/config"
 	"roombooking/infrastructure/sqlite"
+	accountsrepo "roombooking/repositories/accounts"
 	"roombooking/server/rest"
+	"roombooking/services/accounts"
 )
 
 type Dependencies struct {
@@ -36,12 +38,14 @@ func Build(ctx context.Context, cfg config.Config, deps Dependencies) (*App, err
 		return nil, errors.Join(err, database.Close())
 	}
 	built := &App{database: database}
+	accountService := accounts.NewService(accountsrepo.NewStore(database), deps.Clock, deps.Random)
 	built.handler = rest.NewHandler(rest.Dependencies{
 		Readiness:    database,
 		Logger:       deps.Logger,
 		Random:       deps.Random,
 		Now:          deps.Clock,
 		ShuttingDown: built.shuttingDown.Load,
+		Accounts:     accountService,
 	})
 	return built, nil
 }
