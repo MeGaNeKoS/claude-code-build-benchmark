@@ -19,6 +19,7 @@ const (
 	postAllowHeader   = "POST"
 	deleteAllowHeader = "DELETE"
 	roomsAllowHeader  = "GET, HEAD, POST"
+	roomAllowHeader   = "GET, HEAD, PUT"
 )
 
 type ReadinessProbe interface {
@@ -44,6 +45,7 @@ func NewHandler(deps Dependencies) http.Handler {
 	mux.HandleFunc("POST "+roomsPath, authenticated(deps.Accounts, handleCreateRoom(deps.Scheduling)))
 	mux.HandleFunc("GET "+roomsPath, authenticated(deps.Accounts, handleListRooms(deps.Scheduling)))
 	mux.HandleFunc("GET "+roomPathPattern, authenticated(deps.Accounts, handleGetRoom(deps.Scheduling)))
+	mux.HandleFunc("PUT "+roomPathPattern, authenticated(deps.Accounts, handleEditRoom(deps.Scheduling, deps.Location)))
 	mux.HandleFunc("GET "+roomDayPathPattern, authenticated(deps.Accounts, handleDayView(deps.Scheduling, deps.Location)))
 	mux.HandleFunc("POST "+bookingsPath, authenticated(deps.Accounts, handleBook(deps.Scheduling, deps.Location)))
 	mux.HandleFunc("GET "+myBookingsPath, authenticated(deps.Accounts, handleMyBookings(deps.Scheduling, deps.Location)))
@@ -82,7 +84,10 @@ func allowedMethods(path string) (string, bool) {
 	case waitlistPath:
 		return postAllowHeader, true
 	}
-	if isRoomPath(path) || isRoomDayPath(path) {
+	if isRoomPath(path) {
+		return roomAllowHeader, true
+	}
+	if isRoomDayPath(path) {
 		return getAllowHeader, true
 	}
 	if isBookingActionPath(path, bookingCancelSegment) || isBookingActionPath(path, bookingRescheduleSegment) {

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"roombooking/services/accounts"
 	"roombooking/services/scheduling"
@@ -106,6 +107,12 @@ var (
 		Title:  "Room name taken",
 		Status: http.StatusConflict,
 		Type:   "urn:roombooking:problem:room-name-taken",
+	}
+	RoomEditStrandsBookings = ProblemCode{
+		Code:   "room_edit_strands_bookings",
+		Title:  "Room edit strands bookings",
+		Status: http.StatusConflict,
+		Type:   "urn:roombooking:problem:room-edit-strands-bookings",
 	}
 	SlotNotOnGrid = ProblemCode{
 		Code:   "slot_not_on_grid",
@@ -307,6 +314,15 @@ func schedulingAppError(err error) *AppError {
 		return NewAppError(AlreadyWaiting, "you already wait for this slot in this room")
 	}
 	return nil
+}
+
+func strandedBookingsError(err error, location *time.Location) error {
+	var stranded *scheduling.StrandedBookingsError
+	if !errors.As(err, &stranded) {
+		return err
+	}
+	earliest := stranded.Slot.Time().In(location).Format(time.RFC3339)
+	return NewAppError(RoomEditStrandsBookings, "the edit would strand a future booking, the earliest slot starts at "+earliest)
 }
 
 func invalidFieldAppError(fieldErrors []FieldError) *AppError {

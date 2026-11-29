@@ -25,7 +25,21 @@ var (
 	ErrAlreadyWaiting = errors.New("already waiting")
 
 	ErrWaitlistTransition = errors.New("waitlist transition refused")
+
+	ErrRoomEditStrandsBookings = errors.New("room edit strands bookings")
 )
+
+type StrandedBookingsError struct {
+	Slot SlotStart
+}
+
+func (e *StrandedBookingsError) Error() string {
+	return ErrRoomEditStrandsBookings.Error()
+}
+
+func (e *StrandedBookingsError) Is(target error) bool {
+	return target == ErrRoomEditStrandsBookings
+}
 
 type FieldProblem struct {
 	Field  string

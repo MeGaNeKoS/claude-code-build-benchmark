@@ -34,6 +34,9 @@ type WriteTx interface {
 	InsertWaitlistEntry(ctx context.Context, entry NewWaitlistEntry) (WaitlistEntry, error)
 	FirstWaitingEntry(ctx context.Context, room RoomID, slot SlotStart) (WaitlistEntry, bool, error)
 	SaveWaitlistEnd(ctx context.Context, entry WaitlistEntry) error
+	FutureSlotCounts(ctx context.Context, room RoomID, startsAfter time.Time) ([]SlotCount, error)
+	FutureWaitingSlots(ctx context.Context, room RoomID, startsAfter time.Time) ([]SlotStart, error)
+	UpdateRoom(ctx context.Context, room Room, nameKey string) error
 }
 
 type ServiceConfig struct {

@@ -99,12 +99,41 @@ func toRoomResponses(rooms []scheduling.Room) []roomResponse {
 	return responses
 }
 
-func parseRoomID(raw string) (scheduling.RoomID, error) {
+func roomIDOf(raw string) scheduling.RoomID {
 	id, err := strconv.ParseUint(raw, 10, roomIDBits)
 	if err != nil || id == 0 || strconv.FormatUint(id, 10) != raw {
+		return 0
+	}
+	return scheduling.RoomID(id)
+}
+
+func parseRoomID(raw string) (scheduling.RoomID, error) {
+	id := roomIDOf(raw)
+	if id == 0 {
 		return 0, scheduling.ErrRoomNotFound
 	}
-	return scheduling.RoomID(id), nil
+	return id, nil
+}
+
+func handleEditRoom(service *scheduling.Service, location *time.Location) callerHandler {
+	return func(w http.ResponseWriter, r *http.Request, caller accounts.Caller) {
+		var request roomRequest
+		if err := decodeJSON(r, &request); err != nil {
+			WriteProblem(w, r, err)
+			return
+		}
+		input, err := toRoomInput(request)
+		if err != nil {
+			WriteProblem(w, r, err)
+			return
+		}
+		room, err := service.EditRoom(r.Context(), caller, roomIDOf(r.PathValue(roomIDParam)), input)
+		if err != nil {
+			WriteProblem(w, r, strandedBookingsError(err, location))
+			return
+		}
+		writeJSON(w, r, http.StatusOK, toRoomResponse(room))
+	}
 }
 
 func handleCreateRoom(service *scheduling.Service) callerHandler {

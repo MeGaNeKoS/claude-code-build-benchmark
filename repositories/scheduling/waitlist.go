@@ -113,6 +113,30 @@ func (t writeTx) SaveWaitlistEnd(ctx context.Context, entry scheduling.WaitlistE
 	return nil
 }
 
+const futureWaitingSlotsSQL = `SELECT DISTINCT slot_start FROM waitlist_entries
+WHERE room_id = ? AND status = 'waiting' AND slot_start > ?
+ORDER BY slot_start`
+
+func (t writeTx) FutureWaitingSlots(ctx context.Context, room scheduling.RoomID, startsAfter time.Time) (slots []scheduling.SlotStart, err error) {
+	rows, err := t.tx.QueryContext(ctx, futureWaitingSlotsSQL, int64(room), startsAfter.UTC().Unix())
+	if err != nil {
+		return nil, err
+	}
+	defer closeRows(rows, &err)
+	slots = []scheduling.SlotStart{}
+	for rows.Next() {
+		var slotStart int64
+		if err = rows.Scan(&slotStart); err != nil {
+			return nil, err
+		}
+		slots = append(slots, scheduling.StoredSlotStart(time.Unix(slotStart, 0)))
+	}
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+	return slots, nil
+}
+
 func (t writeTx) IsWaiting(ctx context.Context, account accounts.AccountID, room scheduling.RoomID, slot scheduling.SlotStart) (bool, error) {
 	var waiting bool
 	err := t.tx.QueryRowContext(ctx, isWaitingSQL, int64(account), int64(room), slot.Time().Unix()).Scan(&waiting)

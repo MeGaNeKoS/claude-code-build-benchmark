@@ -107,6 +107,34 @@ func (s *Store) FindRoom(ctx context.Context, id scheduling.RoomID) (scheduling.
 	return findRoom(ctx, s.db, id)
 }
 
+const updateRoomSQL = `UPDATE rooms SET name = ?, name_key = ?, capacity = ?
+WHERE id = ? AND state = 'active'
+AND NOT EXISTS (
+SELECT 1 FROM rooms AS other
+WHERE other.name_key = ? AND other.state = 'active' AND other.id <> rooms.id)`
+
+const deleteOpeningHoursSQL = `DELETE FROM room_opening_hours WHERE room_id = ?`
+
+func (t writeTx) UpdateRoom(ctx context.Context, room scheduling.Room, nameKey string) error {
+	result, err := t.tx.ExecContext(ctx, updateRoomSQL,
+		string(room.Name), nameKey, int(room.Capacity), int64(room.ID), nameKey,
+	)
+	if err != nil {
+		return err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected != 1 {
+		return scheduling.ErrRoomNameTaken
+	}
+	if _, err = t.tx.ExecContext(ctx, deleteOpeningHoursSQL, int64(room.ID)); err != nil {
+		return err
+	}
+	return insertOpeningHours(ctx, t.tx, room.ID, room.Hours)
+}
+
 type queryer interface {
 	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
 }

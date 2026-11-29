@@ -199,6 +199,32 @@ func (t writeTx) HoldsBookingAt(ctx context.Context, account accounts.AccountID,
 	return holds, err
 }
 
+const futureSlotCountsSQL = `SELECT slot_start, COUNT(*) FROM bookings
+WHERE room_id = ? AND status = 'confirmed' AND slot_start > ?
+GROUP BY slot_start
+ORDER BY slot_start`
+
+func (t writeTx) FutureSlotCounts(ctx context.Context, room scheduling.RoomID, startsAfter time.Time) (counts []scheduling.SlotCount, err error) {
+	rows, err := t.tx.QueryContext(ctx, futureSlotCountsSQL, int64(room), startsAfter.UTC().Unix())
+	if err != nil {
+		return nil, err
+	}
+	defer closeRows(rows, &err)
+	counts = []scheduling.SlotCount{}
+	for rows.Next() {
+		var slotStart int64
+		var confirmed int
+		if err = rows.Scan(&slotStart, &confirmed); err != nil {
+			return nil, err
+		}
+		counts = append(counts, scheduling.SlotCount{Slot: scheduling.StoredSlotStart(time.Unix(slotStart, 0)), Confirmed: confirmed})
+	}
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+	return counts, nil
+}
+
 func (t writeTx) CountConfirmed(ctx context.Context, room scheduling.RoomID, slot scheduling.SlotStart) (int, error) {
 	var confirmed int
 	err := t.tx.QueryRowContext(ctx, countConfirmedSQL, int64(room), slot.Time().Unix()).Scan(&confirmed)

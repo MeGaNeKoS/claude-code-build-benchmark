@@ -144,3 +144,20 @@ func collectProblems(errs ...error) error {
 func roomNameKey(name RoomName) string {
 	return strings.ToLower(string(name))
 }
+
+type SlotCount struct {
+	Slot      SlotStart
+	Confirmed int
+}
+
+func firstStrandedSlot(counts []SlotCount, capacity Capacity, hours OpeningHours, location *time.Location) (SlotStart, bool) {
+	for _, count := range counts {
+		if count.Confirmed > int(capacity) {
+			return count.Slot, true
+		}
+		if count.Confirmed > 0 && !isWithinOpeningHours(hours, count.Slot, location) {
+			return count.Slot, true
+		}
+	}
+	return SlotStart{}, false
+}
