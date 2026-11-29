@@ -24,6 +24,7 @@ type Store interface {
 	RecentSignInFailures(ctx context.Context, key string, since time.Time) ([]time.Time, error)
 	RecordSignInFailure(ctx context.Context, key string, at time.Time) error
 	ClearSignInFailures(ctx context.Context, key string) error
+	EnsureSoleAdmin(ctx context.Context, email Email, passwordHash string, now time.Time) error
 }
 
 type Service struct {
@@ -38,9 +39,8 @@ func NewService(store Store, clock func() time.Time, random io.Reader) *Service 
 }
 
 func (s *Service) SignUp(ctx context.Context, rawEmail, rawPassword string) (Account, error) {
-	email, emailErr := ParseEmail(rawEmail)
-	passwordErr := checkPassword(rawPassword)
-	if err := validationErrorFrom(emailErr, passwordErr); err != nil {
+	email, err := parseCredentials(rawEmail, rawPassword)
+	if err != nil {
 		return Account{}, err
 	}
 	hash, err := s.hashPassword(ctx, rawPassword)
@@ -53,6 +53,15 @@ func (s *Service) SignUp(ctx context.Context, rawEmail, rawPassword string) (Acc
 		Role:         RoleMember,
 		CreatedAt:    s.clock(),
 	})
+}
+
+func parseCredentials(rawEmail, rawPassword string) (Email, error) {
+	email, emailErr := ParseEmail(rawEmail)
+	passwordErr := checkPassword(rawPassword)
+	if err := validationErrorFrom(emailErr, passwordErr); err != nil {
+		return "", err
+	}
+	return email, nil
 }
 
 func (s *Service) hashPassword(ctx context.Context, password string) (string, error) {

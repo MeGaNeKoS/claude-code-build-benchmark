@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -37,8 +38,11 @@ func Build(ctx context.Context, cfg config.Config, deps Dependencies) (*App, err
 	if err := sqlite.Migrate(ctx, database); err != nil {
 		return nil, errors.Join(err, database.Close())
 	}
-	built := &App{database: database}
 	accountService := accounts.NewService(accountsrepo.NewStore(database), deps.Clock, deps.Random)
+	if err := accountService.EnsureAdmin(ctx, cfg.AdminEmail, cfg.AdminPassword); err != nil {
+		return nil, errors.Join(adminSetupError(err), database.Close())
+	}
+	built := &App{database: database}
 	built.handler = rest.NewHandler(rest.Dependencies{
 		Readiness:    database,
 		Logger:       deps.Logger,
@@ -49,6 +53,23 @@ func Build(ctx context.Context, cfg config.Config, deps Dependencies) (*App, err
 		Location:     cfg.Location,
 	})
 	return built, nil
+}
+
+var adminVariableByField = map[string]string{
+	"email":    config.EnvAdminEmail,
+	"password": config.EnvAdminPassword,
+}
+
+func adminSetupError(err error) error {
+	var validation *accounts.ValidationError
+	if !errors.As(err, &validation) {
+		return fmt.Errorf("set up admin account: %w", err)
+	}
+	variableErrors := make([]error, 0, len(validation.Fields))
+	for _, field := range validation.Fields {
+		variableErrors = append(variableErrors, &config.VariableError{Name: adminVariableByField[field.Field], Reason: field.Reason})
+	}
+	return errors.Join(variableErrors...)
 }
 
 func (a *App) Handler() http.Handler {

@@ -42,7 +42,7 @@ func TestStartupLoadsConfiguredZoneWithoutSystemZoneDatabase(t *testing.T) {
 
 func TestBuildTwiceAppliesBaselineMigrationOnce(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "roombooking.db")
-	cfg := config.Config{DBPath: path}
+	cfg := config.Config{DBPath: path, AdminEmail: validAdminEmail, AdminPassword: validAdminPassword}
 
 	buildAndClose(t, cfg)
 	versionRowsAfterFirstBuild := gooseVersionRowCount(t, path)

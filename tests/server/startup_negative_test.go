@@ -59,6 +59,24 @@ func TestStartupRefusesInvalidConfiguration(t *testing.T) {
 			},
 			wantNames: []string{config.EnvDBPath, config.EnvLogLevel},
 		},
+		{
+			name:      "admin email not an address",
+			change:    func(vars map[string]string) { vars[config.EnvAdminEmail] = "not-an-address" },
+			wantNames: []string{config.EnvAdminEmail},
+		},
+		{
+			name:      "admin password of eleven characters",
+			change:    func(vars map[string]string) { vars[config.EnvAdminPassword] = "elevenchars" },
+			wantNames: []string{config.EnvAdminPassword},
+		},
+		{
+			name: "admin email and password both wrong",
+			change: func(vars map[string]string) {
+				vars[config.EnvAdminEmail] = "not-an-address"
+				vars[config.EnvAdminPassword] = "elevenchars"
+			},
+			wantNames: []string{config.EnvAdminEmail, config.EnvAdminPassword},
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

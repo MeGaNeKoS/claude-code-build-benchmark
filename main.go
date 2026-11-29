@@ -37,8 +37,7 @@ func run(ctx context.Context, lookupEnv func(string) (string, bool), stdout, std
 	logger := slog.New(slog.NewJSONHandler(stdout, &slog.HandlerOptions{Level: cfg.LogLevel}))
 	program, err := app.Build(ctx, cfg, app.Dependencies{Clock: time.Now, Random: rand.Reader, Logger: logger})
 	if err != nil {
-		logger.ErrorContext(ctx, "build failed", "error", err)
-		return exitFailure
+		return reportFailure(stderr, err)
 	}
 	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", cfg.ListenAddr)
 	if err != nil {

@@ -15,7 +15,11 @@ import (
 	"roombooking/infrastructure/config"
 )
 
-const databaseFileName = "roombooking.db"
+const (
+	databaseFileName     = "roombooking.db"
+	defaultAdminEmail    = "operator@example.com"
+	defaultAdminPassword = "operator horse battery"
+)
 
 var startOfTests = time.Date(2026, time.January, 1, 9, 0, 0, 0, time.UTC)
 
@@ -41,10 +45,12 @@ func (c *Clock) Set(instant time.Time) {
 }
 
 type Options struct {
-	LogWriter    io.Writer
-	Location     *time.Location
-	DatabasePath string
-	Clock        *Clock
+	LogWriter     io.Writer
+	Location      *time.Location
+	DatabasePath  string
+	Clock         *Clock
+	AdminEmail    string
+	AdminPassword string
 }
 
 type Program struct {
@@ -72,7 +78,12 @@ func New(t testing.TB, options Options) *Program {
 	if location == nil {
 		location = time.UTC
 	}
-	cfg := config.Config{DBPath: databasePath, Location: location}
+	cfg := config.Config{
+		DBPath:        databasePath,
+		Location:      location,
+		AdminEmail:    orDefault(options.AdminEmail, defaultAdminEmail),
+		AdminPassword: orDefault(options.AdminPassword, defaultAdminPassword),
+	}
 	built, err := app.Build(context.Background(), cfg, app.Dependencies{
 		Clock:  clock.Now,
 		Random: rand.Reader,
@@ -89,4 +100,11 @@ func New(t testing.TB, options Options) *Program {
 		}
 	})
 	return &Program{App: built, Server: server, Clock: clock, DatabasePath: databasePath}
+}
+
+func orDefault(value, fallback string) string {
+	if value == "" {
+		return fallback
+	}
+	return value
 }
