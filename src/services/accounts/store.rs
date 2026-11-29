@@ -20,6 +20,12 @@ pub struct StoredRole {
     pub role: Role,
 }
 
+pub struct StoredSession {
+    pub account_id: AccountId,
+    pub role: Role,
+    pub expires_at: OffsetDateTime,
+}
+
 pub trait AccountStore: Send + Sync {
     fn insert_account(
         &self,
@@ -35,6 +41,11 @@ pub trait AccountStore: Send + Sync {
         &self,
         email: &Email,
     ) -> StoreFuture<'_, Result<Option<StoredRole>, AccountStoreError>>;
+
+    fn find_session(
+        &self,
+        token_digest: &str,
+    ) -> StoreFuture<'_, Result<Option<StoredSession>, AccountStoreError>>;
 
     fn set_password_hash(
         &self,

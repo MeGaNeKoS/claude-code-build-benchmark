@@ -14,12 +14,8 @@ use crate::services::accounts::password::Password;
 use crate::services::accounts::service::SignUpError;
 
 use super::RestState;
-use super::json_body::rejected_body;
-use super::problem::{
-    AppError, EMAIL_TAKEN, INTERNAL_ERROR, ProblemFieldError, REQUEST_INVALID, SERVICE_BUSY,
-};
-
-const INVALID_FIELDS_DETAIL: &str = "The request has invalid fields.";
+use super::json_body::{field_error, invalid_fields, rejected_body};
+use super::problem::{AppError, EMAIL_TAKEN, INTERNAL_ERROR, ProblemFieldError, SERVICE_BUSY};
 
 pub fn account_routes() -> Router<RestState> {
     Router::new().route("/accounts", post(sign_up))
@@ -67,10 +63,6 @@ async fn sign_up(
     Ok((StatusCode::CREATED, Json(body)))
 }
 
-fn invalid_fields(field_errors: Vec<ProblemFieldError>) -> AppError {
-    AppError::new(REQUEST_INVALID, INVALID_FIELDS_DETAIL).with_field_errors(field_errors)
-}
-
 fn parse_sign_up(body: SignUpBody) -> Result<(Email, Password), Vec<ProblemFieldError>> {
     let email = Email::parse(&body.email).map_err(|error| field_error("email", error));
     let password = Password::parse(body.password).map_err(|error| field_error("password", error));
@@ -83,13 +75,6 @@ fn parse_sign_up(body: SignUpBody) -> Result<(Email, Password), Vec<ProblemField
                 .collect();
             Err(field_errors)
         }
-    }
-}
-
-fn field_error(field: &str, rule: impl std::fmt::Display) -> ProblemFieldError {
-    ProblemFieldError {
-        field: field.to_owned(),
-        message: rule.to_string(),
     }
 }
 

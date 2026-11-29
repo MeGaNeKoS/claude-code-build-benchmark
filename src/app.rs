@@ -16,16 +16,18 @@ use tokio::time::sleep;
 use crate::infrastructure::config::{self, ConfigError, Settings};
 use crate::infrastructure::database::{self, DatabaseError};
 use crate::infrastructure::telemetry::{self, TelemetryError};
-use crate::pkg::clock::SystemClock;
+use crate::pkg::clock::{Clock, SystemClock};
 use crate::pkg::password::PasswordHasher;
 use crate::repositories::accounts::SqliteAccountStore;
 use crate::repositories::accounts::sign_in_failures::InMemorySignInFailures;
+use crate::repositories::tickets::SqliteTicketStore;
 use crate::server::rest::{self, RestState};
 use crate::services::accounts::email::{Email, EmailError};
 use crate::services::accounts::password::{Password, PasswordError};
 use crate::services::accounts::service::{
     AccountDependencies, AccountService, ProvisionAgentError,
 };
+use crate::services::tickets::service::{TicketDependencies, TicketService};
 
 const HEADER_READ_TIMEOUT: Duration = Duration::from_secs(10);
 const SHUTDOWN_GRACE: Duration = Duration::from_secs(20);
@@ -58,18 +60,26 @@ pub async fn run() -> Result<(), StartupError> {
     let settings = config::load_settings()?;
     telemetry::install_json_logs(&settings.log_filter)?;
     let pool = database::open_database(&settings.database_path).await?;
-    let outcome = serve(&pool, &settings).await;
+    let outcome = serve(&pool, &settings, Arc::new(SystemClock)).await;
     pool.close().await;
     outcome
 }
 
-async fn serve(pool: &SqlitePool, settings: &Settings) -> Result<(), StartupError> {
+pub async fn serve(
+    pool: &SqlitePool,
+    settings: &Settings,
+    clock: Arc<dyn Clock>,
+) -> Result<(), StartupError> {
     database::apply_migrations(pool).await?;
     let accounts = Arc::new(AccountService::new(AccountDependencies {
         store: Arc::new(SqliteAccountStore::new(pool.clone())),
         failures: Arc::new(InMemorySignInFailures::new()),
         hasher: PasswordHasher::new(),
-        clock: Arc::new(SystemClock),
+        clock: clock.clone(),
+    }));
+    let tickets = Arc::new(TicketService::new(TicketDependencies {
+        store: Arc::new(SqliteTicketStore::new(pool.clone())),
+        clock,
     }));
     provision_agent_from(&accounts, settings).await?;
     let listener = TcpListener::bind(settings.bind_address)
@@ -78,7 +88,7 @@ async fn serve(pool: &SqlitePool, settings: &Settings) -> Result<(), StartupErro
             address: settings.bind_address,
             source,
         })?;
-    let router = rest::build_router(rest::v1_routes(RestState { accounts }));
+    let router = rest::build_router(rest::v1_routes(RestState { accounts, tickets }));
     serve_until_shutdown(listener, router, shutdown_requested()).await;
     Ok(())
 }

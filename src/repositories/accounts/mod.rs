@@ -11,13 +11,16 @@ use crate::services::accounts::account::{Account, AccountId, NewAccount, Role};
 use crate::services::accounts::email::Email;
 use crate::services::accounts::session::NewSession;
 use crate::services::accounts::store::{
-    AccountStore, AccountStoreError, StoreFuture, StoredCredentials, StoredRole,
+    AccountStore, AccountStoreError, StoreFuture, StoredCredentials, StoredRole, StoredSession,
 };
 
 const INSERT_ACCOUNT_SQL: &str =
     "INSERT INTO accounts (id, email, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?)";
 const FIND_CREDENTIALS_SQL: &str = "SELECT id, password_hash FROM accounts WHERE email = ?";
 const FIND_ROLE_SQL: &str = "SELECT id, role FROM accounts WHERE email = ?";
+const FIND_SESSION_SQL: &str = "SELECT sessions.account_id, accounts.role, sessions.expires_at \
+     FROM sessions JOIN accounts ON accounts.id = sessions.account_id \
+     WHERE sessions.token_digest = ?";
 const SET_PASSWORD_HASH_SQL: &str = "UPDATE accounts SET password_hash = ? WHERE id = ?";
 const DELETE_EXPIRED_SESSIONS_SQL: &str =
     "DELETE FROM sessions WHERE account_id = ? AND julianday(expires_at) <= julianday(?)";
@@ -94,11 +97,33 @@ impl AccountStore for SqliteAccountStore {
                 .map_err(unavailable)?;
             row.map(|(id, raw_role)| {
                 let account_id = Uuid::parse_str(&id).map_err(unavailable)?;
-                let role = Role::parse(&raw_role)
-                    .ok_or_else(|| unavailable(UnknownRole(raw_role.clone())))?;
                 Ok(StoredRole {
                     account_id: AccountId::from(account_id),
-                    role,
+                    role: decode_role(raw_role)?,
+                })
+            })
+            .transpose()
+        })
+    }
+
+    fn find_session(
+        &self,
+        token_digest: &str,
+    ) -> StoreFuture<'_, Result<Option<StoredSession>, AccountStoreError>> {
+        let token_digest = token_digest.to_owned();
+        Box::pin(async move {
+            let row: Option<(String, String, String)> = sqlx::query_as(FIND_SESSION_SQL)
+                .bind(token_digest)
+                .fetch_optional(&self.pool)
+                .await
+                .map_err(unavailable)?;
+            row.map(|(id, raw_role, raw_expires_at)| {
+                let account_id = Uuid::parse_str(&id).map_err(unavailable)?;
+                Ok(StoredSession {
+                    account_id: AccountId::from(account_id),
+                    role: decode_role(raw_role)?,
+                    expires_at: OffsetDateTime::parse(&raw_expires_at, &Rfc3339)
+                        .map_err(unavailable)?,
                 })
             })
             .transpose()
@@ -170,6 +195,10 @@ fn classify_insert_error(failure: sqlx::Error) -> AccountStoreError {
 
 fn unavailable(cause: impl Error + Send + Sync + 'static) -> AccountStoreError {
     AccountStoreError::Unavailable(Box::new(cause))
+}
+
+fn decode_role(raw_role: String) -> Result<Role, AccountStoreError> {
+    Role::parse(&raw_role).ok_or_else(|| unavailable(UnknownRole(raw_role)))
 }
 
 #[derive(Debug, thiserror::Error)]

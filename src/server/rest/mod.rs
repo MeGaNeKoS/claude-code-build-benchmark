@@ -1,8 +1,10 @@
 pub mod accounts;
+pub mod authentication;
 pub mod json_body;
 pub mod problem;
 pub mod request_id;
 pub mod sessions;
+pub mod tickets;
 
 use std::any::Any;
 use std::sync::Arc;
@@ -28,6 +30,7 @@ use problem::{AppError, INTERNAL_ERROR, SERVICE_UNAVAILABLE};
 use request_id::request_id_of;
 
 use crate::services::accounts::service::AccountService;
+use crate::services::tickets::service::TicketService;
 
 const MAX_REQUEST_BODY_BYTES: usize = 64 * 1024;
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
@@ -39,6 +42,7 @@ const PANIC_PAYLOAD_UNKNOWN: &str = "panic payload is not a string";
 #[derive(Clone)]
 pub struct RestState {
     pub accounts: Arc<AccountService>,
+    pub tickets: Arc<TicketService>,
 }
 
 pub fn v1_routes(state: RestState) -> Router {
@@ -46,6 +50,7 @@ pub fn v1_routes(state: RestState) -> Router {
         "/v1",
         accounts::account_routes()
             .merge(sessions::session_routes())
+            .merge(tickets::ticket_routes())
             .with_state(state),
     )
 }

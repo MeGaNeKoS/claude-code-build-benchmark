@@ -8,10 +8,11 @@ use crate::pkg::clock::Clock;
 use crate::pkg::password::{PasswordHashError, PasswordHasher};
 
 use super::account::{Account, AccountId, NewAccount, Role};
+use super::actor::Actor;
 use super::agent::{self, AgentProvisioning};
 use super::email::Email;
 use super::password::Password;
-use super::session::{IssuedSession, NewSession, SessionToken, SessionTokenError};
+use super::session::{IssuedSession, NewSession, SessionToken, SessionTokenError, session_is_live};
 use super::sign_in_lockout::{self, FAILURE_WINDOW, SignInFailures};
 use super::store::{AccountStore, AccountStoreError, StoredCredentials};
 
@@ -56,6 +57,14 @@ pub enum ProvisionAgentError {
     #[error("the email belongs to a customer account")]
     BelongsToCustomer,
     #[error("agent provisioning is unavailable: {0}")]
+    Unavailable(#[source] Box<dyn Error + Send + Sync>),
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum AuthenticateError {
+    #[error("session token is unknown, malformed, or expired")]
+    Invalid,
+    #[error("authentication is unavailable: {0}")]
     Unavailable(#[source] Box<dyn Error + Send + Sync>),
 }
 
@@ -126,6 +135,21 @@ impl AccountService {
             .await?;
         info!(email = email.as_str(), "agent password set from config");
         Ok(())
+    }
+
+    pub async fn authenticate(&self, token: &SessionToken) -> Result<Actor, AuthenticateError> {
+        let session = self
+            .store
+            .find_session(&token.digest())
+            .await?
+            .ok_or(AuthenticateError::Invalid)?;
+        if !session_is_live(session.expires_at, self.clock.now()) {
+            return Err(AuthenticateError::Invalid);
+        }
+        Ok(Actor {
+            account_id: session.account_id,
+            role: session.role,
+        })
     }
 
     pub async fn sign_in(
@@ -220,6 +244,17 @@ impl From<AccountStoreError> for ProvisionAgentError {
 impl From<PasswordHashError> for ProvisionAgentError {
     fn from(error: PasswordHashError) -> Self {
         Self::Unavailable(error.to_string().into())
+    }
+}
+
+impl From<AccountStoreError> for AuthenticateError {
+    fn from(error: AccountStoreError) -> Self {
+        match error {
+            AccountStoreError::EmailTaken => {
+                Self::Unavailable("unexpected email conflict while authenticating".into())
+            }
+            AccountStoreError::Unavailable(cause) => Self::Unavailable(cause),
+        }
     }
 }
 

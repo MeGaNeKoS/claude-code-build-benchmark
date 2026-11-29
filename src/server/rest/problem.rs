@@ -116,6 +116,30 @@ pub const INVALID_CREDENTIALS: ErrorCode = ErrorCode {
     detail: "The email or password is incorrect.",
 };
 
+pub const AUTHORIZATION_REQUIRED: ErrorCode = ErrorCode {
+    name: "authorization_required",
+    title: "Authorization required",
+    status: StatusCode::UNAUTHORIZED,
+    problem_type: "urn:ticket-desk:problem:authorization-required",
+    detail: "Send the session token in an Authorization header as a Bearer token.",
+};
+
+pub const AUTHORIZATION_INVALID: ErrorCode = ErrorCode {
+    name: "authorization_invalid",
+    title: "Authorization invalid",
+    status: StatusCode::UNAUTHORIZED,
+    problem_type: "urn:ticket-desk:problem:authorization-invalid",
+    detail: "The session token is malformed, unknown, or expired.",
+};
+
+pub const PERMISSION_REQUIRED: ErrorCode = ErrorCode {
+    name: "permission_required",
+    title: "Permission required",
+    status: StatusCode::FORBIDDEN,
+    problem_type: "urn:ticket-desk:problem:permission-required",
+    detail: "Agents do not open tickets.",
+};
+
 pub const RATE_LIMITED: ErrorCode = ErrorCode {
     name: "rate_limited",
     title: "Too many failed sign ins",
