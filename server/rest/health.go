@@ -2,7 +2,6 @@ package rest
 
 import (
 	"context"
-	"encoding/json"
 	"log/slog"
 	"net/http"
 	"time"
@@ -15,7 +14,7 @@ type statusBody struct {
 }
 
 func handleHealth(w http.ResponseWriter, r *http.Request) {
-	writeStatusBody(w, r, http.StatusOK, statusBody{Status: "ok"})
+	writeJSON(w, r, http.StatusOK, statusBody{Status: "ok"})
 }
 
 func handleReady(probe ReadinessProbe, logger *slog.Logger) http.HandlerFunc {
@@ -27,7 +26,7 @@ func handleReady(probe ReadinessProbe, logger *slog.Logger) http.HandlerFunc {
 			WriteProblem(w, r, NewAppError(NotReady, "database is not ready"))
 			return
 		}
-		writeStatusBody(w, r, http.StatusOK, statusBody{Status: "ready"})
+		writeJSON(w, r, http.StatusOK, statusBody{Status: "ready"})
 	}
 }
 
@@ -44,13 +43,5 @@ func checkReady(ctx context.Context, probe ReadinessProbe) error {
 		return ctx.Err()
 	case <-ctx.Done():
 		return ctx.Err()
-	}
-}
-
-func writeStatusBody(w http.ResponseWriter, r *http.Request, status int, body statusBody) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	if err := json.NewEncoder(w).Encode(body); err != nil {
-		slog.Error("status response not written", "request_id", requestIDFrom(r.Context()), "error", err)
 	}
 }

@@ -5,9 +5,14 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+
+	"roombooking/services/accounts"
 )
 
-const problemContentType = "application/problem+json"
+const (
+	problemContentType = "application/problem+json"
+	invalidFieldCode   = "invalid"
+)
 
 type ProblemCode struct {
 	Code   string
@@ -46,6 +51,24 @@ var (
 		Title:  "Not ready",
 		Status: http.StatusServiceUnavailable,
 		Type:   "urn:roombooking:problem:not-ready",
+	}
+	InvalidRequest = ProblemCode{
+		Code:   "invalid_request",
+		Title:  "Invalid request",
+		Status: http.StatusBadRequest,
+		Type:   "urn:roombooking:problem:invalid-request",
+	}
+	InvalidField = ProblemCode{
+		Code:   "invalid_field",
+		Title:  "Invalid field",
+		Status: http.StatusBadRequest,
+		Type:   "urn:roombooking:problem:invalid-field",
+	}
+	EmailTaken = ProblemCode{
+		Code:   "email_taken",
+		Title:  "Email taken",
+		Status: http.StatusConflict,
+		Type:   "urn:roombooking:problem:email-taken",
 	}
 )
 
@@ -122,6 +145,21 @@ func toAppError(err error, requestID string) *AppError {
 	if errors.As(err, &appError) {
 		return appError
 	}
+	var invalidInput *accounts.InvalidInputError
+	if errors.As(err, &invalidInput) {
+		return invalidInputAppError(invalidInput)
+	}
+	if errors.Is(err, accounts.ErrEmailTaken) {
+		return NewAppError(EmailTaken, "email is already registered")
+	}
 	slog.Error("unhandled error", "request_id", requestID, "error", err)
 	return NewAppError(InternalError, "internal server error")
+}
+
+func invalidInputAppError(invalidInput *accounts.InvalidInputError) *AppError {
+	fieldErrors := make([]FieldError, 0, len(invalidInput.Problems))
+	for _, problem := range invalidInput.Problems {
+		fieldErrors = append(fieldErrors, FieldError{Field: problem.Field, Code: invalidFieldCode, Detail: problem.Reason})
+	}
+	return NewAppError(InvalidField, "one or more fields are invalid", fieldErrors...)
 }

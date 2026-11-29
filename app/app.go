@@ -2,14 +2,18 @@ package app
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
 	"log/slog"
 	"net/http"
+	"runtime"
 	"time"
 
 	"roombooking/infrastructure/config"
 	"roombooking/infrastructure/sqlite"
+	accountsstore "roombooking/repositories/accounts"
 	"roombooking/server/rest"
+	accountsservice "roombooking/services/accounts"
 )
 
 type Program struct {
@@ -22,7 +26,8 @@ func Build(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Progra
 	if err != nil {
 		return nil, err
 	}
-	handler := rest.NewHandler(rest.Dependencies{Logger: logger, Readiness: db, Now: time.Now})
+	accounts := accountsservice.NewService(accountsstore.NewStore(db), rand.Reader, time.Now, runtime.GOMAXPROCS(0))
+	handler := rest.NewHandler(rest.Dependencies{Logger: logger, Readiness: db, Now: time.Now, Accounts: accounts})
 	return &Program{
 		Server:   rest.NewServer(cfg.Addr, handler, logger),
 		database: db,

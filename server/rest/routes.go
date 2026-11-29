@@ -5,6 +5,8 @@ import (
 	"log/slog"
 	"net/http"
 	"time"
+
+	"roombooking/services/accounts"
 )
 
 const (
@@ -12,6 +14,7 @@ const (
 	readyPath        = "/readyz"
 	unmatchedPattern = "/"
 	getAllowHeader   = "GET, HEAD"
+	postAllowHeader  = "POST"
 )
 
 type ReadinessProbe interface {
@@ -22,12 +25,14 @@ type Dependencies struct {
 	Logger    *slog.Logger
 	Readiness ReadinessProbe
 	Now       func() time.Time
+	Accounts  *accounts.Service
 }
 
 func NewHandler(deps Dependencies) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET "+healthPath, handleHealth)
 	mux.HandleFunc("GET "+readyPath, handleReady(deps.Readiness, deps.Logger))
+	mux.HandleFunc("POST "+accountsPath, handleSignUp(deps.Accounts))
 	mux.HandleFunc(unmatchedPattern, handleUnmatched)
 	return assignRequestID(logRequest(deps.Logger, deps.Now)(recoverPanic(deps.Logger)(limitBody(mux))))
 }
@@ -46,6 +51,8 @@ func allowedMethods(path string) (string, bool) {
 	switch path {
 	case healthPath, readyPath:
 		return getAllowHeader, true
+	case accountsPath:
+		return postAllowHeader, true
 	}
 	return "", false
 }
