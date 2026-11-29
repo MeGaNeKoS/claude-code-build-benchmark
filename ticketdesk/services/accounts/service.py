@@ -1,18 +1,40 @@
+from collections.abc import Callable
+
 from ticketdesk.pkg.clock.clock import Clock
 from ticketdesk.services.accounts.accounts import (
     EmailAddress,
+    IssuedSession,
     NewUser,
     Password,
     Role,
+    SessionToken,
+    StoredCredentials,
     User,
+    new_session,
+    parse_email,
+    session_expiry,
+    sign_in_attempt_key,
 )
-from ticketdesk.services.accounts.ports import PasswordHasher, UserStore
+from ticketdesk.services.accounts.errors import InvalidCredentials, InvalidEmail
+from ticketdesk.services.accounts.ports import PasswordHasher, SessionStore, UserStore
+from ticketdesk.services.accounts.sign_in_limit import SignInFailures
 
 
 class AccountService:
-    def __init__(self, users: UserStore, hasher: PasswordHasher, clock: Clock) -> None:
+    def __init__(
+        self,
+        users: UserStore,
+        sessions: SessionStore,
+        hasher: PasswordHasher,
+        failures: SignInFailures,
+        new_token: Callable[[], SessionToken],
+        clock: Clock,
+    ) -> None:
         self._users = users
+        self._sessions = sessions
         self._hasher = hasher
+        self._failures = failures
+        self._new_token = new_token
         self._clock = clock
 
     def sign_up(self, email: EmailAddress, password: Password) -> User:
@@ -25,3 +47,25 @@ class AccountService:
                 created_at=self._clock.now(),
             )
         )
+
+    def sign_in(self, email_text: str, password_text: str) -> IssuedSession:
+        now = self._clock.now()
+        attempt_key = sign_in_attempt_key(email_text)
+        self._failures.ensure_allowed(attempt_key, now)
+        credentials = self._find_credentials(email_text)
+        stored_hash = credentials.password_hash if credentials is not None else None
+        matches = self._hasher.verify(password_text, stored_hash)
+        if credentials is None or not matches:
+            self._failures.record_failure(attempt_key, now)
+            raise InvalidCredentials()
+        self._failures.clear(attempt_key)
+        token = self._new_token()
+        self._sessions.start_session(new_session(credentials.user_id, token, now), now)
+        return IssuedSession(token=token, expires_at=session_expiry(now))
+
+    def _find_credentials(self, email_text: str) -> StoredCredentials | None:
+        try:
+            email = parse_email(email_text)
+        except InvalidEmail:
+            return None
+        return self._users.find_credentials(email)

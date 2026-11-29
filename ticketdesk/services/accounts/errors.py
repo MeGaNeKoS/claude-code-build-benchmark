@@ -29,3 +29,11 @@ class PasswordHashingBusy(AccountsError):
 
 class AccountsStorageUnavailable(AccountsError):
     pass
+
+
+class InvalidCredentials(AccountsError):
+    pass
+
+
+class SignInRateLimited(AccountsError):
+    pass

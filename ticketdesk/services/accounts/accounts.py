@@ -1,5 +1,7 @@
+import hashlib
+import secrets
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from enum import StrEnum
 from typing import NewType
 
@@ -14,9 +16,14 @@ from ticketdesk.services.accounts.errors import (
 
 MIN_PASSWORD_LENGTH = 12
 MAX_PASSWORD_LENGTH = 128
+SESSION_LIFETIME = timedelta(hours=24)
+TOKEN_BYTES = 32
+TOKEN_ENCODING = "utf-8"
 
 UserId = NewType("UserId", int)
 PasswordHash = NewType("PasswordHash", str)
+SessionToken = NewType("SessionToken", str)
+TokenDigest = NewType("TokenDigest", str)
 
 
 class Role(StrEnum):
@@ -50,6 +57,26 @@ class User:
     created_at: datetime
 
 
+@dataclass(frozen=True)
+class StoredCredentials:
+    user_id: UserId
+    password_hash: PasswordHash = field(repr=False)
+
+
+@dataclass(frozen=True)
+class NewSession:
+    token_digest: TokenDigest
+    user_id: UserId
+    created_at: datetime
+    expires_at: datetime
+
+
+@dataclass(frozen=True)
+class IssuedSession:
+    token: SessionToken = field(repr=False)
+    expires_at: datetime
+
+
 def parse_email(raw: str) -> EmailAddress:
     try:
         checked = validate_email(raw, check_deliverability=False)
@@ -60,7 +87,38 @@ def parse_email(raw: str) -> EmailAddress:
 
 def parse_password(raw: str) -> Password:
     if len(raw) < MIN_PASSWORD_LENGTH:
-        raise InvalidPassword(PASSWORD_TOO_SHORT, f"password must be at least {MIN_PASSWORD_LENGTH} characters")
+        raise InvalidPassword(
+            PASSWORD_TOO_SHORT,
+            f"password must be at least {MIN_PASSWORD_LENGTH} characters",
+        )
     if len(raw) > MAX_PASSWORD_LENGTH:
-        raise InvalidPassword(PASSWORD_TOO_LONG, f"password must be at most {MAX_PASSWORD_LENGTH} characters")
+        raise InvalidPassword(
+            PASSWORD_TOO_LONG,
+            f"password must be at most {MAX_PASSWORD_LENGTH} characters",
+        )
     return Password(raw)
+
+
+def sign_in_attempt_key(email_text: str) -> str:
+    return email_text.strip().lower()
+
+
+def new_session_token() -> SessionToken:
+    return SessionToken(secrets.token_urlsafe(TOKEN_BYTES))
+
+
+def token_digest(token: SessionToken) -> TokenDigest:
+    return TokenDigest(hashlib.sha256(token.encode(TOKEN_ENCODING)).hexdigest())
+
+
+def session_expiry(issued_at: datetime) -> datetime:
+    return issued_at + SESSION_LIFETIME
+
+
+def new_session(user_id: UserId, token: SessionToken, now: datetime) -> NewSession:
+    return NewSession(
+        token_digest=token_digest(token),
+        user_id=user_id,
+        created_at=now,
+        expires_at=session_expiry(now),
+    )
