@@ -35,11 +35,11 @@ func requireAdmin(caller accounts.Caller) error {
 }
 
 func (s *Service) CreateRoom(ctx context.Context, caller accounts.Caller, input RoomInput) (Room, error) {
-	if err := requireAdmin(caller); err != nil {
-		return Room{}, err
-	}
 	name, capacity, hours, err := parseRoom(input)
 	if err != nil {
+		return Room{}, err
+	}
+	if err := requireAdmin(caller); err != nil {
 		return Room{}, err
 	}
 	return s.store.CreateRoom(ctx, NewRoom{Name: name, NameKey: roomNameKey(name), Capacity: capacity, Hours: hours, CreatedAt: s.now()})

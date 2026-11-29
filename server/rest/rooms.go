@@ -55,16 +55,17 @@ func toRoomInput(request roomRequest) (scheduling.RoomInput, error) {
 	return scheduling.RoomInput{Name: *request.Name, Capacity: *request.Capacity, Hours: hours}, nil
 }
 
-func toHourRanges(requests map[string]*hourRangeRequest) (map[string]scheduling.HourRange, error) {
-	hours := make(map[string]scheduling.HourRange, len(requests))
+func toHourRanges(requests map[string]*hourRangeRequest) (map[string]*scheduling.HourRange, error) {
+	hours := make(map[string]*scheduling.HourRange, len(requests))
 	for day, request := range requests {
 		if request == nil {
+			hours[day] = nil
 			continue
 		}
 		if request.Open == nil || request.Close == nil {
 			return nil, NewAppError(InvalidRequest, "open and close are required for each open weekday")
 		}
-		hours[day] = scheduling.HourRange{Open: *request.Open, Close: *request.Close}
+		hours[day] = &scheduling.HourRange{Open: *request.Open, Close: *request.Close}
 	}
 	return hours, nil
 }

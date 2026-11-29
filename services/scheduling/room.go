@@ -11,14 +11,14 @@ import (
 )
 
 const (
-	maxRoomNameCharacters = 100
-	minCapacity           = 1
-	maxCapacity           = 500
-	minHour               = 0
-	maxHour               = 24
-	openingHours          = "opening_hours"
-	openingHoursField     = openingHours + "."
-	maxWeekdayKeyBytes    = 9
+	maxRoomNameCharacters   = 100
+	minCapacity             = 1
+	maxCapacity             = 500
+	minHour                 = 0
+	maxHour                 = 24
+	openingHours            = "opening_hours"
+	openingHoursField       = openingHours + "."
+	maxWeekdayKeyCharacters = 9
 )
 
 type RoomID int64
@@ -44,7 +44,7 @@ type Room struct {
 type RoomInput struct {
 	Name     string
 	Capacity int
-	Hours    map[string]HourRange
+	Hours    map[string]*HourRange
 }
 
 type NewRoom struct {
@@ -81,7 +81,7 @@ func parseCapacity(raw int) (Capacity, error) {
 	return Capacity(raw), nil
 }
 
-func parseOpeningHours(raw map[string]HourRange) (OpeningHours, error) {
+func parseOpeningHours(raw map[string]*HourRange) (OpeningHours, error) {
 	hours := OpeningHours{}
 	var problems []FieldProblem
 	for _, key := range slices.Sorted(maps.Keys(raw)) {
@@ -91,11 +91,14 @@ func parseOpeningHours(raw map[string]HourRange) (OpeningHours, error) {
 			continue
 		}
 		hourRange := raw[key]
-		if reason := hourRangeProblem(hourRange); reason != "" {
+		if hourRange == nil {
+			continue
+		}
+		if reason := hourRangeProblem(*hourRange); reason != "" {
 			problems = append(problems, FieldProblem{Field: openingHoursField + key, Reason: reason})
 			continue
 		}
-		hours[day] = hourRange
+		hours[day] = *hourRange
 	}
 	if len(problems) > 0 {
 		return nil, &InvalidInputError{Problems: problems}
@@ -104,7 +107,7 @@ func parseOpeningHours(raw map[string]HourRange) (OpeningHours, error) {
 }
 
 func unknownDayProblem(key string) FieldProblem {
-	if len(key) > maxWeekdayKeyBytes {
+	if utf8.RuneCountInString(key) > maxWeekdayKeyCharacters {
 		return FieldProblem{Field: openingHours, Reason: "a key is not a lowercase weekday name"}
 	}
 	return FieldProblem{Field: openingHoursField + key, Reason: "key must be a lowercase weekday name"}
