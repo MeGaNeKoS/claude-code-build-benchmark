@@ -67,18 +67,18 @@ func assignRequestID(next http.Handler) http.Handler {
 	})
 }
 
-func logRequest(logger *slog.Logger) func(http.Handler) http.Handler {
+func logRequest(logger *slog.Logger, now func() time.Time) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			recorder := &responseRecorder{ResponseWriter: w}
-			started := time.Now()
+			started := now()
 			defer func() {
 				logger.Info("request",
 					"request_id", requestIDFrom(r.Context()),
 					"method", loggedMethod(r.Method),
 					"route", routeLabel(r.Pattern),
 					"status", recorder.status,
-					"duration_ms", time.Since(started).Milliseconds(),
+					"duration_ms", now().Sub(started).Milliseconds(),
 					"bytes", recorder.bytes,
 					"remote_addr", r.RemoteAddr,
 				)

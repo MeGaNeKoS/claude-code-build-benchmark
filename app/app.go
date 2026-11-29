@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"roombooking/infrastructure/config"
 	"roombooking/infrastructure/sqlite"
@@ -21,7 +22,7 @@ func Build(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Progra
 	if err != nil {
 		return nil, err
 	}
-	handler := rest.NewHandler(rest.Dependencies{Logger: logger, Readiness: db})
+	handler := rest.NewHandler(rest.Dependencies{Logger: logger, Readiness: db, Now: time.Now})
 	return &Program{
 		Server:   rest.NewServer(cfg.Addr, handler, logger),
 		database: db,

@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"time"
 )
 
 const (
@@ -20,6 +21,7 @@ type ReadinessProbe interface {
 type Dependencies struct {
 	Logger    *slog.Logger
 	Readiness ReadinessProbe
+	Now       func() time.Time
 }
 
 func NewHandler(deps Dependencies) http.Handler {
@@ -27,7 +29,7 @@ func NewHandler(deps Dependencies) http.Handler {
 	mux.HandleFunc("GET "+healthPath, handleHealth)
 	mux.HandleFunc("GET "+readyPath, handleReady(deps.Readiness, deps.Logger))
 	mux.HandleFunc(unmatchedPattern, handleUnmatched)
-	return assignRequestID(logRequest(deps.Logger)(recoverPanic(deps.Logger)(limitBody(mux))))
+	return assignRequestID(logRequest(deps.Logger, deps.Now)(recoverPanic(deps.Logger)(limitBody(mux))))
 }
 
 func handleUnmatched(w http.ResponseWriter, r *http.Request) {
