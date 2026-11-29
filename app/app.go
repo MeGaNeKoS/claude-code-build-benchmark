@@ -19,7 +19,6 @@ import (
 
 type Program struct {
 	Server   *http.Server
-	Accounts *accountsservice.Service
 	database *sql.DB
 }
 
@@ -35,7 +34,6 @@ func Build(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Progra
 	handler := rest.NewHandler(rest.Dependencies{Logger: logger, Readiness: db, Now: time.Now, Location: cfg.Location, Accounts: accounts})
 	return &Program{
 		Server:   rest.NewServer(cfg.Addr, handler, logger),
-		Accounts: accounts,
 		database: db,
 	}, nil
 }
