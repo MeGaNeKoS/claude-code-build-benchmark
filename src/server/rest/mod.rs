@@ -1,6 +1,8 @@
 pub mod accounts;
+pub mod json_body;
 pub mod problem;
 pub mod request_id;
+pub mod sessions;
 
 use std::any::Any;
 use std::sync::Arc;
@@ -40,7 +42,12 @@ pub struct RestState {
 }
 
 pub fn v1_routes(state: RestState) -> Router {
-    Router::new().nest("/v1", accounts::account_routes().with_state(state))
+    Router::new().nest(
+        "/v1",
+        accounts::account_routes()
+            .merge(sessions::session_routes())
+            .with_state(state),
+    )
 }
 
 pub fn build_router(routes: Router) -> Router {

@@ -1,5 +1,7 @@
 use axum::extract::Request;
-use axum::http::{HeaderMap, StatusCode, header};
+use std::time::Duration;
+
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use serde::Serialize;
@@ -9,6 +11,7 @@ use super::request_id::request_id_of;
 
 const PROBLEM_CONTENT_TYPE: &str = "application/problem+json";
 const PROBLEM_INSTANCE_PREFIX: &str = "/problems/";
+const BEARER_CHALLENGE: &str = "Bearer";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ErrorCode {
@@ -105,6 +108,22 @@ pub const SERVICE_BUSY: ErrorCode = ErrorCode {
     detail: "The service is busy with other requests; try again shortly.",
 };
 
+pub const INVALID_CREDENTIALS: ErrorCode = ErrorCode {
+    name: "invalid_credentials",
+    title: "Invalid credentials",
+    status: StatusCode::UNAUTHORIZED,
+    problem_type: "urn:ticket-desk:problem:invalid-credentials",
+    detail: "The email or password is incorrect.",
+};
+
+pub const RATE_LIMITED: ErrorCode = ErrorCode {
+    name: "rate_limited",
+    title: "Too many failed sign ins",
+    status: StatusCode::TOO_MANY_REQUESTS,
+    problem_type: "urn:ticket-desk:problem:rate-limited",
+    detail: "Too many failed sign in attempts for this email; try again later.",
+};
+
 pub const ERROR_CODES: [ErrorCode; 8] = [
     REQUEST_INVALID,
     NOT_FOUND,
@@ -127,6 +146,7 @@ pub struct AppError {
     code: ErrorCode,
     message: String,
     field_errors: Vec<ProblemFieldError>,
+    retry_after: Option<Duration>,
 }
 
 impl AppError {
@@ -135,12 +155,20 @@ impl AppError {
             code,
             message: message.into(),
             field_errors: Vec::new(),
+            retry_after: None,
         }
     }
 
     pub fn with_field_errors(self, field_errors: Vec<ProblemFieldError>) -> Self {
         Self {
             field_errors,
+            ..self
+        }
+    }
+
+    pub fn with_retry_after(self, retry_after: Duration) -> Self {
+        Self {
+            retry_after: Some(retry_after),
             ..self
         }
     }
@@ -215,6 +243,18 @@ fn problem_response(error: &AppError, request_id: &str, original_headers: &Heade
         header::CONTENT_TYPE,
         axum::http::HeaderValue::from_static(PROBLEM_CONTENT_TYPE),
     );
+    if error.code.status == StatusCode::UNAUTHORIZED {
+        headers.insert(
+            header::WWW_AUTHENTICATE,
+            HeaderValue::from_static(BEARER_CHALLENGE),
+        );
+    }
+    if let Some(retry_after) = error.retry_after {
+        headers.insert(
+            header::RETRY_AFTER,
+            HeaderValue::from(retry_after.as_secs()),
+        );
+    }
     for (name, value) in original_headers {
         if name != header::CONTENT_TYPE && name != header::CONTENT_LENGTH {
             headers.append(name, value.clone());

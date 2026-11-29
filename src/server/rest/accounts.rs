@@ -14,17 +14,11 @@ use crate::services::accounts::password::Password;
 use crate::services::accounts::service::SignUpError;
 
 use super::RestState;
+use super::json_body::rejected_body;
 use super::problem::{
-    AppError, EMAIL_TAKEN, INTERNAL_ERROR, PAYLOAD_TOO_LARGE, ProblemFieldError, REQUEST_INVALID,
-    SERVICE_BUSY,
+    AppError, EMAIL_TAKEN, INTERNAL_ERROR, ProblemFieldError, REQUEST_INVALID, SERVICE_BUSY,
 };
 
-const JSON_SYNTAX_DETAIL: &str = "The request body is not valid JSON.";
-const MISSING_JSON_CONTENT_TYPE_DETAIL: &str =
-    "The request content type must be application/json.";
-const JSON_DATA_DETAIL: &str =
-    "The request body lacks a field or has a field of the wrong type.";
-const UNREADABLE_BODY_DETAIL: &str = "The request body could not be read.";
 const INVALID_FIELDS_DETAIL: &str = "The request has invalid fields.";
 
 pub fn account_routes() -> Router<RestState> {
@@ -63,7 +57,7 @@ async fn sign_up(
     body: Result<Json<SignUpBody>, JsonRejection>,
 ) -> Result<(StatusCode, Json<AccountBody>), AppError> {
     let Json(body) = body.map_err(rejected_body)?;
-    let (email, password) = parse_sign_up(body)?;
+    let (email, password) = parse_sign_up(body).map_err(invalid_fields)?;
     let account = state
         .accounts
         .sign_up(email, password)
@@ -73,23 +67,13 @@ async fn sign_up(
     Ok((StatusCode::CREATED, Json(body)))
 }
 
-fn rejected_body(rejection: JsonRejection) -> AppError {
-    if rejection.status() == StatusCode::PAYLOAD_TOO_LARGE {
-        return PAYLOAD_TOO_LARGE.error();
-    }
-    let detail = match rejection {
-        JsonRejection::JsonSyntaxError(_) => JSON_SYNTAX_DETAIL,
-        JsonRejection::MissingJsonContentType(_) => MISSING_JSON_CONTENT_TYPE_DETAIL,
-        JsonRejection::JsonDataError(_) => JSON_DATA_DETAIL,
-        _ => UNREADABLE_BODY_DETAIL,
-    };
-    AppError::new(REQUEST_INVALID, detail)
+fn invalid_fields(field_errors: Vec<ProblemFieldError>) -> AppError {
+    AppError::new(REQUEST_INVALID, INVALID_FIELDS_DETAIL).with_field_errors(field_errors)
 }
 
-fn parse_sign_up(body: SignUpBody) -> Result<(Email, Password), AppError> {
+fn parse_sign_up(body: SignUpBody) -> Result<(Email, Password), Vec<ProblemFieldError>> {
     let email = Email::parse(&body.email).map_err(|error| field_error("email", error));
-    let password =
-        Password::parse(body.password).map_err(|error| field_error("password", error));
+    let password = Password::parse(body.password).map_err(|error| field_error("password", error));
     match (email, password) {
         (Ok(email), Ok(password)) => Ok((email, password)),
         (email, password) => {
@@ -97,8 +81,7 @@ fn parse_sign_up(body: SignUpBody) -> Result<(Email, Password), AppError> {
                 .into_iter()
                 .flatten()
                 .collect();
-            Err(AppError::new(REQUEST_INVALID, INVALID_FIELDS_DETAIL)
-                .with_field_errors(field_errors))
+            Err(field_errors)
         }
     }
 }

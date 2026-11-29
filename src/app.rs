@@ -19,8 +19,9 @@ use crate::infrastructure::telemetry::{self, TelemetryError};
 use crate::pkg::clock::SystemClock;
 use crate::pkg::password::PasswordHasher;
 use crate::repositories::accounts::SqliteAccountStore;
+use crate::repositories::accounts::sign_in_failures::InMemorySignInFailures;
 use crate::server::rest::{self, RestState};
-use crate::services::accounts::service::AccountService;
+use crate::services::accounts::service::{AccountDependencies, AccountService};
 
 const HEADER_READ_TIMEOUT: Duration = Duration::from_secs(10);
 const SHUTDOWN_GRACE: Duration = Duration::from_secs(20);
@@ -58,11 +59,12 @@ async fn serve(pool: &SqlitePool, settings: &Settings) -> Result<(), StartupErro
             address: settings.bind_address,
             source,
         })?;
-    let accounts = Arc::new(AccountService::new(
-        Arc::new(SqliteAccountStore::new(pool.clone())),
-        PasswordHasher::new(),
-        Arc::new(SystemClock),
-    ));
+    let accounts = Arc::new(AccountService::new(AccountDependencies {
+        store: Arc::new(SqliteAccountStore::new(pool.clone())),
+        failures: Arc::new(InMemorySignInFailures::new()),
+        hasher: PasswordHasher::new(),
+        clock: Arc::new(SystemClock),
+    }));
     let router = rest::build_router(rest::v1_routes(RestState { accounts }));
     serve_until_shutdown(listener, router, shutdown_requested()).await;
     Ok(())
@@ -112,10 +114,8 @@ fn spawn_connection(
     let watcher = graceful.watcher();
     let builder = Arc::clone(builder);
     connections.spawn(async move {
-        let connection = builder.serve_connection(
-            TokioIo::new(stream),
-            TowerToHyperService::new(router),
-        );
+        let connection =
+            builder.serve_connection(TokioIo::new(stream), TowerToHyperService::new(router));
         if let Err(error) = watcher.watch(connection).await {
             tracing::debug!(%error, "connection ended with an error");
         }
