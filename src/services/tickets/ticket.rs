@@ -135,6 +135,15 @@ impl Ticket {
         }
     }
 
+    pub(super) fn resolved_at_time(self, now: OffsetDateTime) -> Ticket {
+        Ticket {
+            status: TicketStatus::Resolved,
+            resolved_at: Some(now),
+            updated_at: now,
+            ..self
+        }
+    }
+
     pub fn id(&self) -> TicketId {
         self.id
     }

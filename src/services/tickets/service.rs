@@ -131,6 +131,15 @@ impl TicketService {
             .await
     }
 
+    pub async fn resolve_ticket(
+        &self,
+        actor: &Actor,
+        id: TicketId,
+    ) -> Result<Ticket, ChangeTicketError> {
+        self.apply_change(actor, id, TicketChange::Resolve { by: *actor })
+            .await
+    }
+
     async fn apply_change(
         &self,
         actor: &Actor,

@@ -10,6 +10,7 @@ pub const TICKET_WINDOW: Duration = Duration::days(7);
 #[derive(Clone, Copy, Debug)]
 pub enum TicketChange {
     Take { by: Actor },
+    Resolve { by: Actor },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -36,6 +37,7 @@ pub fn transition(
 ) -> Result<Ticket, TransitionRefusal> {
     match change {
         TicketChange::Take { by } => take(ticket, by, now),
+        TicketChange::Resolve { by } => resolve(ticket, by, now),
     }
 }
 
@@ -52,4 +54,19 @@ fn take(ticket: &Ticket, by: Actor, now: OffsetDateTime) -> Result<Ticket, Trans
         });
     }
     Ok(ticket.clone().taken_by(by.account_id, now))
+}
+
+fn resolve(ticket: &Ticket, by: Actor, now: OffsetDateTime) -> Result<Ticket, TransitionRefusal> {
+    if by.role != Role::Agent {
+        return Err(TransitionRefusal::PermissionRequired);
+    }
+    if !accepts_writes(ticket, now) {
+        return Err(TransitionRefusal::Closed);
+    }
+    if ticket.status() != TicketStatus::InProgress {
+        return Err(TransitionRefusal::WrongStatus {
+            current: ticket.status(),
+        });
+    }
+    Ok(ticket.clone().resolved_at_time(now))
 }
