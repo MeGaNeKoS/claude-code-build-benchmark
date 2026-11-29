@@ -10,7 +10,7 @@ use hyper_util::server::graceful::GracefulShutdown;
 use hyper_util::service::TowerToHyperService;
 use sqlx::SqlitePool;
 use tokio::net::{TcpListener, TcpStream};
-use tokio::task::JoinSet;
+use tokio::task::{JoinHandle, JoinSet};
 use tokio::time::sleep;
 
 use crate::infrastructure::config::{self, ConfigError, Settings};
@@ -22,6 +22,7 @@ use crate::repositories::accounts::SqliteAccountStore;
 use crate::repositories::accounts::sign_in_failures::InMemorySignInFailures;
 use crate::repositories::tickets::SqliteTicketStore;
 use crate::server::rest::{self, RestState};
+use crate::server::scheduler;
 use crate::services::accounts::email::{Email, EmailError};
 use crate::services::accounts::password::{Password, PasswordError};
 use crate::services::accounts::service::{
@@ -82,6 +83,7 @@ pub async fn serve(
         clock,
     }));
     provision_agent_from(&accounts, settings).await?;
+    let close_job = scheduler::spawn_close_job(tickets.clone());
     let listener = TcpListener::bind(settings.bind_address)
         .await
         .map_err(|source| StartupError::Bind {
@@ -90,7 +92,17 @@ pub async fn serve(
         })?;
     let router = rest::build_router(rest::v1_routes(RestState { accounts, tickets }));
     serve_until_shutdown(listener, router, shutdown_requested()).await;
+    close_job.abort();
+    stop_close_job(close_job).await;
     Ok(())
+}
+
+async fn stop_close_job(job: JoinHandle<()>) {
+    if let Err(error) = job.await
+        && !error.is_cancelled()
+    {
+        tracing::error!(%error, "close job failed");
+    }
 }
 
 async fn provision_agent_from(

@@ -18,7 +18,8 @@ use super::json_body::{field_error, invalid_fields, rejected_body};
 use super::paging::{
     INVALID_CURSOR_RULE, ListQuery, encode_cursor, parse_list_query, query_unreadable,
 };
-use super::problem::{AppError, INTERNAL_ERROR, NOT_FOUND, TICKET_CLOSED};
+use super::problem::{AppError, INTERNAL_ERROR, NOT_FOUND};
+use super::ticket_changes::ticket_closed_problem;
 use super::tickets::{
     TICKET_NOT_FOUND_DETAIL, invalid_path_id, parse_ticket_id, response_format_failed,
 };
@@ -127,7 +128,7 @@ fn comment_problem(failure: CommentError) -> AppError {
         CommentError::CursorUnknown => {
             invalid_fields(vec![field_error("cursor", INVALID_CURSOR_RULE)])
         }
-        CommentError::TicketClosed => TICKET_CLOSED.error(),
+        CommentError::TicketClosed { closed_at } => ticket_closed_problem(closed_at),
         CommentError::Unavailable(cause) => {
             error!(%cause, "handling ticket comments failed");
             INTERNAL_ERROR.error()

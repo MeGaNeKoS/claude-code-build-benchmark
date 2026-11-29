@@ -108,7 +108,13 @@ fn change_problem(failure: ChangeTicketError, wording: ChangeWording) -> AppErro
         ChangeTicketError::Refused(TransitionRefusal::PermissionRequired) => {
             AppError::new(PERMISSION_REQUIRED, wording.permission)
         }
-        ChangeTicketError::Refused(TransitionRefusal::Closed) => TICKET_CLOSED.error(),
+        ChangeTicketError::Refused(TransitionRefusal::Closed { closed_at }) => {
+            ticket_closed_problem(closed_at)
+        }
+        ChangeTicketError::Refused(TransitionRefusal::NotYetDue) => {
+            error!("a ticket change reached the route before its close was due");
+            INTERNAL_ERROR.error()
+        }
         ChangeTicketError::Refused(TransitionRefusal::WrongStatus { current }) => {
             wrong_status_problem(current, wording.only_from)
         }
@@ -120,6 +126,19 @@ fn change_problem(failure: ChangeTicketError, wording: ChangeWording) -> AppErro
             error!(%cause, "changing a ticket failed");
             INTERNAL_ERROR.error()
         }
+    }
+}
+
+pub(super) fn ticket_closed_problem(closed_at: Option<OffsetDateTime>) -> AppError {
+    let Some(closed_at) = closed_at else {
+        return TICKET_CLOSED.error();
+    };
+    match closed_at.format(&Rfc3339) {
+        Ok(closed_text) => AppError::new(
+            TICKET_CLOSED,
+            format!("this ticket closed at {closed_text}; nothing on it changes"),
+        ),
+        Err(cause) => response_format_failed(cause),
     }
 }
 

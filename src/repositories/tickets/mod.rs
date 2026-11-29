@@ -29,6 +29,10 @@ const LIST_OPENED_TICKETS_SQL: &str = "SELECT id, opened_by, assigned_to, title,
 const FIND_TICKET_SQL: &str = "SELECT id, opened_by, assigned_to, title, description, status, \
      created_at, updated_at, resolved_at, closed_at \
      FROM tickets WHERE id = ?";
+const LIST_RESOLVED_BEFORE_SQL: &str = "SELECT id, opened_by, assigned_to, title, description, status, \
+     created_at, updated_at, resolved_at, closed_at \
+     FROM tickets WHERE status = 'resolved' AND julianday(resolved_at) <= julianday(?) \
+     ORDER BY resolved_at, id LIMIT ?";
 const UPDATE_TICKET_STATUS_SQL: &str = "UPDATE tickets SET status = ?, assigned_to = ?, updated_at = ?, \
      resolved_at = ?, closed_at = ? WHERE id = ? AND status = ?";
 
@@ -139,6 +143,23 @@ impl TicketStore for SqliteTicketStore {
                 .await
                 .map_err(unavailable)?;
             record.map(decode_ticket).transpose()
+        })
+    }
+
+    fn list_resolved_before(
+        &self,
+        cutoff: OffsetDateTime,
+        limit: u32,
+    ) -> StoreFuture<'_, Result<Vec<Ticket>, TicketStoreError>> {
+        Box::pin(async move {
+            let cutoff = format_time(cutoff).map_err(unavailable)?;
+            let records = sqlx::query_as::<_, TicketRecord>(LIST_RESOLVED_BEFORE_SQL)
+                .bind(cutoff)
+                .bind(i64::from(limit))
+                .fetch_all(&self.pool)
+                .await
+                .map_err(unavailable)?;
+            records.into_iter().map(decode_ticket).collect()
         })
     }
 

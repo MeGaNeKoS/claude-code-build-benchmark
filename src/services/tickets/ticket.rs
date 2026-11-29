@@ -144,6 +144,15 @@ impl Ticket {
         }
     }
 
+    pub(super) fn closed_at_time(self, closed_at: OffsetDateTime, now: OffsetDateTime) -> Ticket {
+        Ticket {
+            status: TicketStatus::Closed,
+            closed_at: Some(closed_at),
+            updated_at: now,
+            ..self
+        }
+    }
+
     pub(super) fn reopened(self, now: OffsetDateTime) -> Ticket {
         Ticket {
             status: TicketStatus::Open,

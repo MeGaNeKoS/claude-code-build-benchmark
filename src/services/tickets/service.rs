@@ -6,12 +6,16 @@ use crate::services::accounts::actor::Actor;
 
 use super::comment::{Comment, CommentBody, CommentId, NewComment};
 use super::description::Description;
-use super::lifecycle::{self, TicketChange, TransitionRefusal};
+use time::OffsetDateTime;
+
+use super::lifecycle::{self, TICKET_WINDOW, TicketChange, TransitionRefusal, WriteState};
 use super::page::{Page, PageSize};
 use super::permissions;
 use super::store::{TicketStore, TicketStoreError};
-use super::ticket::{NewTicket, Ticket, TicketId};
+use super::ticket::{NewTicket, Ticket, TicketId, TicketStatus};
 use super::title::Title;
+
+const CLOSE_BATCH_SIZE: u32 = 100;
 
 pub struct TicketDependencies {
     pub store: Arc<dyn TicketStore>,
@@ -85,8 +89,8 @@ impl TicketService {
             .await?
             .ok_or(CommentError::NotFound)?;
         let now = self.clock.now();
-        if !lifecycle::accepts_writes(&ticket, now) {
-            return Err(CommentError::TicketClosed);
+        if let WriteState::Closed { closed_at } = lifecycle::write_state(&ticket, now) {
+            return Err(CommentError::TicketClosed { closed_at });
         }
         let comment = Comment::write(NewComment {
             id: CommentId::new_v7(),
@@ -147,6 +151,49 @@ impl TicketService {
     ) -> Result<Ticket, ChangeTicketError> {
         self.apply_change(actor, id, TicketChange::Reopen { by: *actor })
             .await
+    }
+
+    pub async fn close_expired_tickets(&self) -> Result<u32, TicketStoreError> {
+        let mut total = 0;
+        loop {
+            let now = self.clock.now();
+            let batch = self
+                .store
+                .list_resolved_before(now - TICKET_WINDOW, CLOSE_BATCH_SIZE)
+                .await?;
+            let closed = self.close_batch(&batch, now).await?;
+            total += closed;
+            if batch.len() < CLOSE_BATCH_SIZE as usize || closed == 0 {
+                return Ok(total);
+            }
+        }
+    }
+
+    async fn close_batch(
+        &self,
+        batch: &[Ticket],
+        now: OffsetDateTime,
+    ) -> Result<u32, TicketStoreError> {
+        let mut closed = 0;
+        for ticket in batch {
+            match lifecycle::transition(ticket, TicketChange::Close, now) {
+                Ok(next) => {
+                    if self
+                        .store
+                        .update_ticket_status(&next, TicketStatus::Resolved)
+                        .await?
+                    {
+                        closed += 1;
+                    } else {
+                        tracing::warn!(ticket_id = ?ticket.id(), "ticket changed during the close pass");
+                    }
+                }
+                Err(refusal) => {
+                    tracing::warn!(ticket_id = ?ticket.id(), ?refusal, "closing the ticket was refused");
+                }
+            }
+        }
+        Ok(closed)
     }
 
     async fn apply_change(
@@ -227,7 +274,7 @@ pub enum CommentError {
     #[error("cursor does not name a comment on this ticket")]
     CursorUnknown,
     #[error("the ticket does not accept comments")]
-    TicketClosed,
+    TicketClosed { closed_at: Option<OffsetDateTime> },
     #[error("comment storage is unavailable: {0}")]
     Unavailable(#[source] Box<dyn Error + Send + Sync>),
 }

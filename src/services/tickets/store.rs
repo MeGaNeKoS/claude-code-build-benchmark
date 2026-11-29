@@ -1,5 +1,7 @@
 use std::error::Error;
 
+use time::OffsetDateTime;
+
 use crate::services::accounts::store::StoreFuture;
 
 use super::comment::{Comment, CommentId};
@@ -40,6 +42,12 @@ pub trait TicketStore: Send + Sync {
         ticket: &Ticket,
         expected: TicketStatus,
     ) -> StoreFuture<'_, Result<bool, TicketStoreError>>;
+
+    fn list_resolved_before(
+        &self,
+        cutoff: OffsetDateTime,
+        limit: u32,
+    ) -> StoreFuture<'_, Result<Vec<Ticket>, TicketStoreError>>;
 }
 
 #[derive(Debug, thiserror::Error)]
