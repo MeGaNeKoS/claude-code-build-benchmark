@@ -2,6 +2,7 @@ package scheduling
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"time"
@@ -69,6 +70,57 @@ func (t *transaction) WaitingEntriesOfAccount(ctx context.Context, account accou
 	return entries, nil
 }
 
+const earliestWaitingEntrySQL = `SELECT id, room_id, account_id, slot_start, status, joined_at FROM waitlist_entries
+WHERE room_id = ? AND slot_start = ? AND status = ?
+ORDER BY joined_at, id
+LIMIT 1`
+
+const saveWaitlistStatusSQL = `UPDATE waitlist_entries SET status = ?
+WHERE id = ? AND status = ?`
+
+func (t *transaction) EarliestWaitingEntry(ctx context.Context, room schedulingservice.RoomID, slot schedulingservice.SlotStart) (schedulingservice.WaitlistEntry, bool, error) {
+	entry, err := scanWaitlistEntry(t.tx.QueryRowContext(ctx, earliestWaitingEntrySQL,
+		int64(room),
+		slot.Time().Unix(),
+		string(schedulingservice.WaitlistWaiting),
+	))
+	if errors.Is(err, sql.ErrNoRows) {
+		return schedulingservice.WaitlistEntry{}, false, nil
+	}
+	if err != nil {
+		return schedulingservice.WaitlistEntry{}, false, fmt.Errorf("find earliest waiting entry: %w", err)
+	}
+	return entry, true, nil
+}
+
+func (t *transaction) SaveWaitlistStatus(ctx context.Context, entry schedulingservice.WaitlistEntry) error {
+	result, err := t.tx.ExecContext(ctx, saveWaitlistStatusSQL,
+		string(entry.Status),
+		int64(entry.ID),
+		string(schedulingservice.WaitlistWaiting),
+	)
+	if err != nil {
+		return fmt.Errorf("save waitlist status: %w", err)
+	}
+	rowsChanged, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("count saved waitlist entries: %w", err)
+	}
+	if rowsChanged != 1 {
+		return fmt.Errorf("save status of waitlist entry %d changed %d rows, want 1", entry.ID, rowsChanged)
+	}
+	return nil
+}
+
+func scanWaitlistEntry(scanner rowScanner) (schedulingservice.WaitlistEntry, error) {
+	var id, roomID, accountID, slotStart, joinedAt int64
+	var status string
+	if err := scanner.Scan(&id, &roomID, &accountID, &slotStart, &status, &joinedAt); err != nil {
+		return schedulingservice.WaitlistEntry{}, fmt.Errorf("scan waitlist entry: %w", err)
+	}
+	return waitlistEntryFrom(id, roomID, accountID, slotStart, status, joinedAt), nil
+}
+
 func scanWaitlistEntryWithRoom(scanner rowScanner) (schedulingservice.WaitlistEntryWithRoom, error) {
 	var id, roomID, accountID, slotStart, joinedAt int64
 	var status, roomName string
@@ -76,14 +128,18 @@ func scanWaitlistEntryWithRoom(scanner rowScanner) (schedulingservice.WaitlistEn
 		return schedulingservice.WaitlistEntryWithRoom{}, fmt.Errorf("scan waitlist entry: %w", err)
 	}
 	return schedulingservice.WaitlistEntryWithRoom{
-		Entry: schedulingservice.WaitlistEntry{
-			ID:        schedulingservice.WaitlistEntryID(id),
-			RoomID:    schedulingservice.RoomID(roomID),
-			AccountID: accountsservice.AccountID(accountID),
-			SlotStart: schedulingservice.SlotStartFromStored(time.Unix(slotStart, 0)),
-			Status:    schedulingservice.WaitlistStatus(status),
-			JoinedAt:  time.Unix(joinedAt, 0).UTC(),
-		},
+		Entry:    waitlistEntryFrom(id, roomID, accountID, slotStart, status, joinedAt),
 		RoomName: schedulingservice.RoomName(roomName),
 	}, nil
+}
+
+func waitlistEntryFrom(id, roomID, accountID, slotStart int64, status string, joinedAt int64) schedulingservice.WaitlistEntry {
+	return schedulingservice.WaitlistEntry{
+		ID:        schedulingservice.WaitlistEntryID(id),
+		RoomID:    schedulingservice.RoomID(roomID),
+		AccountID: accountsservice.AccountID(accountID),
+		SlotStart: schedulingservice.SlotStartFromStored(time.Unix(slotStart, 0)),
+		Status:    schedulingservice.WaitlistStatus(status),
+		JoinedAt:  time.Unix(joinedAt, 0).UTC(),
+	}
 }

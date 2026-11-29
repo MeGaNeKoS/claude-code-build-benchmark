@@ -39,6 +39,13 @@ func (s *Service) Reschedule(ctx context.Context, caller accountsservice.Account
 		if err != nil {
 			return err
 		}
+		freedRoom, err := tx.FindActiveRoom(ctx, booking.RoomID)
+		if err != nil {
+			return err
+		}
+		if err := fillFreedSeats(ctx, tx, freedRoom, booking.SlotStart, now); err != nil {
+			return err
+		}
 		moved = updated
 		return nil
 	})

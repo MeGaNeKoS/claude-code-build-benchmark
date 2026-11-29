@@ -21,6 +21,13 @@ func (s *Service) Cancel(ctx context.Context, caller accountsservice.AccountID, 
 		if err := tx.SaveCancellation(ctx, updated); err != nil {
 			return err
 		}
+		room, err := tx.FindActiveRoom(ctx, updated.RoomID)
+		if err != nil {
+			return err
+		}
+		if err := fillFreedSeats(ctx, tx, room, updated.SlotStart, now); err != nil {
+			return err
+		}
 		cancelled = updated
 		return nil
 	})
