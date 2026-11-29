@@ -9,6 +9,7 @@ from ticketdesk.infrastructure.database.database import (
     write_transaction,
 )
 from ticketdesk.infrastructure.database.timestamps import (
+    format_optional_timestamp,
     format_timestamp,
     parse_timestamp,
 )
@@ -45,6 +46,10 @@ SELECT_TICKET_PAGE_SQL = (
     f"SELECT {TICKET_COLUMNS} FROM tickets "
     "WHERE (? IS NULL OR owner_id = ?) AND (? IS NULL OR id < ?) "
     "ORDER BY id DESC LIMIT ?"
+)
+UPDATE_TICKET_STATE_SQL = (
+    "UPDATE tickets SET status = ?, assignee_id = ?, updated_at = ?, "
+    "resolved_at = ?, closed_at = ? WHERE id = ? AND status = ?"
 )
 EXTRA_ROW_FOR_NEXT_CURSOR = 1
 
@@ -108,6 +113,21 @@ class SqliteTicketWork:
             tickets=tickets,
             next_cursor=tickets[-1].id if has_more else None,
         )
+
+    def save_change(self, before: Ticket, after: Ticket) -> bool:
+        cursor = self._connection.execute(
+            UPDATE_TICKET_STATE_SQL,
+            (
+                after.status.value,
+                after.assignee_id,
+                format_timestamp(after.updated_at),
+                format_optional_timestamp(after.resolved_at),
+                format_optional_timestamp(after.closed_at),
+                after.id,
+                before.status.value,
+            ),
+        )
+        return cursor.rowcount == 1
 
     def add_comment(self, new_comment: NewComment) -> Comment:
         return insert_comment(self._connection, new_comment)

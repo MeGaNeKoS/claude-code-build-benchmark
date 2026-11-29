@@ -6,7 +6,12 @@ from ticketdesk.services.tickets.access import (
     may_see_ticket,
     participant_of,
 )
-from ticketdesk.services.tickets.errors import TicketNotFound, TicketPermissionDenied
+from ticketdesk.services.tickets.errors import (
+    TicketChangeNotSaved,
+    TicketNotFound,
+    TicketPermissionDenied,
+)
+from ticketdesk.services.tickets.lifecycle import Take, TicketEvent, transition
 from ticketdesk.services.tickets.ports import TicketRepository, TicketWork
 from ticketdesk.services.tickets.tickets import (
     Comment,
@@ -50,6 +55,24 @@ class TicketService:
     def list_tickets(self, actor: Actor, page: PageRequest) -> TicketPage:
         with self._tickets.unit_of_work() as work:
             return work.list_tickets(listed_owner(actor), page)
+
+    def take_ticket(self, actor: Actor, ticket_id: TicketId) -> Ticket:
+        return self._change_ticket(actor, ticket_id, Take(actor))
+
+    def _change_ticket(
+        self, actor: Actor, ticket_id: TicketId, event: TicketEvent
+    ) -> Ticket:
+        with self._tickets.unit_of_work() as work:
+            now = self._clock.now()
+            ticket = _visible_ticket(work, actor, ticket_id)
+            changed = transition(ticket, event, now)
+            if work.save_change(ticket, changed):
+                return changed
+            current = _visible_ticket(work, actor, ticket_id)
+            changed = transition(current, event, now)
+            if not work.save_change(current, changed):
+                raise TicketChangeNotSaved()
+            return changed
 
     def add_comment(
         self, actor: Actor, ticket_id: TicketId, body: CommentBody

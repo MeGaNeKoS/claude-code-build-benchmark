@@ -132,6 +132,10 @@ def tickets_router(
     def get_ticket(ticket_id: int, actor: CurrentActor) -> TicketResponse:
         return ticket_response(tickets.get_ticket(actor, TicketId(ticket_id)))
 
+    @router.post("/tickets/{ticket_id}/take", response_model=TicketResponse)
+    def take_ticket(ticket_id: int, actor: CurrentActor) -> TicketResponse:
+        return ticket_response(tickets.take_ticket(actor, TicketId(ticket_id)))
+
     @router.post(
         "/tickets/{ticket_id}/comments",
         status_code=CREATED_STATUS,

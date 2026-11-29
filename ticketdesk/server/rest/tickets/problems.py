@@ -5,10 +5,18 @@ from ticketdesk.server.rest.problem import (
     ProblemFieldError,
     RequestInvalidError,
     StorageUnavailableError,
+    TicketClosedError,
+    TicketNotInProgressError,
+    TicketNotOpenError,
+    TicketNotResolvedError,
 )
 from ticketdesk.services.tickets.errors import (
     InvalidTicketField,
+    TicketClosed,
     TicketNotFound,
+    TicketNotInProgress,
+    TicketNotOpen,
+    TicketNotResolved,
     TicketPermissionDenied,
     TicketsStorageUnavailable,
 )
@@ -32,6 +40,14 @@ def tickets_problem(error: Exception) -> ProblemError:
             return NotFoundError()
         case TicketPermissionDenied():
             return PermissionRequiredError()
+        case TicketNotOpen():
+            return TicketNotOpenError(error.detail)
+        case TicketNotInProgress():
+            return TicketNotInProgressError(error.detail)
+        case TicketNotResolved():
+            return TicketNotResolvedError(error.detail)
+        case TicketClosed():
+            return TicketClosedError(error.detail)
         case TicketsStorageUnavailable():
             return StorageUnavailableError()
     raise error
