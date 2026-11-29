@@ -49,6 +49,8 @@ func NewHandler(deps Dependencies) http.Handler {
 	mux.HandleFunc("GET "+myBookingsPath, authenticated(deps.Accounts, handleMyBookings(deps.Scheduling, deps.Location)))
 	mux.HandleFunc("POST "+bookingCancelPathPattern, authenticated(deps.Accounts, handleCancel(deps.Scheduling, deps.Location)))
 	mux.HandleFunc("POST "+bookingReschedulePathPattern, authenticated(deps.Accounts, handleReschedule(deps.Scheduling, deps.Location)))
+	mux.HandleFunc("POST "+waitlistPath, authenticated(deps.Accounts, handleJoinWaitlist(deps.Scheduling, deps.Location)))
+	mux.HandleFunc("GET "+myWaitlistPath, authenticated(deps.Accounts, handleMyWaitlist(deps.Scheduling, deps.Location)))
 	mux.HandleFunc(unmatchedPattern, handleUnmatched)
 	return assignRequestID(logRequest(deps.Logger, deps.Now)(recoverPanic(deps.Logger)(limitBody(mux))))
 }
@@ -75,8 +77,10 @@ func allowedMethods(path string) (string, bool) {
 		return roomsAllowHeader, true
 	case bookingsPath:
 		return postAllowHeader, true
-	case myBookingsPath:
+	case myBookingsPath, myWaitlistPath:
 		return getAllowHeader, true
+	case waitlistPath:
+		return postAllowHeader, true
 	}
 	if isRoomPath(path) || isRoomDayPath(path) {
 		return getAllowHeader, true

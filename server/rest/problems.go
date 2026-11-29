@@ -161,6 +161,18 @@ var (
 		Status: http.StatusUnprocessableEntity,
 		Type:   "urn:roombooking:problem:same-slot",
 	}
+	SeatsAvailable = ProblemCode{
+		Code:   "seats_available",
+		Title:  "Seats available",
+		Status: http.StatusConflict,
+		Type:   "urn:roombooking:problem:seats-available",
+	}
+	AlreadyWaiting = ProblemCode{
+		Code:   "already_waiting",
+		Title:  "Already waiting",
+		Status: http.StatusConflict,
+		Type:   "urn:roombooking:problem:already-waiting",
+	}
 )
 
 type FieldError struct {
@@ -289,6 +301,10 @@ func schedulingAppError(err error) *AppError {
 		return NewAppError(BookingCancelled, "this booking is already cancelled")
 	case errors.Is(err, scheduling.ErrSameSlot):
 		return NewAppError(SameSlot, "the booking already holds this room and slot")
+	case errors.Is(err, scheduling.ErrSeatsAvailable):
+		return NewAppError(SeatsAvailable, "this slot still has free seats, book it instead")
+	case errors.Is(err, scheduling.ErrAlreadyWaiting):
+		return NewAppError(AlreadyWaiting, "you already wait for this slot in this room")
 	}
 	return nil
 }

@@ -13,6 +13,7 @@ type Store interface {
 	FindRoom(ctx context.Context, id RoomID) (Room, error)
 	ConfirmedBookingsBetween(ctx context.Context, room RoomID, start, end time.Time) ([]DayBooking, error)
 	BookingsOfAccountStartingAfter(ctx context.Context, account accounts.AccountID, startsAfter time.Time) ([]Booking, error)
+	WaitingEntriesOfAccountStartingAfter(ctx context.Context, account accounts.AccountID, startsAfter time.Time) ([]WaitlistEntry, error)
 	InWriteTx(ctx context.Context, work func(tx WriteTx) error) error
 }
 
@@ -28,6 +29,8 @@ type WriteTx interface {
 	FindBooking(ctx context.Context, id BookingID) (Booking, error)
 	SaveCancellation(ctx context.Context, booking Booking) error
 	SaveMove(ctx context.Context, booking Booking) error
+	IsWaiting(ctx context.Context, account accounts.AccountID, room RoomID, slot SlotStart) (bool, error)
+	InsertWaitlistEntry(ctx context.Context, entry NewWaitlistEntry) (WaitlistEntry, error)
 }
 
 type ServiceConfig struct {
