@@ -12,6 +12,7 @@ type Store interface {
 	ListRooms(ctx context.Context) ([]Room, error)
 	FindRoom(ctx context.Context, id RoomID) (Room, error)
 	ConfirmedBookingsBetween(ctx context.Context, room RoomID, start, end time.Time) ([]DayBooking, error)
+	BookingsOfAccountStartingAfter(ctx context.Context, account accounts.AccountID, startsAfter time.Time) ([]Booking, error)
 	InWriteTx(ctx context.Context, work func(tx WriteTx) error) error
 }
 
@@ -68,6 +69,10 @@ func (s *Service) ListRooms(ctx context.Context) ([]Room, error) {
 
 func (s *Service) GetRoom(ctx context.Context, id RoomID) (Room, error) {
 	return s.store.FindRoom(ctx, id)
+}
+
+func (s *Service) MyBookings(ctx context.Context, caller accounts.Caller) ([]Booking, error) {
+	return s.store.BookingsOfAccountStartingAfter(ctx, caller.AccountID, s.now().Add(-slotLength))
 }
 
 func (s *Service) DayView(ctx context.Context, caller accounts.Caller, roomID RoomID, date Date) (DayView, error) {

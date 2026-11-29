@@ -8,7 +8,14 @@ import (
 	"roombooking/services/scheduling"
 )
 
-const bookingsPath = "/bookings"
+const (
+	bookingsPath   = "/bookings"
+	myBookingsPath = "/me/bookings"
+)
+
+type myBookingsResponse struct {
+	Bookings []bookingResponse `json:"bookings"`
+}
 
 type bookingRequest struct {
 	RoomID    *int64  `json:"room_id"`
@@ -54,6 +61,25 @@ func toBookingResponse(booking scheduling.Booking, location *time.Location) book
 		response.CancelledAt = &cancelledAt
 	}
 	return response
+}
+
+func toBookingResponses(bookings []scheduling.Booking, location *time.Location) []bookingResponse {
+	responses := make([]bookingResponse, 0, len(bookings))
+	for _, booking := range bookings {
+		responses = append(responses, toBookingResponse(booking, location))
+	}
+	return responses
+}
+
+func handleMyBookings(service *scheduling.Service, location *time.Location) callerHandler {
+	return func(w http.ResponseWriter, r *http.Request, caller accounts.Caller) {
+		bookings, err := service.MyBookings(r.Context(), caller)
+		if err != nil {
+			WriteProblem(w, r, err)
+			return
+		}
+		writeJSON(w, r, http.StatusOK, myBookingsResponse{Bookings: toBookingResponses(bookings, location)})
+	}
 }
 
 func handleBook(service *scheduling.Service, location *time.Location) callerHandler {
