@@ -2,6 +2,7 @@ package bookingrepo
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"time"
@@ -14,7 +15,44 @@ import (
 const (
 	insertWaitlistEntryQuery      = `INSERT INTO waitlist_entries (room_id, user_id, slot_start, joined_at) VALUES (?, ?, ?, ?)`
 	ownWaitlistStartingAfterQuery = `SELECT w.room_id, r.name, w.user_id, w.slot_start, w.joined_at FROM waitlist_entries AS w JOIN rooms AS r ON r.id = w.room_id WHERE w.user_id = ? AND w.slot_start > ? AND r.deleted_at IS NULL ORDER BY w.slot_start, w.room_id`
+	firstWaiterQuery              = `SELECT room_id, user_id, slot_start, joined_at FROM waitlist_entries WHERE room_id = ? AND slot_start = ? ORDER BY joined_at, id LIMIT 1`
+	deleteWaitlistEntryQuery      = `DELETE FROM waitlist_entries WHERE room_id = ? AND user_id = ? AND slot_start = ?`
 )
+
+func (t *bookingTx) FirstWaiter(ctx context.Context, room booking.RoomID, slot booking.Slot) (booking.WaitlistEntry, bool, error) {
+	entry, err := scanWaitlistEntry(t.tx.QueryRowContext(ctx, firstWaiterQuery, int64(room), slot.UnixStart()))
+	if errors.Is(err, sql.ErrNoRows) {
+		return booking.WaitlistEntry{}, false, nil
+	}
+	if err != nil {
+		return booking.WaitlistEntry{}, false, fmt.Errorf("find first waiter: %w", err)
+	}
+	return entry, true, nil
+}
+
+func scanWaitlistEntry(row rowScanner) (booking.WaitlistEntry, error) {
+	var roomID, userID, slotStart, joinedAt int64
+	if err := row.Scan(&roomID, &userID, &slotStart, &joinedAt); err != nil {
+		return booking.WaitlistEntry{}, err
+	}
+	return booking.WaitlistEntry{
+		RoomID:   booking.RoomID(roomID),
+		UserID:   accounts.UserID(userID),
+		Slot:     booking.SlotAt(slotStart),
+		JoinedAt: time.Unix(joinedAt, 0).UTC(),
+	}, nil
+}
+
+func (t *bookingTx) DeleteWaitlistEntry(ctx context.Context, entry booking.WaitlistEntry) error {
+	if _, err := t.tx.ExecContext(ctx, deleteWaitlistEntryQuery,
+		int64(entry.RoomID),
+		int64(entry.UserID),
+		entry.Slot.UnixStart(),
+	); err != nil {
+		return fmt.Errorf("delete waitlist entry: %w", err)
+	}
+	return nil
+}
 
 func (t *bookingTx) InsertWaitlistEntry(ctx context.Context, entry booking.WaitlistEntry) error {
 	_, err := t.tx.ExecContext(ctx, insertWaitlistEntryQuery,

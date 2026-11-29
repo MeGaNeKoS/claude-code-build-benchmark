@@ -39,5 +39,12 @@ func (s *Service) cancelInTransaction(ctx context.Context, tx Tx, attempt cancel
 	if !existing.Slot.Start().After(attempt.now) {
 		return Booking{}, ErrBookingStarted
 	}
-	return tx.WriteStatus(ctx, StatusChange{ID: attempt.id, Status: next, At: attempt.now})
+	written, err := tx.WriteStatus(ctx, StatusChange{ID: attempt.id, Status: next, At: attempt.now})
+	if err != nil {
+		return Booking{}, err
+	}
+	if err := releaseSeat(ctx, tx, existing.RoomID, existing.Slot, attempt.now); err != nil {
+		return Booking{}, err
+	}
+	return written, nil
 }

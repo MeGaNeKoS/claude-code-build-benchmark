@@ -4,8 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"testing"
 
 	"roombooking/infrastructure/sqlite"
@@ -78,9 +81,17 @@ type ownEntryReply struct {
 
 func send(t testing.TB, method, url, token string, body []byte) reply {
 	t.Helper()
+	got, err := trySend(method, url, token, body)
+	if err != nil {
+		t.Fatalf("%v", err)
+	}
+	return got
+}
+
+func trySend(method, url, token string, body []byte) (reply, error) {
 	request, err := http.NewRequestWithContext(context.Background(), method, url, bytes.NewReader(body))
 	if err != nil {
-		t.Fatalf("build %s %s: %v", method, url, err)
+		return reply{}, fmt.Errorf("build %s %s: %w", method, url, err)
 	}
 	if token != "" {
 		request.Header.Set("Authorization", "Bearer "+token)
@@ -90,18 +101,11 @@ func send(t testing.TB, method, url, token string, body []byte) reply {
 	}
 	response, err := http.DefaultClient.Do(request)
 	if err != nil {
-		t.Fatalf("send %s %s: %v", method, url, err)
+		return reply{}, fmt.Errorf("send %s %s: %w", method, url, err)
 	}
-	defer func() {
-		if err := response.Body.Close(); err != nil {
-			t.Errorf("close response from %s %s: %v", method, url, err)
-		}
-	}()
-	got, err := io.ReadAll(response.Body)
-	if err != nil {
-		t.Fatalf("read response from %s %s: %v", method, url, err)
-	}
-	return reply{status: response.StatusCode, body: got}
+	got, readErr := io.ReadAll(response.Body)
+	closeErr := response.Body.Close()
+	return reply{status: response.StatusCode, body: got}, errors.Join(readErr, closeErr)
 }
 
 func marshal(t testing.TB, value any) []byte {
@@ -235,6 +239,92 @@ func softDeleteRoom(t testing.TB, program *testapp.Program, roomID int64) {
 	if _, err := database.ExecContext(context.Background(), statement, program.Clock.Now().Unix(), roomID); err != nil {
 		t.Fatalf("soft delete room %d: %v", roomID, err)
 	}
+}
+
+type ownBookingsReply struct {
+	Bookings []ownBookingReply `json:"bookings"`
+}
+
+type ownBookingReply struct {
+	ID        int64  `json:"id"`
+	RoomID    int64  `json:"room_id"`
+	Start     string `json:"start"`
+	Status    string `json:"status"`
+	CreatedAt string `json:"created_at"`
+}
+
+type dayViewReply struct {
+	Slots []daySlotReply `json:"slots"`
+}
+
+type daySlotReply struct {
+	Start string `json:"start"`
+	Taken int    `json:"taken"`
+}
+
+func listOwnBookings(t testing.TB, baseURL, token string) ownBookingsReply {
+	t.Helper()
+	got := send(t, http.MethodGet, baseURL+"/v1/me/bookings", token, nil)
+	if got.status != http.StatusOK {
+		t.Fatalf("list own bookings: status = %d, want %d; body %s", got.status, http.StatusOK, got.body)
+	}
+	var listed ownBookingsReply
+	if err := json.Unmarshal(got.body, &listed); err != nil {
+		t.Fatalf("decode own bookings from %s: %v", got.body, err)
+	}
+	return listed
+}
+
+func bookingOf(t testing.TB, baseURL, token string, roomID int64, start string) int64 {
+	t.Helper()
+	got := bookSeat(t, baseURL, token, roomID, start)
+	if got.status != http.StatusCreated {
+		t.Fatalf("book room %d at %s: status = %d, want %d; body %s", roomID, start, got.status, http.StatusCreated, got.body)
+	}
+	return decodeBooking(t, got).ID
+}
+
+func decodeBooking(t testing.TB, got reply) bookingReply {
+	t.Helper()
+	var booked bookingReply
+	if err := json.Unmarshal(got.body, &booked); err != nil {
+		t.Fatalf("decode booking from %s: %v", got.body, err)
+	}
+	return booked
+}
+
+type bookingReply struct {
+	ID int64 `json:"id"`
+}
+
+func cancelBooking(t testing.TB, baseURL, token string, bookingID int64) reply {
+	t.Helper()
+	return send(t, http.MethodPost, baseURL+bookingsPath+"/"+strconv.FormatInt(bookingID, 10)+"/cancel", token, nil)
+}
+
+func rescheduleBooking(t testing.TB, baseURL, token string, bookingID, roomID int64, start string) reply {
+	t.Helper()
+	body := marshal(t, bookingBody(roomID, start))
+	return send(t, http.MethodPost, baseURL+bookingsPath+"/"+strconv.FormatInt(bookingID, 10)+"/reschedule", token, body)
+}
+
+func takenAt(t testing.TB, baseURL, token string, roomID int64, date, start string) int {
+	t.Helper()
+	got := send(t, http.MethodGet, baseURL+roomsPath+"/"+strconv.FormatInt(roomID, 10)+"/days/"+date, token, nil)
+	if got.status != http.StatusOK {
+		t.Fatalf("day view %s: status = %d, want %d; body %s", date, got.status, http.StatusOK, got.body)
+	}
+	var view dayViewReply
+	if err := json.Unmarshal(got.body, &view); err != nil {
+		t.Fatalf("decode day view from %s: %v", got.body, err)
+	}
+	for _, slot := range view.Slots {
+		if slot.Start == start {
+			return slot.Taken
+		}
+	}
+	t.Fatalf("day view %s has no slot starting %s", date, start)
+	return 0
 }
 
 func startedProgram(t testing.TB, options testapp.Options) (*testapp.Program, string, string) {

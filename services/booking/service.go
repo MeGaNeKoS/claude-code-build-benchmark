@@ -40,6 +40,8 @@ type Tx interface {
 	HasFutureConfirmed(ctx context.Context, room RoomID, after time.Time) (bool, error)
 	MarkRoomDeleted(ctx context.Context, room RoomID, at time.Time) error
 	InsertWaitlistEntry(ctx context.Context, entry WaitlistEntry) error
+	FirstWaiter(ctx context.Context, room RoomID, slot Slot) (WaitlistEntry, bool, error)
+	DeleteWaitlistEntry(ctx context.Context, entry WaitlistEntry) error
 }
 
 type Service struct {

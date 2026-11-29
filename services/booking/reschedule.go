@@ -52,7 +52,14 @@ func (s *Service) rescheduleInTransaction(ctx context.Context, tx Tx, attempt re
 	if err := s.checkSeatFor(ctx, tx, seat); err != nil {
 		return Booking{}, err
 	}
-	return tx.MoveBooking(ctx, BookingMove{ID: existing.ID, RoomID: attempt.roomID, Slot: attempt.slot})
+	moved, err := tx.MoveBooking(ctx, BookingMove{ID: existing.ID, RoomID: attempt.roomID, Slot: attempt.slot})
+	if err != nil {
+		return Booking{}, err
+	}
+	if err := releaseSeat(ctx, tx, existing.RoomID, existing.Slot, attempt.now); err != nil {
+		return Booking{}, err
+	}
+	return moved, nil
 }
 
 func checkMovable(existing Booking, attempt rescheduleAttempt) error {
