@@ -1,8 +1,8 @@
+use crate::harness::caller::{
+    TICKETS_PATH, agent_token, customer_token, get_with_authorization, sign_up_customer,
+};
 use crate::harness::directory::TestDirectory;
-use crate::harness::process::{AGENT_PASSWORD, Process};
-use crate::support::{PASSWORD, get_with_authorization, issued_token, sign_in, sign_up_customer};
-
-const TICKETS_PATH: &str = "/v1/tickets";
+use crate::harness::process::Process;
 
 #[tokio::test]
 async fn a_signed_in_token_is_accepted() {
@@ -10,12 +10,8 @@ async fn a_signed_in_token_is_accepted() {
     let mut process = Process::spawn(&directory, &[]);
     process.wait_until_serving();
     let (customer, _) = sign_up_customer(process.address());
-    let customer_token = issued_token(&sign_in(process.address(), &customer, PASSWORD));
-    let agent_token = issued_token(&sign_in(
-        process.address(),
-        process.agent_email(),
-        AGENT_PASSWORD,
-    ));
+    let customer_token = customer_token(process.address(), &customer);
+    let agent_token = agent_token(&process);
 
     let rows = [
         ("customer with Bearer", format!("Bearer {customer_token}")),

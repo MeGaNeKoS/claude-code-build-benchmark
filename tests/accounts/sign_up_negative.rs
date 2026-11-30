@@ -6,9 +6,11 @@ use std::thread;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use crate::harness::caller::{PASSWORD, sign_up};
 use crate::harness::directory::TestDirectory;
 use crate::harness::process::Process;
-use crate::support::{PASSWORD, account_count, account_emails, sign_up, sign_up_raw, sorted_keys};
+use crate::harness::values::sorted_keys;
+use crate::support::{account_count, account_emails, sign_up_raw};
 
 const REQUEST_INVALID_CODE: &str = "request_invalid";
 const INVALID_FIELDS_DETAIL: &str = "The request has invalid fields.";

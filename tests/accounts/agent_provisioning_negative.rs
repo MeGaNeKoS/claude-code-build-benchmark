@@ -1,10 +1,11 @@
 use serde_json::json;
 
+use crate::harness::caller::{PASSWORD, sign_up};
 use crate::harness::directory::TestDirectory;
 use crate::harness::process::{
     AGENT_EMAIL_VARIABLE, AGENT_PASSWORD, AGENT_PASSWORD_VARIABLE, Process,
 };
-use crate::support::{PASSWORD, account_rows_by_email, sign_up};
+use crate::harness::records::account_rows_by_email;
 
 const TAKEN_EMAIL: &str = "taken@example.com";
 const CUSTOMER_ROLE: &str = "customer";

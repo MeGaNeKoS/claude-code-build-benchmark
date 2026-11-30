@@ -1,8 +1,9 @@
 use serde_json::json;
 
+use crate::harness::caller::{PASSWORD, sign_in, sign_up};
 use crate::harness::directory::TestDirectory;
 use crate::harness::process::Process;
-use crate::support::{PASSWORD, session_count, sign_in, sign_up};
+use crate::support::session_count;
 
 const WRONG_PASSWORD: &str = "wrong-password-456";
 const MAX_FAILED_SIGN_INS: usize = 5;

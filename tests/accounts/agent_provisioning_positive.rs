@@ -1,15 +1,13 @@
 use serde_json::json;
 
+use crate::harness::caller::{TICKETS_PATH, get_with_token, issued_token, post_ticket, sign_in};
 use crate::harness::directory::TestDirectory;
-use crate::harness::http::{Response, request_bytes, send_bytes};
 use crate::harness::process::{
     AGENT_EMAIL_VARIABLE, AGENT_PASSWORD, AGENT_PASSWORD_VARIABLE, Process,
 };
-use crate::support::{
-    account_ids_with_role, account_rows_by_email, get_with_token, issued_token, sign_in,
-};
+use crate::harness::records::account_rows_by_email;
+use crate::support::account_ids_with_role;
 
-const TICKETS_PATH: &str = "/v1/tickets";
 const CONFIGURED_EMAIL: &str = " Agent.One@Example.com ";
 const NORMALIZED_EMAIL: &str = "agent.one@example.com";
 const RESTART_EMAIL: &str = "agent.restart@example.com";
@@ -19,24 +17,6 @@ const AGENT_ROLE: &str = "agent";
 const ROLE_COLUMN: usize = 1;
 const PERMISSION_REQUIRED_CODE: &str = "permission_required";
 const INVALID_CREDENTIALS_CODE: &str = "invalid_credentials";
-
-fn open_ticket(address: std::net::SocketAddr, authorization: &str) -> Response {
-    let body =
-        json!({"title": "Printer offline", "description": "The office printer does not respond."});
-    send_bytes(
-        address,
-        &request_bytes(
-            "POST",
-            TICKETS_PATH,
-            &[
-                ("Content-Type", "application/json".as_bytes()),
-                ("Authorization", authorization.as_bytes()),
-            ],
-            body.to_string().as_bytes(),
-        ),
-    )
-    .expect("post over HTTP")
-}
 
 #[tokio::test]
 async fn the_agent_account_exists_from_config() {
@@ -60,7 +40,9 @@ async fn the_agent_account_exists_from_config() {
         NORMALIZED_EMAIL,
         AGENT_PASSWORD,
     ));
-    let refused = open_ticket(process.address(), &format!("Bearer {token}"));
+    let body =
+        json!({"title": "Printer offline", "description": "The office printer does not respond."});
+    let refused = post_ticket(process.address(), Some(&format!("Bearer {token}")), &body);
     assert_eq!(refused.status(), 403, "the agent token on POST /v1/tickets");
     assert_eq!(refused.json()["code"], json!(PERMISSION_REQUIRED_CODE));
 

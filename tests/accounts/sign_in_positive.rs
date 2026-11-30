@@ -1,14 +1,14 @@
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde_json::json;
-use time::format_description::well_known::Rfc3339;
-use time::{Duration, OffsetDateTime, UtcOffset};
+use time::{Duration, OffsetDateTime};
 
+use crate::harness::caller::{PASSWORD, get_with_token, issued_token, sign_in, sign_up_customer};
 use crate::harness::directory::TestDirectory;
 use crate::harness::process::Process;
+use crate::harness::values::{parse_utc, sorted_keys};
 use crate::support::{
-    PASSWORD, get_with_token, issued_token, one_minute_ago, session_rows_for_account,
-    session_rows_for_digest, set_session_expiry, sign_in, sign_up_customer, sorted_keys,
+    one_minute_ago, session_rows_for_account, session_rows_for_digest, set_session_expiry,
     token_digest,
 };
 
@@ -19,13 +19,6 @@ const CLOCK_TOLERANCE: Duration = Duration::seconds(60);
 const DIGEST: usize = 0;
 const CREATED: usize = 2;
 const EXPIRES: usize = 3;
-
-fn parse_utc(text: &str) -> OffsetDateTime {
-    let parsed = OffsetDateTime::parse(text, &Rfc3339)
-        .unwrap_or_else(|error| panic!("`{text}` is not RFC 3339: {error}"));
-    assert_eq!(parsed.offset(), UtcOffset::UTC, "`{text}` is not UTC");
-    parsed
-}
 
 #[tokio::test]
 async fn sign_in_issues_a_24_hour_token() {

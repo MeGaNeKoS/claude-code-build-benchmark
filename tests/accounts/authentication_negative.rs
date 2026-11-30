@@ -1,14 +1,15 @@
 use serde_json::json;
 
+use crate::harness::caller::{
+    PASSWORD, TICKETS_PATH, get_with_authorization, issued_token, post_ticket, sign_in,
+    sign_up_customer,
+};
 use crate::harness::directory::TestDirectory;
 use crate::harness::http::{Response, request_bytes, send_bytes};
 use crate::harness::process::Process;
-use crate::support::{
-    PASSWORD, get_with_authorization, issued_token, one_minute_ago, set_session_expiry, sign_in,
-    sign_up_customer, ticket_count, token_digest,
-};
+use crate::harness::records::ticket_count;
+use crate::support::{one_minute_ago, set_session_expiry, token_digest};
 
-const TICKETS_PATH: &str = "/v1/tickets";
 const NEVER_ISSUED_TOKEN: &str = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const MISSING_HEADER_CODE: &str = "authorization_required";
 const MISSING_HEADER_DETAIL: &str =
@@ -46,16 +47,7 @@ async fn a_missing_header_asks_for_a_token() {
     let tickets_before = ticket_count(&database).await;
     let body =
         json!({"title": "Printer offline", "description": "The office printer does not respond."});
-    let post = send_bytes(
-        process.address(),
-        &request_bytes(
-            "POST",
-            TICKETS_PATH,
-            &[("Content-Type", b"application/json")],
-            body.to_string().as_bytes(),
-        ),
-    )
-    .expect("post over HTTP");
+    let post = post_ticket(process.address(), None, &body);
     assert_refused(&post, "POST", MISSING_HEADER_CODE, MISSING_HEADER_DETAIL);
     assert_eq!(
         ticket_count(&database).await,
