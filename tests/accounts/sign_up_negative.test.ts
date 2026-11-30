@@ -1,30 +1,16 @@
 import assert from "node:assert/strict";
-import { spawn, type ChildProcess } from "node:child_process";
-import { createServer } from "node:net";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import {
-  AGENT_CREDENTIALS,
   assertProblem,
   sendJson,
   startServiceHarness,
   type ExpectedProblem,
   type ServiceHarness,
 } from "../service/service.harness.js";
+import { postJson, startProgramProcess } from "../service/program.process.js";
 
 const SIGN_UP_PATH = "/auth/signup";
 const PASSWORD = "ana-password-123";
-const MAIN_PATH = fileURLToPath(new URL("../../../dist/main.js", import.meta.url));
-const TEMPORARY_DIRECTORY_PREFIX = "ticket-desk-log-test-";
-const DATABASE_FILE_NAME = "tickets.db";
-const LOCAL_HOST = "127.0.0.1";
-const LOG_LEVEL = "trace";
-const STARTUP_DEADLINE_MILLISECONDS = 20_000;
-const LOG_DEADLINE_MILLISECONDS = 10_000;
-const POLL_INTERVAL_MILLISECONDS = 100;
 const DISTINCTIVE_PASSWORD = "distinctive-pass-9731";
 const OVERLOAD_REQUEST_COUNT = 120;
 const OVERLOADED_RETRY_AFTER = "1";
@@ -186,96 +172,18 @@ for (const row of FIELD_RULE_ROWS) {
   });
 }
 
-function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const probe = createServer();
-    probe.once("error", reject);
-    probe.listen(0, LOCAL_HOST, () => {
-      const address = probe.address();
-      probe.close(() => {
-        if (address === null || typeof address === "string") {
-          reject(new Error("the probe server did not get a TCP port"));
-          return;
-        }
-        resolve(address.port);
-      });
-    });
-  });
-}
-
-function sleep(milliseconds: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, milliseconds));
-}
-
-async function waitUntil(condition: () => boolean | Promise<boolean>, deadlineMilliseconds: number): Promise<void> {
-  const deadline = Date.now() + deadlineMilliseconds;
-  while (!(await condition())) {
-    if (Date.now() > deadline) {
-      throw new Error("the condition was not met before the deadline");
-    }
-    await sleep(POLL_INTERVAL_MILLISECONDS);
-  }
-}
-
-function exited(child: ChildProcess): Promise<void> {
-  return new Promise((resolve) => {
-    if (child.exitCode !== null || child.signalCode !== null) {
-      resolve();
-      return;
-    }
-    child.once("exit", () => resolve());
-  });
-}
-
 void test("a sign up with a distinctive password writes no log line containing the password", async () => {
-  const directory = mkdtempSync(join(tmpdir(), TEMPORARY_DIRECTORY_PREFIX));
-  const port = await freePort();
-  const baseUrl = `http://${LOCAL_HOST}:${port}`;
-  const output: string[] = [];
-  const child = spawn(process.execPath, [MAIN_PATH], {
-    env: {
-      ...process.env,
-      AGENT_EMAIL: AGENT_CREDENTIALS.email,
-      AGENT_PASSWORD: AGENT_CREDENTIALS.password,
-      DATABASE_PATH: join(directory, DATABASE_FILE_NAME),
-      HOST: LOCAL_HOST,
-      PORT: String(port),
-      LOG_LEVEL,
-    },
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  child.stdout.on("data", (chunk: Buffer) => output.push(chunk.toString("utf8")));
-  child.stderr.on("data", (chunk: Buffer) => output.push(chunk.toString("utf8")));
-  const logText = () => output.join("");
-
+  const program = await startProgramProcess();
+  let log = "";
   try {
-    let signedUp = 0;
-    await waitUntil(async () => {
-      try {
-        const response = await sendJson(
-          baseUrl,
-          SIGN_UP_PATH,
-          JSON.stringify({ email: "ana@example.com", password: DISTINCTIVE_PASSWORD }),
-        );
-        signedUp = response.status;
-        return response.status === 201;
-      } catch {
-        return false;
-      }
-    }, STARTUP_DEADLINE_MILLISECONDS);
-    assert.equal(signedUp, 201);
-    await waitUntil(() => logText().includes("request completed"), LOG_DEADLINE_MILLISECONDS);
-
-    child.kill("SIGINT");
-    await exited(child);
-
-    assert.ok(logText().includes("/auth/signup"), "the log holds the sign up request line");
-    assert.equal(logText().includes(DISTINCTIVE_PASSWORD), false);
+    const response = await postJson(program, SIGN_UP_PATH, { email: "ana@example.com", password: DISTINCTIVE_PASSWORD });
+    assert.equal(response.status, 201);
   } finally {
-    child.kill();
-    await exited(child);
-    rmSync(directory, { recursive: true, force: true });
+    log = await program.stop();
   }
+
+  assert.ok(log.includes("/auth/signup"), "the log holds the sign up request line");
+  assert.equal(log.includes(DISTINCTIVE_PASSWORD), false);
 });
 
 void test("[slow] an overloaded sign up answers 503 and writes no user row", async () => {
