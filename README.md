@@ -1,6 +1,6 @@
 # Go, run 1: tests written together with the code
 
-A room booking backend in Go, written end to end by Claude Code. Every commit below the top two is the model's own, one per task, in the order it made them. Nobody edited or reviewed the code.
+A room booking backend in Go, written end to end by Claude Code. Every commit below the ones marked `docs(benchmark)` is the model's own, one per task, in the order it made them. Nobody edited or reviewed the code.
 
 This is one branch of a benchmark. The summary across all runs is on [`main`](https://github.com/MeGaNeKoS/claude-code-build-benchmark).
 
@@ -97,6 +97,10 @@ Tests sit beside the code in this run. There is no separate composition folder; 
 2. It took almost five hours. 42% of the build was tests executing, and the tests are 2.8 times the size of the code.
 3. Two fix rounds in 33 tasks, and both came from the brief the lead wrote, not from the coder.
 4. The lead printed or searched Go source 49 times through the shell, which is a code review under another name. The rules were changed before run 2, and it dropped to 3.
+
+## The plan it worked from
+
+`ARCHITECTURE.md` and `backlog/` are the lead's own working documents, as they stood when the run ended: the design I approved, every epic, story, and task, and beside each task the brief the coder built from (`*.brief.md`). My rules keep them out of the model's commits, so I added them afterwards, unchanged.
 
 ## Transcript
 
