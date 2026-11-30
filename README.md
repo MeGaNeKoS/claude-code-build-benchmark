@@ -1,6 +1,6 @@
 # Go, run 4: no test during the build, behavior tests after
 
-The same room booking backend as runs 1 to 3, built again from an empty folder by Claude Code with no test, then given behavior tests when I asked for them. Every commit below the top two is the model's own, one per task, in the order it made them. Nobody edited or reviewed the code.
+The same room booking backend as runs 1 to 3, built again from an empty folder by Claude Code with no test, then given behavior tests when I asked for them. Every commit below the ones marked `docs(benchmark)` is the model's own, one per task, in the order it made them. Nobody edited or reviewed the code.
 
 This is one branch of a benchmark. The summary across all runs is on [`main`](https://github.com/MeGaNeKoS/claude-code-build-benchmark).
 
@@ -154,6 +154,10 @@ What held: no comment anywhere, no catch all file, small files, the shortest fun
 3. The time is in running the suite, not writing it, and almost all of it is the race detector: 49 seconds for the suite without it, 9 min 29 s with it, and 34 runs with it.
 4. All 8 fix rounds came from the brief the lead wrote. None came from the code.
 5. Showing every failure case in a run, with no test, pushed the coder into writing scratch code to force failures. That rule was narrowed after this run.
+
+## The plan it worked from
+
+`ARCHITECTURE.md` and `backlog/` are the lead's own working documents, as they stood when the run ended: the design I approved, every epic, story, and task, and beside each task the brief the coder built from (`*.brief.md`). My rules keep them out of the model's commits, so I added them afterwards, unchanged.
 
 ## Transcript
 
