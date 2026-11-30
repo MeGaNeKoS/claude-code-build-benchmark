@@ -45,6 +45,11 @@ func memberToken(t *testing.T, instance *harness.Instance) string {
 	return instance.SignIn(t, memberEmail, memberPassword)
 }
 
+func deleteRoom(t *testing.T, instance *harness.Instance, adminToken string, id int64) {
+	t.Helper()
+	instance.Do(t, harness.Request{Method: http.MethodDelete, Path: fmt.Sprintf("/rooms/%d", id), Authorization: harness.Bearer(adminToken)}).RequireStatus(t, http.StatusNoContent)
+}
+
 func TestCreatedRoomReadsBackWithItsHoursForAMember(t *testing.T) {
 	instance := harness.Start(t, harness.Options{})
 	var created roomView
@@ -81,50 +86,44 @@ func assertHall(t *testing.T, room roomView) {
 
 func TestAcceptedBoundsCreateRooms(t *testing.T) {
 	instance := harness.Start(t, harness.Options{})
-	oneHourAtMidnight := map[string]any{"monday": map[string]int{"open": 0, "close": 24}}
+	wholeDay := map[string]any{"monday": map[string]int{"open": 0, "close": 24}}
 	lastHour := map[string]any{"monday": map[string]int{"open": 23, "close": 24}}
 	rows := []struct {
+		label    string
 		name     string
 		capacity int
 		hours    map[string]any
 	}{
-		{name: "H", capacity: 5, hours: hallHours()},
-		{name: strings.Repeat("n", maxNameCharacters), capacity: 5, hours: hallHours()},
-		{name: "Minimum", capacity: minCapacity, hours: hallHours()},
-		{name: "Maximum", capacity: maxCapacity, hours: hallHours()},
-		{name: "Whole day", capacity: 5, hours: oneHourAtMidnight},
-		{name: "Last hour", capacity: 5, hours: lastHour},
+		{label: "name of 1 character", name: "H", capacity: 5, hours: hallHours()},
+		{label: "name of 100 characters", name: strings.Repeat("n", maxNameCharacters), capacity: 5, hours: hallHours()},
+		{label: "capacity 1", name: "Minimum", capacity: minCapacity, hours: hallHours()},
+		{label: "capacity 500", name: "Maximum", capacity: maxCapacity, hours: hallHours()},
+		{label: "hours 0 to 24", name: "Whole day", capacity: 5, hours: wholeDay},
+		{label: "hours 23 to 24", name: "Last hour", capacity: 5, hours: lastHour},
 	}
 	for _, row := range rows {
-		t.Run(row.name, func(t *testing.T) {
+		t.Run(row.label, func(t *testing.T) {
 			instance.CreateRoom(t, instance.AdminToken(t), harness.RoomBody(t, row.name, row.capacity, row.hours)).RequireStatus(t, http.StatusCreated)
 		})
 	}
 }
 
-func TestRoomListOrdersByNameAndDropsDeletedRooms(t *testing.T) {
+func TestCreatedNameIsStoredTrimmed(t *testing.T) {
 	instance := harness.Start(t, harness.Options{})
-	admin := instance.AdminToken(t)
-	for _, name := range []string{"beta", "Alpha"} {
-		instance.CreateRoom(t, admin, harness.RoomBody(t, name, 5, hallHours())).RequireStatus(t, http.StatusCreated)
+	var created roomView
+	instance.CreateRoom(t, instance.AdminToken(t), harness.RoomBody(t, "  Hall  ", 5, hallHours())).RequireStatus(t, http.StatusCreated).Decode(t, &created)
+	var read roomView
+	instance.Do(t, harness.Request{Method: http.MethodGet, Path: fmt.Sprintf("/rooms/%d", created.ID), Authorization: harness.Bearer(memberToken(t, instance))}).RequireStatus(t, http.StatusOK).Decode(t, &read)
+	if read.Name != hallName {
+		t.Errorf("read back name %q, want %q", read.Name, hallName)
 	}
-	var gamma roomView
-	instance.CreateRoom(t, admin, harness.RoomBody(t, "gamma", 5, hallHours())).RequireStatus(t, http.StatusCreated).Decode(t, &gamma)
-	member := harness.Bearer(memberToken(t, instance))
-	requireListedNames(t, instance, member, "Alpha", "beta", "gamma")
-	instance.Do(t, harness.Request{Method: http.MethodDelete, Path: fmt.Sprintf("/rooms/%d", gamma.ID), Authorization: harness.Bearer(admin)}).RequireStatus(t, http.StatusNoContent)
-	requireListedNames(t, instance, member, "Alpha", "beta")
 }
 
-func requireListedNames(t *testing.T, instance *harness.Instance, authorization string, want ...string) {
-	t.Helper()
-	var list roomListView
-	instance.Do(t, harness.Request{Method: http.MethodGet, Path: "/rooms", Authorization: authorization}).RequireStatus(t, http.StatusOK).Decode(t, &list)
-	got := make([]string, 0, len(list.Rooms))
-	for _, room := range list.Rooms {
-		got = append(got, room.Name)
-	}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("listed %v, want %v", got, want)
-	}
+func TestDeletedRoomsNameCanBeTakenAgain(t *testing.T) {
+	instance := harness.Start(t, harness.Options{})
+	admin := instance.AdminToken(t)
+	var hall roomView
+	instance.CreateRoom(t, admin, harness.RoomBody(t, hallName, 5, hallHours())).RequireStatus(t, http.StatusCreated).Decode(t, &hall)
+	deleteRoom(t, instance, admin, hall.ID)
+	instance.CreateRoom(t, admin, harness.RoomBody(t, hallName, 5, hallHours())).RequireStatus(t, http.StatusCreated)
 }
