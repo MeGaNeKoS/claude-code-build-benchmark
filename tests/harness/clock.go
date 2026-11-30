@@ -12,10 +12,11 @@ type Clock struct {
 	now       time.Time
 	durations []time.Duration
 	timers    []chan time.Time
+	requested chan struct{}
 }
 
 func NewClock() *Clock {
-	return &Clock{now: clockStart}
+	return &Clock{now: clockStart, requested: make(chan struct{}, 1)}
 }
 
 func (c *Clock) Now() time.Time {
@@ -36,6 +37,10 @@ func (c *Clock) After(duration time.Duration) <-chan time.Time {
 	timer := make(chan time.Time, 1)
 	c.durations = append(c.durations, duration)
 	c.timers = append(c.timers, timer)
+	select {
+	case c.requested <- struct{}{}:
+	default:
+	}
 	return timer
 }
 

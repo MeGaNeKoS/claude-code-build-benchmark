@@ -8,14 +8,24 @@ import (
 )
 
 type LogBuffer struct {
-	mu     sync.Mutex
-	buffer bytes.Buffer
+	mu      sync.Mutex
+	buffer  bytes.Buffer
+	written chan struct{}
+}
+
+func NewLogBuffer() *LogBuffer {
+	return &LogBuffer{written: make(chan struct{}, 1)}
 }
 
 func (b *LogBuffer) Write(line []byte) (int, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return b.buffer.Write(line)
+	n, err := b.buffer.Write(line)
+	select {
+	case b.written <- struct{}{}:
+	default:
+	}
+	return n, err
 }
 
 func (b *LogBuffer) Reset() {

@@ -66,7 +66,7 @@ func Start(t *testing.T, options Options) *Instance {
 		t.Fatalf("config.Load: %v", err)
 	}
 	clock := NewClock()
-	logs := &LogBuffer{}
+	logs := NewLogBuffer()
 	logger := slog.New(slog.NewJSONHandler(logs, nil))
 	program, err := app.Build(context.Background(), cfg, logger, app.Clock{Now: clock.Now, After: clock.After})
 	if err != nil {
