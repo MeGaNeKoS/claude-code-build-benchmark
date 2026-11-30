@@ -1,0 +1,75 @@
+import assert from "node:assert/strict";
+import { sendJson, sendRequest, type HttpResponse, type ServiceHarness } from "../service/service.harness.js";
+
+const SIGN_UP_PATH = "/auth/signup";
+const SIGN_IN_PATH = "/auth/signin";
+const TICKETS_PATH = "/tickets";
+const PASSWORD = "ana-password-123";
+
+export type Account = { id: string; token: string };
+
+export function bearer(token: string): string {
+  return `Bearer ${token}`;
+}
+
+export function ticketPath(ticketId: string): string {
+  return `${TICKETS_PATH}/${ticketId}`;
+}
+
+export function jsonBody(value: unknown): string {
+  return JSON.stringify(value);
+}
+
+export async function signUpCustomer(service: ServiceHarness, email: string): Promise<Account> {
+  const created = await sendJson(service.baseUrl, SIGN_UP_PATH, jsonBody({ email, password: PASSWORD }));
+  assert.equal(created.status, 201);
+  const id = (created.body as { id: string }).id;
+  const token = await signInToken(service, email, PASSWORD);
+  return { id, token };
+}
+
+export async function signInAgent(service: ServiceHarness): Promise<Account> {
+  const token = await signInToken(service, service.agent.email, service.agent.password);
+  const row = service.database.prepare("SELECT id FROM users WHERE email = ?").get(service.agent.email) as {
+    id: string;
+  };
+  return { id: row.id, token };
+}
+
+async function signInToken(service: ServiceHarness, email: string, password: string): Promise<string> {
+  const signedIn = await sendJson(service.baseUrl, SIGN_IN_PATH, jsonBody({ email, password }));
+  assert.equal(signedIn.status, 200);
+  return (signedIn.body as { token: string }).token;
+}
+
+export function openTicket(service: ServiceHarness, token: string, body: unknown): Promise<HttpResponse> {
+  return sendRequest(service.baseUrl, {
+    method: "POST",
+    path: TICKETS_PATH,
+    authorization: bearer(token),
+    contentType: "application/json",
+    body: jsonBody(body),
+  });
+}
+
+export function addComment(service: ServiceHarness, token: string, ticketId: string, text: string): Promise<HttpResponse> {
+  return sendRequest(service.baseUrl, {
+    method: "POST",
+    path: `${ticketPath(ticketId)}/comments`,
+    authorization: bearer(token),
+    contentType: "application/json",
+    body: jsonBody({ body: text }),
+  });
+}
+
+export function viewTicket(service: ServiceHarness, token: string | undefined, ticketId: string): Promise<HttpResponse> {
+  return sendRequest(service.baseUrl, {
+    method: "GET",
+    path: ticketPath(ticketId),
+    authorization: token === undefined ? undefined : bearer(token),
+  });
+}
+
+export function listTickets(service: ServiceHarness, token: string): Promise<HttpResponse> {
+  return sendRequest(service.baseUrl, { method: "GET", path: TICKETS_PATH, authorization: bearer(token) });
+}
