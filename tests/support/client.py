@@ -1,0 +1,75 @@
+import json
+import urllib.error
+import urllib.request
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from typing import Any
+from urllib.parse import urlencode, urlsplit, urlunsplit
+
+REQUEST_TIMEOUT_SECONDS = 30.0
+JSON_CONTENT_TYPE = "application/json"
+AUTHORIZATION_HEADER = "Authorization"
+BEARER_PREFIX = "Bearer "
+
+
+@dataclass(frozen=True)
+class Call:
+    method: str
+    path: str
+    body: object = None
+    token: str | None = None
+    query: Mapping[str, str] = field(default_factory=dict)
+    headers: Mapping[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class Reply:
+    status: int
+    headers: Mapping[str, str]
+    json: Any
+
+
+class Client:
+    def __init__(self, base_url: str) -> None:
+        self._base_url = base_url
+
+    def send(self, call: Call) -> Reply:
+        request = urllib.request.Request(
+            self._url(call),
+            data=_encoded_body(call.body),
+            method=call.method,
+            headers=_request_headers(call),
+        )
+        try:
+            with urllib.request.urlopen(
+                request, timeout=REQUEST_TIMEOUT_SECONDS
+            ) as response:
+                return _reply(response.status, response.headers, response.read())
+        except urllib.error.HTTPError as error:
+            return _reply(error.code, error.headers, error.read())
+
+    def _url(self, call: Call) -> str:
+        base = urlsplit(self._base_url)
+        return urlunsplit(
+            (base.scheme, base.netloc, call.path, urlencode(call.query), "")
+        )
+
+
+def _encoded_body(body: object) -> bytes | None:
+    if body is None:
+        return None
+    return json.dumps(body).encode("utf-8")
+
+
+def _request_headers(call: Call) -> dict[str, str]:
+    headers = dict(call.headers)
+    if call.body is not None:
+        headers["Content-Type"] = JSON_CONTENT_TYPE
+    if call.token is not None:
+        headers[AUTHORIZATION_HEADER] = BEARER_PREFIX + call.token
+    return headers
+
+
+def _reply(status: int, headers: Any, raw: bytes) -> Reply:
+    decoded = json.loads(raw) if raw else None
+    return Reply(status=status, headers=dict(headers.items()), json=decoded)
