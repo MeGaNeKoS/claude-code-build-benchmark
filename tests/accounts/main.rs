@@ -1,3 +1,5 @@
+mod agent_provisioning_negative;
+mod agent_provisioning_positive;
 mod authentication_negative;
 mod authentication_positive;
 #[path = "../harness/mod.rs"]

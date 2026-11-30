@@ -44,7 +44,7 @@ fn bad_startup_config_exits_before_listening() {
         },
     ];
     for case in cases {
-        let mut process = Process::spawn(&directory, &[(case.variable, case.value.as_str())]);
+        let mut process = Process::spawn(&directory, &[(case.variable, Some(case.value.as_str()))]);
         let exit = process.wait_for_exit();
         assert_eq!(exit.code, Some(1), "{}: exit code", case.name);
         for text in &case.expected_text {

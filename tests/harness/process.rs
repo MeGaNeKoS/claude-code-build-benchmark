@@ -16,8 +16,8 @@ use super::http::post_json;
 const BIND_VARIABLE: &str = "TICKET_DESK_BIND";
 const DATABASE_PATH_VARIABLE: &str = "TICKET_DESK_DATABASE_PATH";
 const LOG_FILTER_VARIABLE: &str = "RUST_LOG";
-const AGENT_EMAIL_VARIABLE: &str = "TICKET_DESK_AGENT_EMAIL";
-const AGENT_PASSWORD_VARIABLE: &str = "TICKET_DESK_AGENT_PASSWORD";
+pub const AGENT_EMAIL_VARIABLE: &str = "TICKET_DESK_AGENT_EMAIL";
+pub const AGENT_PASSWORD_VARIABLE: &str = "TICKET_DESK_AGENT_PASSWORD";
 const CONFIG_VARIABLES: [&str; 5] = [
     BIND_VARIABLE,
     DATABASE_PATH_VARIABLE,
@@ -41,14 +41,15 @@ pub struct Process {
     child: Child,
     address: SocketAddr,
     agent_email: String,
+    agent_password: String,
     stdout_path: PathBuf,
     stderr_path: PathBuf,
 }
 
 impl Process {
-    pub fn spawn(directory: &TestDirectory, overrides: &[(&str, &str)]) -> Self {
+    pub fn spawn(directory: &TestDirectory, overrides: &[(&str, Option<&str>)]) -> Self {
         let address = reserve_loopback_address();
-        let agent_email = format!("agent-{}@example.com", Uuid::now_v7().simple());
+        let default_agent_email = format!("agent-{}@example.com", Uuid::now_v7().simple());
         let stdout_path = directory
             .path()
             .join(format!("service-{}.stdout", Uuid::now_v7().simple()));
@@ -57,24 +58,33 @@ impl Process {
             .path()
             .join(format!("service-{}.stderr", Uuid::now_v7().simple()));
         let stderr = File::create(&stderr_path).expect("create the service stderr file");
-        let mut variables = BTreeMap::from([
-            (BIND_VARIABLE, address.to_string()),
+        let mut variables: BTreeMap<&str, Option<String>> = BTreeMap::from([
+            (BIND_VARIABLE, Some(address.to_string())),
             (
                 DATABASE_PATH_VARIABLE,
-                directory.database_path().to_string_lossy().into_owned(),
+                Some(directory.database_path().to_string_lossy().into_owned()),
             ),
-            (AGENT_EMAIL_VARIABLE, agent_email.clone()),
-            (AGENT_PASSWORD_VARIABLE, AGENT_PASSWORD.to_owned()),
+            (AGENT_EMAIL_VARIABLE, Some(default_agent_email)),
+            (AGENT_PASSWORD_VARIABLE, Some(AGENT_PASSWORD.to_owned())),
         ]);
         for &(name, value) in overrides {
-            variables.insert(name, value.to_owned());
+            variables.insert(name, value.map(str::to_owned));
         }
+        let agent_email = variables[AGENT_EMAIL_VARIABLE].clone().unwrap_or_default();
+        let agent_password = variables[AGENT_PASSWORD_VARIABLE]
+            .clone()
+            .unwrap_or_default();
         let mut command = Command::new(env!("CARGO_BIN_EXE_ticket-desk"));
         for name in CONFIG_VARIABLES {
             command.env_remove(name);
         }
+        for (name, value) in &variables {
+            match value {
+                Some(value) => command.env(name, value),
+                None => command.env_remove(name),
+            };
+        }
         command
-            .envs(&variables)
             .stdout(Stdio::from(stdout))
             .stderr(Stdio::from(stderr));
         let child = command.spawn().expect("start the service binary");
@@ -82,6 +92,7 @@ impl Process {
             child,
             address,
             agent_email,
+            agent_password,
             stdout_path,
             stderr_path,
         }
@@ -97,6 +108,10 @@ impl Process {
 
     pub fn stdout_lines(&self) -> Vec<String> {
         self.read_stdout().lines().map(str::to_owned).collect()
+    }
+
+    pub fn stderr_lines(&self) -> Vec<String> {
+        self.read_stderr().lines().map(str::to_owned).collect()
     }
 
     pub fn wait_for_stdout_line(&mut self, mut matches: impl FnMut(&str) -> bool) {
@@ -152,7 +167,7 @@ impl Process {
     }
 
     fn agent_signs_in(&self) -> bool {
-        let credentials = json!({"email": self.agent_email, "password": AGENT_PASSWORD});
+        let credentials = json!({"email": self.agent_email, "password": self.agent_password});
         post_json(self.address, "/v1/sessions", &credentials)
             .is_ok_and(|response| response.status() == CREATED)
     }
