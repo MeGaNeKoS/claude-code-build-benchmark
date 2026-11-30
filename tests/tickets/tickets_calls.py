@@ -73,6 +73,14 @@ def ids_of(listed: Reply) -> list[int]:
     return [ticket[TICKET_ID_FIELD] for ticket in listed.json["tickets"]]
 
 
+def listed_ticket(listed: Reply, ticket_id: int) -> dict[str, object]:
+    return next(
+        ticket
+        for ticket in listed.json["tickets"]
+        if ticket[TICKET_ID_FIELD] == ticket_id
+    )
+
+
 def comment_ids_of(listed: Reply) -> list[int]:
     return [comment[TICKET_ID_FIELD] for comment in listed.json["comments"]]
 
