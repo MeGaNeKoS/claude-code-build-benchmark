@@ -240,7 +240,10 @@ function sleep(milliseconds: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
 
-async function waitUntil(condition: () => boolean | Promise<boolean>, deadlineMilliseconds: number): Promise<void> {
+export async function waitUntil(
+  condition: () => boolean | Promise<boolean>,
+  deadlineMilliseconds: number,
+): Promise<void> {
   const deadline = Date.now() + deadlineMilliseconds;
   while (!(await condition())) {
     if (Date.now() > deadline) {
