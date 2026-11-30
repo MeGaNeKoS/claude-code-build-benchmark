@@ -1,6 +1,6 @@
 # Go, run 2: behavior tests written together with the code
 
-The same room booking backend as run 1, built again from an empty folder by Claude Code. Every commit below the top two is the model's own, one per task. Nobody edited or reviewed the code.
+The same room booking backend as run 1, built again from an empty folder by Claude Code. Every commit below the ones marked `docs(benchmark)` is the model's own, one per task. Nobody edited or reviewed the code.
 
 This is one branch of a benchmark. The summary across all runs is on [`main`](https://github.com/MeGaNeKoS/claude-code-build-benchmark).
 
@@ -113,6 +113,10 @@ What held: no comment anywhere, no catch all file, small files, short functions,
 2. Fix rounds went from 2 to 11. Tasks became whole behaviors (21 against 33), so each brief decided more, and the design phase took 9 minutes against 17. Bigger tasks need a better brief, not a longer fix loop.
 3. One task failed both rounds on a library behavior the lead assumed and a cause nobody had shown. The rule that came out of it: a cause is shown by a run before a fix round is spent on it.
 4. The lead stopped reading code: 3 shell calls that print or search Go source, against 49 in run 1.
+
+## The plan it worked from
+
+`ARCHITECTURE.md` and `backlog/` are the lead's own working documents, as they stood when the run ended: the design I approved, every epic, story, and task, and beside each task the brief the coder built from (`*.brief.md`). My rules keep them out of the model's commits, so I added them afterwards, unchanged.
 
 ## Transcript
 
