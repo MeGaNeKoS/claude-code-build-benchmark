@@ -18,7 +18,7 @@ func TestRoomListOrdersByNameAndDropsDeletedRooms(t *testing.T) {
 	instance.CreateRoom(t, admin, harness.RoomBody(t, "gamma", 5, hallHours())).RequireStatus(t, http.StatusCreated).Decode(t, &gamma)
 	member := harness.Bearer(memberToken(t, instance))
 	requireListedNames(t, instance, member, "Alpha", "beta", "gamma")
-	deleteRoom(t, instance, admin, gamma.ID)
+	instance.DeleteRoom(t, admin, gamma.ID).RequireStatus(t, http.StatusNoContent)
 	requireListedNames(t, instance, member, "Alpha", "beta")
 }
 

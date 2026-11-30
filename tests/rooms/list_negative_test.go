@@ -13,7 +13,7 @@ func TestDeletedRoomIsNotReadable(t *testing.T) {
 	admin := instance.AdminToken(t)
 	var gamma roomView
 	instance.CreateRoom(t, admin, harness.RoomBody(t, "gamma", 5, hallHours())).RequireStatus(t, http.StatusCreated).Decode(t, &gamma)
-	deleteRoom(t, instance, admin, gamma.ID)
+	instance.DeleteRoom(t, admin, gamma.ID).RequireStatus(t, http.StatusNoContent)
 	instance.Do(t, harness.Request{Method: http.MethodGet, Path: fmt.Sprintf("/rooms/%d", gamma.ID), Authorization: harness.Bearer(memberToken(t, instance))}).RequireProblem(t, http.StatusNotFound, roomNotFoundCode)
 }
 

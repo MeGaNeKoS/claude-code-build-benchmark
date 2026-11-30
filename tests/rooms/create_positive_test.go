@@ -45,11 +45,6 @@ func memberToken(t *testing.T, instance *harness.Instance) string {
 	return instance.SignIn(t, memberEmail, memberPassword)
 }
 
-func deleteRoom(t *testing.T, instance *harness.Instance, adminToken string, id int64) {
-	t.Helper()
-	instance.Do(t, harness.Request{Method: http.MethodDelete, Path: fmt.Sprintf("/rooms/%d", id), Authorization: harness.Bearer(adminToken)}).RequireStatus(t, http.StatusNoContent)
-}
-
 func TestCreatedRoomReadsBackWithItsHoursForAMember(t *testing.T) {
 	instance := harness.Start(t, harness.Options{})
 	var created roomView
@@ -124,6 +119,6 @@ func TestDeletedRoomsNameCanBeTakenAgain(t *testing.T) {
 	admin := instance.AdminToken(t)
 	var hall roomView
 	instance.CreateRoom(t, admin, harness.RoomBody(t, hallName, 5, hallHours())).RequireStatus(t, http.StatusCreated).Decode(t, &hall)
-	deleteRoom(t, instance, admin, hall.ID)
+	instance.DeleteRoom(t, admin, hall.ID).RequireStatus(t, http.StatusNoContent)
 	instance.CreateRoom(t, admin, harness.RoomBody(t, hallName, 5, hallHours())).RequireStatus(t, http.StatusCreated)
 }
