@@ -63,11 +63,13 @@ class AccountService:
     def sign_in(self, email_text: str, password_text: str) -> IssuedSession:
         now = self._clock.now()
         attempt_key = sign_in_attempt_key(email_text)
-        self._failures.ensure_allowed(attempt_key, now)
-        credentials = self._find_credentials(email_text)
-        stored_hash = credentials.password_hash if credentials is not None else None
-        matches = self._hasher.verify(password_text, stored_hash)
-        if credentials is None or not matches:
+        self._failures.reserve_attempt(attempt_key, now)
+        try:
+            credentials = self._matching_credentials(email_text, password_text)
+        except BaseException:
+            self._failures.release_attempt(attempt_key)
+            raise
+        if credentials is None:
             self._failures.record_failure(attempt_key, now)
             raise InvalidCredentials()
         self._failures.clear(attempt_key)
@@ -106,6 +108,15 @@ class AccountService:
                 )
             case ResetAgentPassword(user_id=user_id):
                 self._users.set_password_hash(user_id, password_hash)
+
+    def _matching_credentials(
+        self, email_text: str, password_text: str
+    ) -> StoredCredentials | None:
+        credentials = self._find_credentials(email_text)
+        stored_hash = credentials.password_hash if credentials is not None else None
+        if not self._hasher.verify(password_text, stored_hash):
+            return None
+        return credentials
 
     def _find_credentials(self, email_text: str) -> StoredCredentials | None:
         try:
