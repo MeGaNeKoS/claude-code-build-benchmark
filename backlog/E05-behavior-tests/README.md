@@ -1,0 +1,5 @@
+# E05 Behavior tests
+
+The service's behavior is proven by tests that use it the way a caller does: HTTP requests to the running app over a real SQLite file. Every rule, every refusal with its code and reason, every state a ticket moves through, the 7 day rule, and the races are covered, so a ticket ending in the wrong state, or a refusal giving the wrong reason, fails a test.
+
+Decision: each test builds the app with `build_app(config, clock)` over a fresh SQLite file in a temporary folder and a stand in clock the test sets, serves it with uvicorn on a free loopback port inside the test process, and talks to it with HTTP requests. Startup failures are tested by starting `python -m ticketdesk` as a child process. The only stand in is the clock. Nothing below the HTTP API and the process entry is tested. The tests use stdlib `unittest` and `urllib`, so no dependency is added. They live in `tests/<part>/test_<area>_positive.py` and `test_<area>_negative.py`, with code only tests call in `tests/support/`, and one command, `.venv/Scripts/python -m unittest discover -s tests -t .`, runs them all in the foreground.
