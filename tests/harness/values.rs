@@ -1,6 +1,18 @@
 use serde_json::Value;
 use time::format_description::well_known::Rfc3339;
-use time::{OffsetDateTime, UtcOffset};
+use time::{Duration, OffsetDateTime, UtcOffset};
+
+pub const TICKET_WINDOW: Duration = Duration::days(7);
+
+pub fn rfc3339(time: OffsetDateTime) -> String {
+    time.format(&Rfc3339).expect("format the time as RFC 3339")
+}
+
+pub fn whole_second_before_now(age: Duration) -> OffsetDateTime {
+    (OffsetDateTime::now_utc() - age)
+        .replace_nanosecond(0)
+        .expect("zero is a valid nanosecond")
+}
 
 pub fn sorted_keys(value: &Value) -> Vec<&str> {
     let mut keys: Vec<&str> = value

@@ -3,9 +3,13 @@ use std::path::Path;
 
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
 use sqlx::{Row, SqlitePool};
+use time::{Duration, OffsetDateTime};
+
+use super::values::rfc3339;
 
 const MIGRATIONS_DIRECTORY: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/migrations");
 const UP_MIGRATION_SUFFIX: &str = ".up.sql";
+const CREATED_BEFORE_RESOLUTION: Duration = Duration::hours(1);
 
 pub struct Database {
     pool: SqlitePool,
@@ -65,6 +69,24 @@ impl Database {
             .await
             .expect("run the statement")
             .rows_affected()
+    }
+
+    pub async fn date_resolved_ticket(&self, ticket_id: &str, resolved_at: OffsetDateTime) {
+        let resolved_text = rfc3339(resolved_at);
+        let created_text = rfc3339(resolved_at - CREATED_BEFORE_RESOLUTION);
+        let rows = self
+            .execute(
+                "UPDATE tickets SET resolved_at = ?, updated_at = ?, created_at = ? \
+                 WHERE id = ? AND status = 'resolved'",
+                &[
+                    resolved_text.clone(),
+                    resolved_text,
+                    created_text,
+                    ticket_id.to_owned(),
+                ],
+            )
+            .await;
+        assert_eq!(rows, 1, "the resolved ticket {ticket_id} is dated");
     }
 
     pub async fn close(self) {
