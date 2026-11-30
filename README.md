@@ -1,6 +1,6 @@
 # Rust: a support ticket backend, tests written after the code
 
-A support ticket backend in Rust, written end to end by Claude Code. Every commit below the top two is the model's own, one per task, in the order it made them. Nobody edited or reviewed the code.
+A support ticket backend in Rust, written end to end by Claude Code. Every commit below the ones marked `docs(benchmark)` is the model's own, one per task, in the order it made them. Nobody edited or reviewed the code.
 
 This is one branch of a benchmark. The summary across all runs is on [`main`](https://github.com/MeGaNeKoS/claude-code-build-benchmark).
 
@@ -108,6 +108,10 @@ What held: no comment, no catch all file, no function over 40 lines, every impor
 | `src/pkg/clock`, `src/pkg/password` | The clock and password hashing |
 | `migrations` | Schema |
 | `tests/accounts`, `tests/tickets`, `tests/server`, `tests/harness` | Behavior tests by part of the product, and their shared harness |
+
+## The plan it worked from
+
+`ARCHITECTURE.md` and `backlog/` are the lead's own working documents, as they stood when the run ended: the design I approved, every epic, story, and task, and beside each task the brief the coder built from (`*.brief.md`). My rules keep them out of the model's commits, so I added them afterwards, unchanged.
 
 ## Transcript
 
