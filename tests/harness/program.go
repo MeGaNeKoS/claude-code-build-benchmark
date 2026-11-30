@@ -23,7 +23,8 @@ const (
 )
 
 type Options struct {
-	DBPath string
+	DBPath        string
+	AdminPassword string
 }
 
 type Instance struct {
@@ -56,7 +57,11 @@ func Start(t *testing.T, options Options) *Instance {
 	if dbPath == "" {
 		dbPath = filepath.Join(t.TempDir(), databaseFileName)
 	}
-	cfg, err := config.Load(Lookup(Environment(dbPath)))
+	env := Environment(dbPath)
+	if options.AdminPassword != "" {
+		env[config.AdminPasswordVariable] = options.AdminPassword
+	}
+	cfg, err := config.Load(Lookup(env))
 	if err != nil {
 		t.Fatalf("config.Load: %v", err)
 	}
