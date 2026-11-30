@@ -2,7 +2,7 @@
 
 I gave Claude Code one request and one approval, then let it design, build, and commit a backend service with nobody reading the code. I did that seven times and measured each run: the time, the cost, how often work had to be redone, and whether the code kept my style with no review.
 
-Each run is a branch of this repository. A branch holds the code exactly as the model committed it, the full session transcripts, and an analysis of that run.
+Each run is a branch of this repository. A branch holds the code exactly as the model committed it, the design and the backlog the model wrote for itself, the full session transcripts, and an analysis of that run.
 
 For months this way of working had felt slow to me, and I could not say why. These runs say why.
 
@@ -195,5 +195,7 @@ The slow part was never the coding. It was the test loop: writing tests with the
 | [`rust`](https://github.com/MeGaNeKoS/claude-code-build-benchmark/tree/rust) | Support tickets in Rust. No test during the build, then behavior tests on request. |
 | [`python`](https://github.com/MeGaNeKoS/claude-code-build-benchmark/tree/python) | The same in Python. |
 | [`node`](https://github.com/MeGaNeKoS/claude-code-build-benchmark/tree/node) | The same in TypeScript on Node. |
+
+On each run branch, `ARCHITECTURE.md` and `backlog/` are the lead's own working documents, as they stood when the run ended: the design I approved, every epic, story, and task, and beside each task the brief the coder built from (`*.brief.md`). My rules keep them out of the model's commits, so I added them afterwards, unchanged.
 
 On each branch, `benchmark/transcript/` holds the session as recorded: a readable Markdown export of the lead and of each subagent, and the full records as gzip compressed JSON lines, thinking and system prompts included. One change was made to the records: an email address is replaced by `user@example.com`.
