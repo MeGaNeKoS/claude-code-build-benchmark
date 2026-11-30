@@ -4,11 +4,12 @@ import { loadConfig } from "../../src/infrastructure/config/config.js";
 import { sendJson, sendRequest, type HttpResponse, type ServiceHarness } from "../service/service.harness.js";
 
 const SIGN_UP_PATH = "/auth/signup";
+const SETUP_STEP_MILLISECONDS = 1000;
 const SIGN_IN_PATH = "/auth/signin";
 const TICKETS_PATH = "/tickets";
 const PASSWORD = "ana-password-123";
 
-export type Account = { id: string; token: string };
+export type Account = { id: string; token: string; email: string; password: string };
 
 export function bearer(token: string): string {
   return `Bearer ${token}`;
@@ -38,15 +39,39 @@ export async function signUpCustomer(service: ServiceHarness, email: string): Pr
   assert.equal(created.status, 201);
   const id = (created.body as { id: string }).id;
   const token = await signInToken(service, email, PASSWORD);
-  return { id, token };
+  return { id, token, email, password: PASSWORD };
 }
 
 export async function signInAgent(service: ServiceHarness): Promise<Account> {
-  const token = await signInToken(service, service.agent.email, service.agent.password);
+  const { email, password } = service.agent;
+  const token = await signInToken(service, email, password);
   const row = service.database.prepare("SELECT id FROM users WHERE email = ?").get(service.agent.email) as {
     id: string;
   };
-  return { id: row.id, token };
+  return { id: row.id, token, email: service.agent.email, password: service.agent.password };
+}
+
+export async function signInAgain(service: ServiceHarness, account: Account): Promise<Account> {
+  return { ...account, token: await signInToken(service, account.email, account.password) };
+}
+
+export async function openResolvedTicket(
+  service: ServiceHarness,
+  owner: Account,
+  agent: Account,
+  resolvedAtMilliseconds: number,
+): Promise<string> {
+  const openedAtMilliseconds = resolvedAtMilliseconds - 2 * SETUP_STEP_MILLISECONDS;
+  service.clock.set(openedAtMilliseconds);
+  const opened = await openTicket(service, owner.token, { title: "Printer", description: "jammed" });
+  assert.equal(opened.status, 201);
+  const ticketId = (opened.body as { id: string }).id;
+
+  service.clock.set(openedAtMilliseconds + SETUP_STEP_MILLISECONDS);
+  assert.equal((await takeTicket(service, agent.token, ticketId)).status, 200);
+  service.clock.set(resolvedAtMilliseconds);
+  assert.equal((await resolveTicket(service, agent.token, ticketId)).status, 200);
+  return ticketId;
 }
 
 export async function addAgent(service: ServiceHarness, email: string, password: string): Promise<Account> {
@@ -62,7 +87,7 @@ export async function addAgent(service: ServiceHarness, email: string, password:
   }
   const token = await signInToken(service, email, password);
   const row = service.database.prepare("SELECT id FROM users WHERE email = ?").get(email) as { id: string };
-  return { id: row.id, token };
+  return { id: row.id, token, email, password };
 }
 
 async function signInToken(service: ServiceHarness, email: string, password: string): Promise<string> {
