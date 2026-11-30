@@ -20,6 +20,17 @@ export function jsonBody(value: unknown): string {
   return JSON.stringify(value);
 }
 
+export function queryOf(parameters: Record<string, string>): string {
+  const text = new URLSearchParams(parameters).toString();
+  return text === "" ? "" : `?${text}`;
+}
+
+export function summaryOf(ticket: Record<string, unknown>): Record<string, unknown> {
+  const summary = { ...ticket };
+  delete summary.comments;
+  return summary;
+}
+
 export async function signUpCustomer(service: ServiceHarness, email: string): Promise<Account> {
   const created = await sendJson(service.baseUrl, SIGN_UP_PATH, jsonBody({ email, password: PASSWORD }));
   assert.equal(created.status, 201);
@@ -70,6 +81,6 @@ export function viewTicket(service: ServiceHarness, token: string | undefined, t
   });
 }
 
-export function listTickets(service: ServiceHarness, token: string): Promise<HttpResponse> {
-  return sendRequest(service.baseUrl, { method: "GET", path: TICKETS_PATH, authorization: bearer(token) });
+export function listTickets(service: ServiceHarness, token: string, query = ""): Promise<HttpResponse> {
+  return sendRequest(service.baseUrl, { method: "GET", path: `${TICKETS_PATH}${query}`, authorization: bearer(token) });
 }
