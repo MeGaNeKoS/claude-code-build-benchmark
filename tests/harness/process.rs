@@ -28,6 +28,7 @@ const CONFIG_VARIABLES: [&str; 5] = [
 const AGENT_PASSWORD: &str = "agent-password-123";
 const START_LIMIT: Duration = Duration::from_secs(20);
 const EXIT_LIMIT: Duration = Duration::from_secs(20);
+const STDOUT_LIMIT: Duration = Duration::from_secs(10);
 const POLL_INTERVAL: Duration = Duration::from_millis(50);
 const CREATED: u16 = 201;
 
@@ -40,6 +41,7 @@ pub struct Process {
     child: Child,
     address: SocketAddr,
     agent_email: String,
+    stdout_path: PathBuf,
     stderr_path: PathBuf,
 }
 
@@ -47,6 +49,10 @@ impl Process {
     pub fn spawn(directory: &TestDirectory, overrides: &[(&str, &str)]) -> Self {
         let address = reserve_loopback_address();
         let agent_email = format!("agent-{}@example.com", Uuid::now_v7().simple());
+        let stdout_path = directory
+            .path()
+            .join(format!("service-{}.stdout", Uuid::now_v7().simple()));
+        let stdout = File::create(&stdout_path).expect("create the service stdout file");
         let stderr_path = directory
             .path()
             .join(format!("service-{}.stderr", Uuid::now_v7().simple()));
@@ -69,19 +75,39 @@ impl Process {
         }
         command
             .envs(&variables)
-            .stdout(Stdio::null())
+            .stdout(Stdio::from(stdout))
             .stderr(Stdio::from(stderr));
         let child = command.spawn().expect("start the service binary");
         Self {
             child,
             address,
             agent_email,
+            stdout_path,
             stderr_path,
         }
     }
 
     pub fn address(&self) -> SocketAddr {
         self.address
+    }
+
+    pub fn stdout_lines(&self) -> Vec<String> {
+        self.read_stdout().lines().map(str::to_owned).collect()
+    }
+
+    pub fn wait_for_stdout_line(&mut self, mut matches: impl FnMut(&str) -> bool) {
+        let deadline = Instant::now() + STDOUT_LIMIT;
+        loop {
+            if self.read_stdout().lines().any(&mut matches) {
+                return;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "no stdout line matched within {STDOUT_LIMIT:?}; stdout: {}",
+                self.read_stdout()
+            );
+            sleep(POLL_INTERVAL);
+        }
     }
 
     pub fn wait_until_serving(&mut self) {
@@ -142,6 +168,10 @@ impl Process {
             self.child.wait()?;
         }
         Ok(())
+    }
+
+    fn read_stdout(&self) -> String {
+        fs::read_to_string(&self.stdout_path).expect("read the service stdout")
     }
 
     fn read_stderr(&self) -> String {

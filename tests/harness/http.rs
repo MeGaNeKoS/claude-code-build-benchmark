@@ -38,20 +38,37 @@ pub struct Request<'a> {
 }
 
 pub fn send(address: SocketAddr, request: &Request) -> io::Result<Response> {
-    let content_type_line = request
+    let content_type = request
         .content_type
-        .map(|content_type| format!("Content-Type: {content_type}\r\n"))
-        .unwrap_or_default();
-    let head = format!(
-        "{} {} HTTP/1.1\r\nHost: {address}\r\n{content_type_line}Content-Length: {}\r\nConnection: close\r\n\r\n",
-        request.method,
-        request.path,
-        request.body.len()
-    );
+        .map(|content_type| ("Content-Type", content_type.as_bytes()));
+    let headers: Vec<(&str, &[u8])> = content_type.into_iter().collect();
+    send_bytes(
+        address,
+        &request_bytes(request.method, request.path, &headers, request.body),
+    )
+}
+
+pub fn request_bytes(method: &str, path: &str, headers: &[(&str, &[u8])], body: &[u8]) -> Vec<u8> {
+    let mut bytes = format!(
+        "{method} {path} HTTP/1.1\r\nHost: test\r\nContent-Length: {}\r\nConnection: close\r\n",
+        body.len()
+    )
+    .into_bytes();
+    for (name, value) in headers {
+        bytes.extend_from_slice(name.as_bytes());
+        bytes.extend_from_slice(b": ");
+        bytes.extend_from_slice(value);
+        bytes.extend_from_slice(b"\r\n");
+    }
+    bytes.extend_from_slice(b"\r\n");
+    bytes.extend_from_slice(body);
+    bytes
+}
+
+pub fn send_bytes(address: SocketAddr, request: &[u8]) -> io::Result<Response> {
     let mut stream = TcpStream::connect(address)?;
     stream.set_read_timeout(Some(RESPONSE_LIMIT))?;
-    stream.write_all(head.as_bytes())?;
-    stream.write_all(request.body)?;
+    stream.write_all(request)?;
     let mut raw = Vec::new();
     stream.read_to_end(&mut raw)?;
     parse_response(&raw)
