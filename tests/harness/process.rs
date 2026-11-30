@@ -1,0 +1,163 @@
+use std::collections::BTreeMap;
+use std::fs::{self, File};
+use std::io;
+use std::net::{Ipv4Addr, SocketAddr, TcpListener};
+use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
+use std::thread::sleep;
+use std::time::{Duration, Instant};
+
+use serde_json::json;
+use uuid::Uuid;
+
+use super::directory::TestDirectory;
+use super::http::post_json;
+
+const BIND_VARIABLE: &str = "TICKET_DESK_BIND";
+const DATABASE_PATH_VARIABLE: &str = "TICKET_DESK_DATABASE_PATH";
+const LOG_FILTER_VARIABLE: &str = "RUST_LOG";
+const AGENT_EMAIL_VARIABLE: &str = "TICKET_DESK_AGENT_EMAIL";
+const AGENT_PASSWORD_VARIABLE: &str = "TICKET_DESK_AGENT_PASSWORD";
+const CONFIG_VARIABLES: [&str; 5] = [
+    BIND_VARIABLE,
+    DATABASE_PATH_VARIABLE,
+    LOG_FILTER_VARIABLE,
+    AGENT_EMAIL_VARIABLE,
+    AGENT_PASSWORD_VARIABLE,
+];
+const AGENT_PASSWORD: &str = "agent-password-123";
+const START_LIMIT: Duration = Duration::from_secs(20);
+const EXIT_LIMIT: Duration = Duration::from_secs(20);
+const POLL_INTERVAL: Duration = Duration::from_millis(50);
+const CREATED: u16 = 201;
+
+pub struct Exit {
+    pub code: Option<i32>,
+    pub stderr: String,
+}
+
+pub struct Process {
+    child: Child,
+    address: SocketAddr,
+    agent_email: String,
+    stderr_path: PathBuf,
+}
+
+impl Process {
+    pub fn spawn(directory: &TestDirectory, overrides: &[(&str, &str)]) -> Self {
+        let address = reserve_loopback_address();
+        let agent_email = format!("agent-{}@example.com", Uuid::now_v7().simple());
+        let stderr_path = directory
+            .path()
+            .join(format!("service-{}.stderr", Uuid::now_v7().simple()));
+        let stderr = File::create(&stderr_path).expect("create the service stderr file");
+        let mut variables = BTreeMap::from([
+            (BIND_VARIABLE, address.to_string()),
+            (
+                DATABASE_PATH_VARIABLE,
+                directory.database_path().to_string_lossy().into_owned(),
+            ),
+            (AGENT_EMAIL_VARIABLE, agent_email.clone()),
+            (AGENT_PASSWORD_VARIABLE, AGENT_PASSWORD.to_owned()),
+        ]);
+        for &(name, value) in overrides {
+            variables.insert(name, value.to_owned());
+        }
+        let mut command = Command::new(env!("CARGO_BIN_EXE_ticket-desk"));
+        for name in CONFIG_VARIABLES {
+            command.env_remove(name);
+        }
+        command
+            .envs(&variables)
+            .stdout(Stdio::null())
+            .stderr(Stdio::from(stderr));
+        let child = command.spawn().expect("start the service binary");
+        Self {
+            child,
+            address,
+            agent_email,
+            stderr_path,
+        }
+    }
+
+    pub fn address(&self) -> SocketAddr {
+        self.address
+    }
+
+    pub fn wait_until_serving(&mut self) {
+        let deadline = Instant::now() + START_LIMIT;
+        loop {
+            if self.agent_signs_in() {
+                return;
+            }
+            self.assert_still_running();
+            assert!(
+                Instant::now() < deadline,
+                "the service did not serve within {START_LIMIT:?}; stderr: {}",
+                self.read_stderr()
+            );
+            sleep(POLL_INTERVAL);
+        }
+    }
+
+    pub fn wait_for_exit(&mut self) -> Exit {
+        let deadline = Instant::now() + EXIT_LIMIT;
+        loop {
+            if let Some(status) = self.child.try_wait().expect("poll the service process") {
+                return Exit {
+                    code: status.code(),
+                    stderr: self.read_stderr(),
+                };
+            }
+            assert!(
+                Instant::now() < deadline,
+                "the service did not exit within {EXIT_LIMIT:?}"
+            );
+            sleep(POLL_INTERVAL);
+        }
+    }
+
+    pub fn stop(&mut self) {
+        self.kill_if_running().expect("stop the service process");
+    }
+
+    fn agent_signs_in(&self) -> bool {
+        let credentials = json!({"email": self.agent_email, "password": AGENT_PASSWORD});
+        post_json(self.address, "/v1/sessions", &credentials)
+            .is_ok_and(|response| response.status() == CREATED)
+    }
+
+    fn assert_still_running(&mut self) {
+        if let Some(status) = self.child.try_wait().expect("poll the service process") {
+            panic!(
+                "the service exited with {status} before serving; stderr: {}",
+                self.read_stderr()
+            );
+        }
+    }
+
+    fn kill_if_running(&mut self) -> io::Result<()> {
+        if self.child.try_wait()?.is_none() {
+            self.child.kill()?;
+            self.child.wait()?;
+        }
+        Ok(())
+    }
+
+    fn read_stderr(&self) -> String {
+        fs::read_to_string(&self.stderr_path).expect("read the service stderr")
+    }
+}
+
+impl Drop for Process {
+    fn drop(&mut self) {
+        if let Err(error) = self.kill_if_running() {
+            eprintln!("cannot stop the service process: {error}");
+        }
+    }
+}
+
+fn reserve_loopback_address() -> SocketAddr {
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("reserve a loopback port");
+    listener.local_addr().expect("read the reserved address")
+}
