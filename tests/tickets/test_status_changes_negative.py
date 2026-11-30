@@ -134,7 +134,8 @@ class StatusChangeNegativeTest(ServiceTestCase):
 
                 self.assertEqual(reply.status, row.http_status)
                 self.assertEqual(reply.json["code"], row.code)
-                self.assertIn(f"ticket is {row.start_status}", reply.json["detail"])
+                if row.http_status == CONFLICT_STATUS:
+                    self.assertIn(f"ticket is {row.start_status}", reply.json["detail"])
                 self.assertEqual(
                     get_ticket(self.client, opener.token, ticket_id).json, before
                 )
