@@ -3,8 +3,10 @@ use std::net::SocketAddr;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use super::http::{Response, post_json, request_bytes, send_bytes};
+use super::http::{Response, post_json, query_string, request_bytes, send_bytes};
 use super::process::{AGENT_PASSWORD, Process};
+
+const DEFAULT_DESCRIPTION: &str = "It is on fire";
 
 pub const PASSWORD: &str = "customer-password-123";
 pub const SIGN_UP_PATH: &str = "/v1/accounts";
@@ -72,4 +74,46 @@ pub fn post_ticket(address: SocketAddr, authorization: Option<&str>, body: &Valu
         &request_bytes("POST", TICKETS_PATH, &headers, body.to_string().as_bytes()),
     )
     .expect("post a ticket over HTTP")
+}
+
+pub fn open_ticket_as(address: SocketAddr, token: &str, title: &str) -> Value {
+    let body = json!({"title": title, "description": DEFAULT_DESCRIPTION});
+    let response = post_ticket(address, Some(&format!("Bearer {token}")), &body);
+    assert_eq!(response.status(), 201, "open of {title}");
+    response.json()
+}
+
+pub fn list_tickets(address: SocketAddr, token: &str, query: &[(&str, &str)]) -> Response {
+    let path = if query.is_empty() {
+        TICKETS_PATH.to_owned()
+    } else {
+        format!("{TICKETS_PATH}?{}", query_string(query))
+    };
+    get_with_token(address, &path, token)
+}
+
+pub fn listed_tickets(address: SocketAddr, token: &str, query: &[(&str, &str)]) -> Value {
+    let response = list_tickets(address, token, query);
+    assert_eq!(response.status(), 200, "the listing with {query:?}");
+    response.json()
+}
+
+pub fn ticket_id(ticket: &Value) -> String {
+    ticket["id"]
+        .as_str()
+        .expect("the ticket has an id")
+        .to_owned()
+}
+
+pub fn get_ticket(address: SocketAddr, token: &str, id: &str) -> Response {
+    get_with_token(address, &format!("{TICKETS_PATH}/{id}"), token)
+}
+
+pub fn item_ids(listing: &Value) -> Vec<String> {
+    listing["items"]
+        .as_array()
+        .expect("the listing has an items array")
+        .iter()
+        .map(|item| item["id"].as_str().expect("the item has an id").to_owned())
+        .collect()
 }

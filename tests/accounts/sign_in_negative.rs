@@ -3,6 +3,7 @@ use serde_json::json;
 use crate::harness::caller::{PASSWORD, sign_in, sign_up};
 use crate::harness::directory::TestDirectory;
 use crate::harness::process::Process;
+use crate::harness::values::without_request_fields;
 use crate::support::session_count;
 
 const WRONG_PASSWORD: &str = "wrong-password-456";
@@ -12,16 +13,6 @@ const INVALID_CREDENTIALS_CODE: &str = "invalid_credentials";
 const RATE_LIMITED_CODE: &str = "rate_limited";
 const INCORRECT_DETAIL: &str = "The email or password is incorrect.";
 const BEARER_CHALLENGE: &str = "Bearer";
-
-fn body_without_per_request_fields(body: &serde_json::Value) -> serde_json::Value {
-    let mut trimmed = body.clone();
-    let object = trimmed
-        .as_object_mut()
-        .expect("the problem body is an object");
-    object.remove("request_id");
-    object.remove("instance");
-    trimmed
-}
 
 #[tokio::test]
 async fn wrong_password_and_unknown_email_answer_alike() {
@@ -57,8 +48,8 @@ async fn wrong_password_and_unknown_email_answer_alike() {
         );
     }
     assert_eq!(
-        body_without_per_request_fields(&wrong_password.json()),
-        body_without_per_request_fields(&unknown_email.json()),
+        without_request_fields(&wrong_password.json()),
+        without_request_fields(&unknown_email.json()),
         "the two refusals differ"
     );
     assert_eq!(

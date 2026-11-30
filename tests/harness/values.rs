@@ -19,3 +19,13 @@ pub fn parse_utc(text: &str) -> OffsetDateTime {
     assert_eq!(parsed.offset(), UtcOffset::UTC, "`{text}` is not UTC");
     parsed
 }
+
+pub fn without_request_fields(body: &Value) -> Value {
+    let mut trimmed = body.clone();
+    let object = trimmed
+        .as_object_mut()
+        .expect("the problem body is an object");
+    object.remove("request_id");
+    object.remove("instance");
+    trimmed
+}

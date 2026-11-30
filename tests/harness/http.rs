@@ -100,6 +100,26 @@ pub fn post_json(address: SocketAddr, path: &str, body: &Value) -> io::Result<Re
     )
 }
 
+pub fn query_string(pairs: &[(&str, &str)]) -> String {
+    pairs
+        .iter()
+        .map(|(name, value)| format!("{}={}", percent_encode(name), percent_encode(value)))
+        .collect::<Vec<_>>()
+        .join("&")
+}
+
+fn percent_encode(text: &str) -> String {
+    text.bytes()
+        .map(|byte| {
+            if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~') {
+                char::from(byte).to_string()
+            } else {
+                format!("%{byte:02X}")
+            }
+        })
+        .collect()
+}
+
 fn parse_response(raw: &[u8]) -> io::Result<Response> {
     let head_end = raw
         .windows(HEAD_END.len())
