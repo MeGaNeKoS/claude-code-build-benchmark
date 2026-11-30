@@ -2,6 +2,7 @@ package harness
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -41,9 +42,17 @@ func JSONBody(t *testing.T, value any) string {
 
 func (i *Instance) Do(t *testing.T, request Request) Response {
 	t.Helper()
+	response, err := i.TryDo(request)
+	if err != nil {
+		t.Fatalf("%s %s: %v", request.Method, request.Path, err)
+	}
+	return response
+}
+
+func (i *Instance) TryDo(request Request) (Response, error) {
 	httpRequest, err := http.NewRequest(request.Method, i.URL+request.Path, strings.NewReader(request.Body))
 	if err != nil {
-		t.Fatalf("build request: %v", err)
+		return Response{}, err
 	}
 	if request.Body != "" {
 		httpRequest.Header.Set("Content-Type", jsonContentType)
@@ -53,20 +62,35 @@ func (i *Instance) Do(t *testing.T, request Request) Response {
 	}
 	httpResponse, err := http.DefaultClient.Do(httpRequest)
 	if err != nil {
-		t.Fatalf("%s %s: %v", request.Method, request.Path, err)
+		return Response{}, err
 	}
 	body, err := io.ReadAll(httpResponse.Body)
 	if err != nil {
-		t.Fatalf("read response body: %v", err)
+		return Response{}, errors.Join(err, httpResponse.Body.Close())
 	}
 	if err := httpResponse.Body.Close(); err != nil {
-		t.Fatalf("close response body: %v", err)
+		return Response{}, err
 	}
-	return Response{Status: httpResponse.StatusCode, Header: httpResponse.Header, Body: body}
+	return Response{Status: httpResponse.StatusCode, Header: httpResponse.Header, Body: body}, nil
 }
 
 func (r Response) RequestID() string {
 	return r.Header.Get(requestIDHeader)
+}
+
+func (r Response) RequireStatus(t *testing.T, status int) Response {
+	t.Helper()
+	if r.Status != status {
+		t.Fatalf("status %d, want %d: %s", r.Status, status, r.Body)
+	}
+	return r
+}
+
+func (r Response) Decode(t *testing.T, target any) {
+	t.Helper()
+	if err := json.Unmarshal(r.Body, target); err != nil {
+		t.Fatalf("decode body %q: %v", r.Body, err)
+	}
 }
 
 func (i *Instance) SignUp(t *testing.T, email, password string) {

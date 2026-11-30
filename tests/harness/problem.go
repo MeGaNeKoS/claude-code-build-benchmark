@@ -13,14 +13,20 @@ const (
 )
 
 type Problem struct {
-	Type      string            `json:"type"`
-	Title     string            `json:"title"`
-	Status    int               `json:"status"`
-	Detail    string            `json:"detail"`
-	Instance  string            `json:"instance"`
-	Code      string            `json:"code"`
-	RequestID string            `json:"request_id"`
-	Errors    []json.RawMessage `json:"errors"`
+	Type      string       `json:"type"`
+	Title     string       `json:"title"`
+	Status    int          `json:"status"`
+	Detail    string       `json:"detail"`
+	Instance  string       `json:"instance"`
+	Code      string       `json:"code"`
+	RequestID string       `json:"request_id"`
+	Errors    []FieldError `json:"errors"`
+}
+
+type FieldError struct {
+	Field  string `json:"field"`
+	Code   string `json:"code"`
+	Detail string `json:"detail"`
 }
 
 func (r Response) Token(t *testing.T) string {
@@ -44,6 +50,24 @@ func (r Response) Problem(t *testing.T) Problem {
 }
 
 func (r Response) RequireProblem(t *testing.T, status int, code string) Problem {
+	t.Helper()
+	problem := r.requireProblemShape(t, status, code)
+	if problem.Errors == nil || len(problem.Errors) != 0 {
+		t.Errorf("errors %v, want an empty array", problem.Errors)
+	}
+	return problem
+}
+
+func (r Response) RequireFieldProblem(t *testing.T, status int, code string) Problem {
+	t.Helper()
+	problem := r.requireProblemShape(t, status, code)
+	if len(problem.Errors) == 0 {
+		t.Errorf("errors is empty, want field errors")
+	}
+	return problem
+}
+
+func (r Response) requireProblemShape(t *testing.T, status int, code string) Problem {
 	t.Helper()
 	if r.Status != status {
 		t.Fatalf("status %d, want %d: %s", r.Status, status, r.Body)
@@ -70,9 +94,6 @@ func (r Response) RequireProblem(t *testing.T, status int, code string) Problem 
 	}
 	if want := problemPathPrefix + r.RequestID(); problem.Instance != want {
 		t.Errorf("instance %q, want %q", problem.Instance, want)
-	}
-	if problem.Errors == nil || len(problem.Errors) != 0 {
-		t.Errorf("errors %v, want an empty array", problem.Errors)
 	}
 	return problem
 }

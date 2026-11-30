@@ -28,6 +28,7 @@ type Options struct {
 
 type Instance struct {
 	URL     string
+	DBPath  string
 	Program *app.Program
 	Clock   *Clock
 	Logs    *LogBuffer
@@ -73,5 +74,5 @@ func Start(t *testing.T, options Options) *Instance {
 			t.Errorf("program.Close: %v", err)
 		}
 	})
-	return &Instance{URL: server.URL, Program: program, Clock: clock, Logs: logs}
+	return &Instance{URL: server.URL, DBPath: dbPath, Program: program, Clock: clock, Logs: logs}
 }
