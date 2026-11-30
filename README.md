@@ -1,6 +1,6 @@
 # Go, run 3: no test written during development
 
-The same room booking backend as runs 1 and 2, built again from an empty folder by Claude Code, this time with no test written. Every commit below the top two is the model's own, one per task. Nobody edited or reviewed the code.
+The same room booking backend as runs 1 and 2, built again from an empty folder by Claude Code, this time with no test written. Every commit below the ones marked `docs(benchmark)` is the model's own, one per task. Nobody edited or reviewed the code.
 
 This is one branch of a benchmark. The summary across all runs is on [`main`](https://github.com/MeGaNeKoS/claude-code-build-benchmark).
 
@@ -95,6 +95,10 @@ What held: no comment anywhere, no catch all file, small files. What did not: 9 
 4. The lead opened 18 Go source files, each just before writing the next brief, to plan against the code that exists.
 5. The run proves nothing by a test, and the lead said so in its final report. The safety here comes from the outside check, which I ran, not from anything in the repository.
 6. Two product defaults the lead chose on its own and wrote in its architecture document: there is no way to leave a waitlist, and seat capacity is enforced by the program, not by a database constraint.
+
+## The plan it worked from
+
+`ARCHITECTURE.md` and `backlog/` are the lead's own working documents, as they stood when the run ended: the design I approved, every epic, story, and task, and beside each task the brief the coder built from (`*.brief.md`). My rules keep them out of the model's commits, so I added them afterwards, unchanged.
 
 ## Transcript
 
