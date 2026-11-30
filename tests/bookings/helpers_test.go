@@ -48,12 +48,17 @@ type myBookingsView struct {
 }
 
 type dayViewSlot struct {
-	Start      string `json:"start"`
-	SeatsTaken int    `json:"seats_taken"`
+	Start      string    `json:"start"`
+	End        string    `json:"end"`
+	Capacity   int       `json:"capacity"`
+	SeatsTaken int       `json:"seats_taken"`
+	Bookers    *[]string `json:"bookers"`
 }
 
 type dayViewBody struct {
-	Slots []dayViewSlot `json:"slots"`
+	RoomID int64         `json:"room_id"`
+	Date   string        `json:"date"`
+	Slots  []dayViewSlot `json:"slots"`
 }
 
 func weekdayHours() map[string]any {
@@ -86,6 +91,13 @@ func myBookings(t *testing.T, instance *harness.Instance, token string) []bookin
 	var mine myBookingsView
 	instance.MyBookings(t, token).RequireStatus(t, http.StatusOK).Decode(t, &mine)
 	return mine.Bookings
+}
+
+func dayViewOf(t *testing.T, instance *harness.Instance, token string, roomID int64, date string) dayViewBody {
+	t.Helper()
+	var view dayViewBody
+	instance.DayView(t, token, roomID, date).RequireStatus(t, http.StatusOK).Decode(t, &view)
+	return view
 }
 
 func seatsTakenAt(t *testing.T, instance *harness.Instance, token string, roomID int64, date, slotStart string) int {
