@@ -1,8 +1,8 @@
 use std::fs;
 use std::path::Path;
 
-use sqlx::SqlitePool;
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
+use sqlx::{Row, SqlitePool};
 
 const MIGRATIONS_DIRECTORY: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/migrations");
 const UP_MIGRATION_SUFFIX: &str = ".up.sql";
@@ -35,6 +35,32 @@ impl Database {
             .fetch_all(&self.pool)
             .await
             .expect("run the text query")
+    }
+
+    pub async fn text_rows(&self, sql: &str, bounds: &[String]) -> Vec<Vec<String>> {
+        let mut query = sqlx::query(sql);
+        for bound in bounds {
+            query = query.bind(bound.clone());
+        }
+        query
+            .fetch_all(&self.pool)
+            .await
+            .expect("run the rows query")
+            .iter()
+            .map(|row| (0..row.len()).map(|index| row.get::<String, _>(index)).collect())
+            .collect()
+    }
+
+    pub async fn execute(&self, sql: &str, bounds: &[String]) -> u64 {
+        let mut query = sqlx::query(sql);
+        for bound in bounds {
+            query = query.bind(bound.clone());
+        }
+        query
+            .execute(&self.pool)
+            .await
+            .expect("run the statement")
+            .rows_affected()
     }
 
     pub async fn close(self) {

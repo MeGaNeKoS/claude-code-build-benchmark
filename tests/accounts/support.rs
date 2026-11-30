@@ -1,7 +1,11 @@
 use std::net::SocketAddr;
 use std::path::Path;
 
+use base64::Engine;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use uuid::Uuid;
 
 use crate::harness::database::Database;
 use crate::harness::http::{Response, post_json, request_bytes, send_bytes};
@@ -13,9 +17,27 @@ const SIGN_IN_PATH: &str = "/v1/sessions";
 const EMAIL_QUERY: &str = "SELECT email FROM accounts WHERE email = ?";
 const HASH_QUERY: &str = "SELECT password_hash FROM accounts WHERE email = ?";
 const ACCOUNT_COUNT_QUERY: &str = "SELECT COUNT(*) FROM accounts";
+const SESSION_COUNT_QUERY: &str = "SELECT COUNT(*) FROM sessions";
+const SESSION_BY_DIGEST_QUERY: &str =
+    "SELECT token_digest, account_id, created_at, expires_at FROM sessions WHERE token_digest = ?";
+const SESSION_BY_ACCOUNT_QUERY: &str =
+    "SELECT token_digest, account_id, created_at, expires_at FROM sessions WHERE account_id = ?";
+const SET_SESSION_EXPIRY_STATEMENT: &str =
+    "UPDATE sessions SET expires_at = ? WHERE token_digest = ?";
 
 pub fn sign_up(address: SocketAddr, body: &Value) -> Response {
     post_json(address, SIGN_UP_PATH, body).expect("sign up over HTTP")
+}
+
+pub fn sign_up_customer(address: SocketAddr) -> (String, String) {
+    let email = format!("member-{}@example.com", Uuid::now_v7().simple());
+    let response = sign_up(address, &json!({"email": email, "password": PASSWORD}));
+    assert_eq!(response.status(), 201, "sign up of {email}");
+    let id = response.json()["id"]
+        .as_str()
+        .expect("the sign up body has an id")
+        .to_owned();
+    (email, id)
 }
 
 pub fn sign_up_raw(address: SocketAddr, body: &[u8], content_type: &[u8]) -> Response {
@@ -66,4 +88,54 @@ pub async fn account_count(path: &Path) -> i64 {
     let count = database.count(ACCOUNT_COUNT_QUERY).await;
     database.close().await;
     count
+}
+
+pub fn get_with_token(address: SocketAddr, path: &str, token: &str) -> Response {
+    let authorization = format!("Bearer {token}");
+    send_bytes(
+        address,
+        &request_bytes("GET", path, &[("Authorization", authorization.as_bytes())], &[]),
+    )
+    .expect("get over HTTP")
+}
+
+pub fn token_digest(token: &str) -> String {
+    URL_SAFE_NO_PAD.encode(Sha256::digest(token.as_bytes()))
+}
+
+pub async fn session_rows_for_digest(path: &Path, digest: &str) -> Vec<Vec<String>> {
+    let database = Database::open(path).await;
+    let rows = database
+        .text_rows(SESSION_BY_DIGEST_QUERY, &[digest.to_owned()])
+        .await;
+    database.close().await;
+    rows
+}
+
+pub async fn session_rows_for_account(path: &Path, account_id: &str) -> Vec<Vec<String>> {
+    let database = Database::open(path).await;
+    let rows = database
+        .text_rows(SESSION_BY_ACCOUNT_QUERY, &[account_id.to_owned()])
+        .await;
+    database.close().await;
+    rows
+}
+
+pub async fn session_count(path: &Path) -> i64 {
+    let database = Database::open(path).await;
+    let count = database.count(SESSION_COUNT_QUERY).await;
+    database.close().await;
+    count
+}
+
+pub async fn set_session_expiry(path: &Path, digest: &str, expires_at: &str) {
+    let database = Database::open(path).await;
+    let changed = database
+        .execute(
+            SET_SESSION_EXPIRY_STATEMENT,
+            &[expires_at.to_owned(), digest.to_owned()],
+        )
+        .await;
+    database.close().await;
+    assert_eq!(changed, 1, "the session to date is not in the database");
 }
