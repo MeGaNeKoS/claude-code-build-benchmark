@@ -5,6 +5,8 @@ use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
+use time::format_description::well_known::Rfc3339;
+use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::harness::database::Database;
@@ -18,6 +20,7 @@ const EMAIL_QUERY: &str = "SELECT email FROM accounts WHERE email = ?";
 const HASH_QUERY: &str = "SELECT password_hash FROM accounts WHERE email = ?";
 const ACCOUNT_COUNT_QUERY: &str = "SELECT COUNT(*) FROM accounts";
 const SESSION_COUNT_QUERY: &str = "SELECT COUNT(*) FROM sessions";
+const TICKET_COUNT_QUERY: &str = "SELECT COUNT(*) FROM tickets";
 const SESSION_BY_DIGEST_QUERY: &str =
     "SELECT token_digest, account_id, created_at, expires_at FROM sessions WHERE token_digest = ?";
 const SESSION_BY_ACCOUNT_QUERY: &str =
@@ -90,13 +93,36 @@ pub async fn account_count(path: &Path) -> i64 {
     count
 }
 
-pub fn get_with_token(address: SocketAddr, path: &str, token: &str) -> Response {
-    let authorization = format!("Bearer {token}");
+pub fn issued_token(response: &Response) -> String {
+    response.json()["token"]
+        .as_str()
+        .expect("the sign in body has a token")
+        .to_owned()
+}
+
+pub fn get_with_authorization(address: SocketAddr, path: &str, authorization: &[u8]) -> Response {
     send_bytes(
         address,
-        &request_bytes("GET", path, &[("Authorization", authorization.as_bytes())], &[]),
+        &request_bytes("GET", path, &[("Authorization", authorization)], &[]),
     )
     .expect("get over HTTP")
+}
+
+pub fn get_with_token(address: SocketAddr, path: &str, token: &str) -> Response {
+    get_with_authorization(address, path, format!("Bearer {token}").as_bytes())
+}
+
+pub fn one_minute_ago() -> String {
+    (OffsetDateTime::now_utc() - Duration::minutes(1))
+        .format(&Rfc3339)
+        .expect("format the expiry")
+}
+
+pub async fn ticket_count(path: &Path) -> i64 {
+    let database = Database::open(path).await;
+    let count = database.count(TICKET_COUNT_QUERY).await;
+    database.close().await;
+    count
 }
 
 pub fn token_digest(token: &str) -> String {

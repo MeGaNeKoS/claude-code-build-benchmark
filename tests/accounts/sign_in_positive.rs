@@ -5,11 +5,11 @@ use time::format_description::well_known::Rfc3339;
 use time::{Duration, OffsetDateTime, UtcOffset};
 
 use crate::harness::directory::TestDirectory;
-use crate::harness::http::Response;
 use crate::harness::process::Process;
 use crate::support::{
-    PASSWORD, get_with_token, session_rows_for_account, session_rows_for_digest, set_session_expiry,
-    sign_in, sign_up_customer, sorted_keys, token_digest,
+    PASSWORD, get_with_token, issued_token, one_minute_ago, session_rows_for_account,
+    session_rows_for_digest, set_session_expiry, sign_in, sign_up_customer, sorted_keys,
+    token_digest,
 };
 
 const TOKEN_CHARS: usize = 43;
@@ -19,13 +19,6 @@ const CLOCK_TOLERANCE: Duration = Duration::seconds(60);
 const DIGEST: usize = 0;
 const CREATED: usize = 2;
 const EXPIRES: usize = 3;
-
-fn issued_token(response: &Response) -> String {
-    response.json()["token"]
-        .as_str()
-        .expect("the sign in body has a token")
-        .to_owned()
-}
 
 fn parse_utc(text: &str) -> OffsetDateTime {
     let parsed = OffsetDateTime::parse(text, &Rfc3339)
@@ -106,10 +99,7 @@ async fn sign_in_deletes_the_accounts_expired_sessions() {
     let first = issued_token(&sign_in(process.address(), &email, PASSWORD));
     let second = issued_token(&sign_in(process.address(), &email, PASSWORD));
     let database = directory.database_path();
-    let minute_ago = (OffsetDateTime::now_utc() - Duration::minutes(1))
-        .format(&Rfc3339)
-        .expect("format the expiry");
-    set_session_expiry(&database, &token_digest(&first), &minute_ago).await;
+    set_session_expiry(&database, &token_digest(&first), &one_minute_ago()).await;
 
     let third = issued_token(&sign_in(process.address(), &email, PASSWORD));
 
@@ -121,9 +111,16 @@ async fn sign_in_deletes_the_accounts_expired_sessions() {
     digests.sort_unstable();
     let mut expected = vec![token_digest(&second), token_digest(&third)];
     expected.sort_unstable();
-    assert_eq!(digests, expected, "the session rows after the third sign in");
+    assert_eq!(
+        digests, expected,
+        "the session rows after the third sign in"
+    );
 
     let refused = get_with_token(process.address(), "/v1/tickets", &first);
-    assert_eq!(refused.status(), 401, "the expired token on GET /v1/tickets");
+    assert_eq!(
+        refused.status(),
+        401,
+        "the expired token on GET /v1/tickets"
+    );
     assert_eq!(refused.json()["code"], json!("authorization_invalid"));
 }

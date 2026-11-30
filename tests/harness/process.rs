@@ -25,7 +25,7 @@ const CONFIG_VARIABLES: [&str; 5] = [
     AGENT_EMAIL_VARIABLE,
     AGENT_PASSWORD_VARIABLE,
 ];
-const AGENT_PASSWORD: &str = "agent-password-123";
+pub const AGENT_PASSWORD: &str = "agent-password-123";
 const START_LIMIT: Duration = Duration::from_secs(20);
 const EXIT_LIMIT: Duration = Duration::from_secs(20);
 const STDOUT_LIMIT: Duration = Duration::from_secs(10);
@@ -89,6 +89,10 @@ impl Process {
 
     pub fn address(&self) -> SocketAddr {
         self.address
+    }
+
+    pub fn agent_email(&self) -> &str {
+        &self.agent_email
     }
 
     pub fn stdout_lines(&self) -> Vec<String> {
