@@ -1,6 +1,4 @@
-from datetime import datetime
-
-from tests.accounts.accounts_calls import sign_in, sign_up
+from tests.accounts.accounts_calls import parse_timestamp, sign_in, sign_up
 from tests.support.case import ServiceTestCase
 
 MIXED_CASE_EMAIL = "Mixed.Case@Ticket-Test.org"
@@ -18,7 +16,7 @@ class SignUpPositiveTest(ServiceTestCase):
         self.assertNotIsInstance(reply.json["id"], bool)
         self.assertEqual(reply.json["email"], LOWERCASE_EMAIL)
         self.assertEqual(reply.json["role"], "customer")
-        self.assertEqual(_parsed(reply.json["created_at"]), self.clock.now())
+        self.assertEqual(parse_timestamp(reply.json["created_at"]), self.clock.now())
         self.assertRegex(
             reply.json["created_at"], r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$"
         )
@@ -37,7 +35,3 @@ class SignUpPositiveTest(ServiceTestCase):
 
                 self.assertEqual(signed_up.status, 201)
                 self.assertEqual(signed_in.status, 201)
-
-
-def _parsed(created_at: str) -> datetime:
-    return datetime.fromisoformat(created_at)

@@ -72,4 +72,5 @@ def _request_headers(call: Call) -> dict[str, str]:
 
 def _reply(status: int, headers: Any, raw: bytes) -> Reply:
     decoded = json.loads(raw) if raw else None
-    return Reply(status=status, headers=dict(headers.items()), json=decoded)
+    lowered = {name.lower(): value for name, value in headers.items()}
+    return Reply(status=status, headers=lowered, json=decoded)
