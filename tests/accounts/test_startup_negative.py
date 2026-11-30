@@ -4,7 +4,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from tests.accounts.accounts_calls import sign_up
 from tests.accounts.startup_calls import (
     AGENT_EMAIL_SETTING,
     AGENT_PASSWORD_SETTING,
@@ -12,6 +11,7 @@ from tests.accounts.startup_calls import (
     PORT_SETTING,
     startup_settings,
 )
+from tests.support.accounts import sign_up
 from tests.support.child import ChildRun, run_entry
 from tests.support.clock import StandInClock
 from tests.support.service import DATABASE_FILE_NAME, running_service

@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from functools import partial
 
-from tests.accounts.accounts_calls import sign_in, sign_up
+from tests.support.accounts import sign_in, sign_up
 from tests.support.case import ServiceTestCase
 from tests.support.client import Reply
 from tests.support.together import run_together

@@ -1,4 +1,5 @@
-from tests.accounts.accounts_calls import parse_timestamp, sign_in, sign_up
+from tests.accounts.accounts_calls import parse_timestamp
+from tests.support.accounts import sign_in, sign_up
 from tests.support.case import ServiceTestCase
 
 MIXED_CASE_EMAIL = "Mixed.Case@Ticket-Test.org"

@@ -3,9 +3,8 @@ from dataclasses import dataclass
 from tests.accounts.accounts_calls import (
     list_tickets_with_authorization,
     parse_timestamp,
-    sign_in,
-    sign_up,
 )
+from tests.support.accounts import sign_in, sign_up
 from tests.support.case import ServiceTestCase
 from tests.support.client import Reply
 

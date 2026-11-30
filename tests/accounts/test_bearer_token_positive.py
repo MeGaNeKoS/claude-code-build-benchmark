@@ -3,9 +3,8 @@ from datetime import timedelta
 from tests.accounts.accounts_calls import (
     list_tickets_with_authorization,
     parse_timestamp,
-    sign_in,
-    sign_up,
 )
+from tests.support.accounts import sign_in, sign_up
 from tests.support.case import ServiceTestCase
 
 EMAIL = "token.holder@ticket-test.org"
