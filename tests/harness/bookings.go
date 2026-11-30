@@ -9,14 +9,15 @@ import (
 )
 
 const (
-	bookingsPath            = "/bookings"
-	myBookingsPath          = "/me/bookings"
-	waitlistPath            = "/waitlist"
-	dayViewPathFormat       = "/rooms/%d/days/%s"
-	bookingCancelPathFormat = "/bookings/%d/cancel"
-	waitlistStatusesAtSQL   = `SELECT status FROM waitlist_entries WHERE room_id = ? AND slot_start = ? ORDER BY id`
-	confirmedBookingsAtSQL  = `SELECT COUNT(*) FROM bookings WHERE room_id = ? AND slot_start = ? AND status = 'confirmed'`
-	bookingRowSQL           = `SELECT status, cancelled_at FROM bookings WHERE id = ?`
+	bookingsPath                = "/bookings"
+	myBookingsPath              = "/me/bookings"
+	waitlistPath                = "/waitlist"
+	dayViewPathFormat           = "/rooms/%d/days/%s"
+	bookingCancelPathFormat     = "/bookings/%d/cancel"
+	bookingReschedulePathFormat = "/bookings/%d/reschedule"
+	waitlistStatusesAtSQL       = `SELECT status FROM waitlist_entries WHERE room_id = ? AND slot_start = ? ORDER BY id`
+	confirmedBookingsAtSQL      = `SELECT COUNT(*) FROM bookings WHERE room_id = ? AND slot_start = ? AND status = 'confirmed'`
+	bookingRowSQL               = `SELECT status, cancelled_at FROM bookings WHERE id = ?`
 )
 
 type bookingInput struct {
@@ -42,6 +43,16 @@ func (i *Instance) Book(t *testing.T, token string, roomID int64, slotStart stri
 func (i *Instance) CancelBooking(t *testing.T, token string, bookingID int64) Response {
 	t.Helper()
 	return i.Do(t, Request{Method: http.MethodPost, Path: fmt.Sprintf(bookingCancelPathFormat, bookingID), Authorization: Bearer(token)})
+}
+
+func RescheduleRequest(t *testing.T, token string, bookingID int64, roomID int64, slotStart string) Request {
+	t.Helper()
+	return Request{Method: http.MethodPost, Path: fmt.Sprintf(bookingReschedulePathFormat, bookingID), Authorization: Bearer(token), Body: bookingBody(t, roomID, slotStart)}
+}
+
+func (i *Instance) Reschedule(t *testing.T, token string, bookingID int64, roomID int64, slotStart string) Response {
+	t.Helper()
+	return i.Do(t, RescheduleRequest(t, token, bookingID, roomID, slotStart))
 }
 
 func (i *Instance) MyBookings(t *testing.T, token string) Response {
