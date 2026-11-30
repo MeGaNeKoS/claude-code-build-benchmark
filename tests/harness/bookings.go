@@ -16,6 +16,7 @@ const (
 	bookingCancelPathFormat = "/bookings/%d/cancel"
 	waitlistStatusesAtSQL   = `SELECT status FROM waitlist_entries WHERE room_id = ? AND slot_start = ? ORDER BY id`
 	confirmedBookingsAtSQL  = `SELECT COUNT(*) FROM bookings WHERE room_id = ? AND slot_start = ? AND status = 'confirmed'`
+	bookingRowSQL           = `SELECT status, cancelled_at FROM bookings WHERE id = ?`
 )
 
 type bookingInput struct {
@@ -92,6 +93,25 @@ func (i *Instance) ConfirmedBookingsAt(t *testing.T, roomID int64, slot time.Tim
 		t.Fatalf("count confirmed bookings: %v", err)
 	}
 	return count
+}
+
+type BookingRow struct {
+	Status      string
+	CancelledAt *int64
+}
+
+func (i *Instance) BookingRowOf(t *testing.T, bookingID int64) BookingRow {
+	t.Helper()
+	database := openDatabase(t, i.DBPath)
+	var row BookingRow
+	var cancelledAt sql.NullInt64
+	if err := database.QueryRow(bookingRowSQL, bookingID).Scan(&row.Status, &cancelledAt); err != nil {
+		t.Fatalf("read booking %d row: %v", bookingID, err)
+	}
+	if cancelledAt.Valid {
+		row.CancelledAt = &cancelledAt.Int64
+	}
+	return row
 }
 
 func openDatabase(t *testing.T, path string) *sql.DB {
