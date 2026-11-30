@@ -1,6 +1,6 @@
 # Node: a support ticket backend, tests written after the code
 
-A support ticket backend in TypeScript on Node, written end to end by Claude Code. Every commit below the top two is the model's own, one per task, in the order it made them. Nobody edited or reviewed the code.
+A support ticket backend in TypeScript on Node, written end to end by Claude Code. Every commit below the ones marked `docs(benchmark)` is the model's own, one per task, in the order it made them. Nobody edited or reviewed the code.
 
 This is one branch of a benchmark. The summary across all runs is on [`main`](https://github.com/MeGaNeKoS/claude-code-build-benchmark).
 
@@ -114,6 +114,10 @@ This is the build that keeps the naming and function size rules least well of th
 | `src/pkg/clock` | The clock |
 | `migrations` | Schema |
 | `tests/accounts`, `tests/tickets`, `tests/service` | Behavior tests by part of the product, with their shared harness in `tests/service` |
+
+## The plan it worked from
+
+`ARCHITECTURE.md` and `backlog/` are the lead's own working documents, as they stood when the run ended: the design I approved, every epic, story, and task, and beside each task the brief the coder built from (`*.brief.md`). My rules keep them out of the model's commits, so I added them afterwards, unchanged.
 
 ## Transcript
 
