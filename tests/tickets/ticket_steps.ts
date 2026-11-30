@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { buildApp } from "../../src/app.js";
+import { loadConfig } from "../../src/infrastructure/config/config.js";
 import { sendJson, sendRequest, type HttpResponse, type ServiceHarness } from "../service/service.harness.js";
 
 const SIGN_UP_PATH = "/auth/signup";
@@ -47,6 +49,22 @@ export async function signInAgent(service: ServiceHarness): Promise<Account> {
   return { id: row.id, token };
 }
 
+export async function addAgent(service: ServiceHarness, email: string, password: string): Promise<Account> {
+  const app = buildApp({
+    config: loadConfig({ AGENT_EMAIL: email, AGENT_PASSWORD: password, LOG_LEVEL: "silent" }),
+    db: service.database,
+    clock: service.clock,
+  });
+  try {
+    await app.bootstrapAgent();
+  } finally {
+    await app.rest.app.close();
+  }
+  const token = await signInToken(service, email, password);
+  const row = service.database.prepare("SELECT id FROM users WHERE email = ?").get(email) as { id: string };
+  return { id: row.id, token };
+}
+
 async function signInToken(service: ServiceHarness, email: string, password: string): Promise<string> {
   const signedIn = await sendJson(service.baseUrl, SIGN_IN_PATH, jsonBody({ email, password }));
   assert.equal(signedIn.status, 200);
@@ -75,6 +93,10 @@ export function addComment(service: ServiceHarness, token: string, ticketId: str
 
 export function takeTicket(service: ServiceHarness, token: string, ticketId: string): Promise<HttpResponse> {
   return sendRequest(service.baseUrl, { method: "POST", path: `${ticketPath(ticketId)}/take`, authorization: bearer(token) });
+}
+
+export function reopenTicket(service: ServiceHarness, token: string, ticketId: string): Promise<HttpResponse> {
+  return sendRequest(service.baseUrl, { method: "POST", path: `${ticketPath(ticketId)}/reopen`, authorization: bearer(token) });
 }
 
 export function resolveTicket(service: ServiceHarness, token: string, ticketId: string): Promise<HttpResponse> {
