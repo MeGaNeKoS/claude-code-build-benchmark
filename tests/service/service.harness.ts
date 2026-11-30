@@ -20,6 +20,7 @@ const TEMPORARY_DIRECTORY_PREFIX = "ticket-desk-test-";
 const LOOPBACK_HOST = "127.0.0.1";
 const FREE_PORT = 0;
 const CLOCK_START_MILLISECONDS = Date.parse("2026-01-01T00:00:00.000Z");
+const JSON_CONTENT_TYPE = "application/json";
 const PROBLEM_CONTENT_TYPE = "application/problem+json";
 const PROBLEM_TYPE_PREFIX = "urn:ticket-desk:problem:";
 const PROBLEM_MEMBERS = ["code", "detail", "errors", "request_id", "status", "title", "type"];
@@ -144,6 +145,10 @@ export async function sendRequest(baseUrl: string, options: RequestOptions): Pro
     headers: response.headers,
     body: text === "" ? undefined : JSON.parse(text),
   };
+}
+
+export function sendJson(baseUrl: string, path: string, bodyText: string): Promise<HttpResponse> {
+  return sendRequest(baseUrl, { method: "POST", path, contentType: JSON_CONTENT_TYPE, body: bodyText });
 }
 
 export function assertProblem(response: HttpResponse, expected: ExpectedProblem): void {
