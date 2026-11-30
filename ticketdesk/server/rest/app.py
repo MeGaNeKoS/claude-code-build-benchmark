@@ -11,7 +11,7 @@ from ticketdesk.server.rest.body_limit import (
     BodyTooLargeError,
     answer_body_too_large,
 )
-from ticketdesk.server.rest.problem import problem_response
+from ticketdesk.server.rest.problem import ProblemError, problem_response
 from ticketdesk.server.rest.request_context import (
     RequestLogMiddleware,
     new_request_id,
@@ -43,6 +43,7 @@ def create_rest_app(accounts: AccountService, tickets: TicketService) -> FastAPI
     app.add_middleware(RequestLogMiddleware, make_request_id=new_request_id)
     app.include_router(accounts_router(accounts))
     app.include_router(tickets_router(tickets, current_actor_dependency(accounts)))
+    app.add_exception_handler(ProblemError, answer_with_problem)
     app.add_exception_handler(StarletteHTTPException, answer_with_problem)
     app.add_exception_handler(RequestValidationError, answer_with_problem)
     app.add_exception_handler(BodyTooLargeError, answer_body_too_large)
