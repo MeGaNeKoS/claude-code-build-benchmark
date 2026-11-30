@@ -30,19 +30,57 @@ impl Response {
     }
 }
 
-pub fn post_json(address: SocketAddr, path: &str, body: &Value) -> io::Result<Response> {
-    let payload = body.to_string();
-    let request = format!(
-        "POST {path} HTTP/1.1\r\nHost: {address}\r\nContent-Type: application/json\r\n\
-         Content-Length: {}\r\nConnection: close\r\n\r\n{payload}",
-        payload.len()
+pub struct Request<'a> {
+    pub method: &'a str,
+    pub path: &'a str,
+    pub content_type: Option<&'a str>,
+    pub body: &'a [u8],
+}
+
+pub fn send(address: SocketAddr, request: &Request) -> io::Result<Response> {
+    let content_type_line = request
+        .content_type
+        .map(|content_type| format!("Content-Type: {content_type}\r\n"))
+        .unwrap_or_default();
+    let head = format!(
+        "{} {} HTTP/1.1\r\nHost: {address}\r\n{content_type_line}Content-Length: {}\r\nConnection: close\r\n\r\n",
+        request.method,
+        request.path,
+        request.body.len()
     );
     let mut stream = TcpStream::connect(address)?;
     stream.set_read_timeout(Some(RESPONSE_LIMIT))?;
-    stream.write_all(request.as_bytes())?;
+    stream.write_all(head.as_bytes())?;
+    stream.write_all(request.body)?;
     let mut raw = Vec::new();
     stream.read_to_end(&mut raw)?;
     parse_response(&raw)
+}
+
+pub const REQUEST_BODY_LIMIT_BYTES: usize = 64 * 1024;
+
+pub fn json_object_of_size(object: &Value, size: usize) -> Vec<u8> {
+    let mut text = object.to_string();
+    text.pop();
+    while text.len() + 1 < size {
+        text.push(' ');
+    }
+    text.push('}');
+    assert_eq!(text.len(), size, "the padded object is not {size} bytes");
+    text.into_bytes()
+}
+
+pub fn post_json(address: SocketAddr, path: &str, body: &Value) -> io::Result<Response> {
+    let payload = body.to_string();
+    send(
+        address,
+        &Request {
+            method: "POST",
+            path,
+            content_type: Some("application/json"),
+            body: payload.as_bytes(),
+        },
+    )
 }
 
 fn parse_response(raw: &[u8]) -> io::Result<Response> {
