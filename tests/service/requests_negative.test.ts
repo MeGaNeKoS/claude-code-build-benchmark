@@ -52,6 +52,21 @@ const REFUSED_REQUEST_ROWS: RefusedRequestRow[] = [
     },
   },
   {
+    name: "a body sent as application/xml answers unsupported_media_type",
+    request: {
+      method: "POST",
+      path: "/auth/signup",
+      contentType: "application/xml",
+      body: "<user/>",
+    },
+    expected: {
+      status: 415,
+      code: "unsupported_media_type",
+      title: "Unsupported media type",
+      detail: "the request content type is not supported",
+    },
+  },
+  {
     name: "a body sent as text/plain answers request_invalid naming the body",
     request: {
       method: "POST",
