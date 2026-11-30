@@ -2,8 +2,7 @@ from datetime import timedelta
 
 from tests.support.accounts import agent_token, new_customer
 from tests.support.case import ServiceTestCase
-from tests.support.client import Reply
-from tests.tickets.tickets_calls import ids_of, list_tickets, open_ticket
+from tests.tickets.tickets_calls import every_page, ids_of, list_tickets, open_ticket
 
 FIRST_EMAIL = "first.lister@ticket-test.org"
 SECOND_EMAIL = "second.lister@ticket-test.org"
@@ -42,7 +41,10 @@ class TicketListPositiveTest(ServiceTestCase):
         customer = new_customer(self.client, FIRST_EMAIL, PASSWORD)
         opened = [_open(self.client, customer.token) for _ in range(PAGED_TICKET_COUNT)]
 
-        pages = _every_page(self.client, customer.token, {"limit": str(PAGE_SIZE)})
+        pages = every_page(
+            lambda query: list_tickets(self.client, customer.token, query),
+            {"limit": str(PAGE_SIZE)},
+        )
 
         self.assertEqual(
             [ticket_id for page in pages for ticket_id in ids_of(page)],
@@ -72,14 +74,3 @@ class TicketListPositiveTest(ServiceTestCase):
 def _open(client, token: str) -> int:
     reply = open_ticket(client, token, {"title": "ticket", "description": "details"})
     return reply.json["id"]
-
-
-def _every_page(client, token: str, query: dict[str, str]) -> list[Reply]:
-    pages = []
-    while True:
-        page = list_tickets(client, token, query)
-        pages.append(page)
-        cursor = page.json["next_cursor"]
-        if cursor is None:
-            return pages
-        query = {**query, "cursor": str(cursor)}
