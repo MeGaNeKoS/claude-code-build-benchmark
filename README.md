@@ -1,6 +1,6 @@
 # Python: a support ticket backend, tests written after the code
 
-A support ticket backend in Python, written end to end by Claude Code. Every commit below the top two is the model's own, one per task, in the order it made them. Nobody edited or reviewed the code.
+A support ticket backend in Python, written end to end by Claude Code. Every commit below the ones marked `docs(benchmark)` is the model's own, one per task, in the order it made them. Nobody edited or reviewed the code.
 
 This is one branch of a benchmark. The summary across all runs is on [`main`](https://github.com/MeGaNeKoS/claude-code-build-benchmark).
 
@@ -117,6 +117,10 @@ This is the cleanest of the seven builds by these counts.
 | `ticketdesk/pkg/clock`, `ticketdesk/pkg/logging` | The clock and logging |
 | `migrations` | Schema, with a down step for each migration |
 | `tests/accounts`, `tests/tickets`, `tests/rest`, `tests/support` | Behavior tests by part of the product, and their shared harness |
+
+## The plan it worked from
+
+`ARCHITECTURE.md` and `backlog/` are the lead's own working documents, as they stood when the run ended: the design I approved, every epic, story, and task, and beside each task the brief the coder built from (`*.brief.md`). My rules keep them out of the model's commits, so I added them afterwards, unchanged.
 
 ## Transcript
 
