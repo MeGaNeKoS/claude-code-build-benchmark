@@ -6,6 +6,8 @@
 mod harness;
 mod comments_negative;
 mod comments_positive;
+mod lifecycle_negative;
+mod lifecycle_positive;
 mod open_ticket_negative;
 mod open_ticket_positive;
 mod ticket_visibility_negative;

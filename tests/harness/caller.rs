@@ -109,6 +109,18 @@ pub fn get_ticket(address: SocketAddr, token: &str, id: &str) -> Response {
     get_with_token(address, &format!("{TICKETS_PATH}/{id}"), token)
 }
 
+pub fn ticket_read(address: SocketAddr, token: &str, id: &str) -> Value {
+    let response = get_ticket(address, token, id);
+    assert_eq!(response.status(), 200, "the read of ticket {id}");
+    response.json()
+}
+
+pub fn applied_change(address: SocketAddr, token: &str, ticket_id: &str, action: &str) -> Value {
+    let response = ticket_action(address, token, ticket_id, action);
+    assert_eq!(response.status(), 200, "the {action} of ticket {ticket_id}");
+    response.json()
+}
+
 pub fn ticket_action(address: SocketAddr, token: &str, ticket_id: &str, action: &str) -> Response {
     let path = format!("{TICKETS_PATH}/{ticket_id}/{action}");
     let authorization = format!("Bearer {token}");

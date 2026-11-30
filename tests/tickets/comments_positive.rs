@@ -1,8 +1,8 @@
 use serde_json::{Value, json};
 
 use crate::harness::caller::{
-    add_comment, agent_token, customer_token, get_ticket, item_ids, listed_comments,
-    open_ticket_as, sign_up_customer, ticket_action, ticket_id,
+    add_comment, agent_token, customer_token, item_ids, listed_comments, open_ticket_as,
+    sign_up_customer, ticket_action, ticket_id, ticket_read,
 };
 use crate::harness::directory::TestDirectory;
 use crate::harness::paging::walk_pages;
@@ -50,12 +50,6 @@ const STAGES: [Stage; 3] = [
     },
 ];
 
-fn ticket_snapshot(address: std::net::SocketAddr, token: &str, id: &str) -> Value {
-    let response = get_ticket(address, token, id);
-    assert_eq!(response.status(), 200, "the ticket read");
-    response.json()
-}
-
 fn comment_id(comment: &Value) -> String {
     comment["id"]
         .as_str()
@@ -101,7 +95,7 @@ async fn opener_and_agent_comment_and_the_ticket_status_holds() {
             );
         }
 
-        let before = ticket_snapshot(address, &opener, &id);
+        let before = ticket_read(address, &opener, &id);
         let opener_posted = add_comment(address, &opener, &id, &json!({"body": "Any update?"}));
         assert_eq!(
             opener_posted.status(),
@@ -128,7 +122,7 @@ async fn opener_and_agent_comment_and_the_ticket_status_holds() {
             "{}: opener id",
             stage.label
         );
-        let after_opener = ticket_snapshot(address, &opener, &id);
+        let after_opener = ticket_read(address, &opener, &id);
         assert_state_unchanged(&before, &after_opener, stage.label);
         assert_eq!(
             after_opener["updated_at"], opener_comment["created_at"],
@@ -157,7 +151,7 @@ async fn opener_and_agent_comment_and_the_ticket_status_holds() {
             "{}: agent id",
             stage.label
         );
-        let after_agent = ticket_snapshot(address, &opener, &id);
+        let after_agent = ticket_read(address, &opener, &id);
         assert_state_unchanged(&before, &after_agent, stage.label);
         assert_eq!(
             after_agent["updated_at"], agent_comment["created_at"],
