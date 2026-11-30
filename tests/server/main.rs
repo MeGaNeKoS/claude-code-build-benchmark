@@ -1,4 +1,5 @@
 #[path = "../harness/mod.rs"]
+#[allow(dead_code, reason = "each test target compiles the whole shared harness")]
 mod harness;
 mod http_limits_negative;
 mod http_limits_positive;

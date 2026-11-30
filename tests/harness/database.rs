@@ -29,6 +29,14 @@ impl Database {
             .expect("run the count query")
     }
 
+    pub async fn strings(&self, sql: &str, bound: &str) -> Vec<String> {
+        sqlx::query_scalar::<_, String>(sql)
+            .bind(bound)
+            .fetch_all(&self.pool)
+            .await
+            .expect("run the text query")
+    }
+
     pub async fn close(self) {
         self.pool.close().await;
     }
