@@ -47,7 +47,11 @@ impl Database {
             .await
             .expect("run the rows query")
             .iter()
-            .map(|row| (0..row.len()).map(|index| row.get::<String, _>(index)).collect())
+            .map(|row| {
+                (0..row.len())
+                    .map(|index| row.get::<String, _>(index))
+                    .collect()
+            })
             .collect()
     }
 

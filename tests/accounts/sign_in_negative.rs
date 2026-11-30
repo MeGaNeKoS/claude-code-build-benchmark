@@ -29,15 +29,26 @@ async fn wrong_password_and_unknown_email_answer_alike() {
     process.wait_until_serving();
     let known = "known@example.com";
     let sign_up_body = json!({"email": known, "password": PASSWORD});
-    assert_eq!(sign_up(process.address(), &sign_up_body).status(), 201, "sign up");
+    assert_eq!(
+        sign_up(process.address(), &sign_up_body).status(),
+        201,
+        "sign up"
+    );
     let sessions_before = session_count(&directory.database_path()).await;
 
     let wrong_password = sign_in(process.address(), known, WRONG_PASSWORD);
     let unknown_email = sign_in(process.address(), "nobody@example.com", PASSWORD);
 
-    for (label, response) in [("wrong password", &wrong_password), ("unknown email", &unknown_email)] {
+    for (label, response) in [
+        ("wrong password", &wrong_password),
+        ("unknown email", &unknown_email),
+    ] {
         assert_eq!(response.status(), 401, "{label} status");
-        assert_eq!(response.json()["code"], json!(INVALID_CREDENTIALS_CODE), "{label} code");
+        assert_eq!(
+            response.json()["code"],
+            json!(INVALID_CREDENTIALS_CODE),
+            "{label} code"
+        );
         assert_eq!(
             response.header("www-authenticate"),
             Some(BEARER_CHALLENGE),
@@ -70,7 +81,11 @@ async fn five_failures_lock_the_email() {
     let free = "free@example.com";
     for email in [locked, free] {
         let sign_up_body = json!({"email": email, "password": PASSWORD});
-        assert_eq!(sign_up(process.address(), &sign_up_body).status(), 201, "sign up of {email}");
+        assert_eq!(
+            sign_up(process.address(), &sign_up_body).status(),
+            201,
+            "sign up of {email}"
+        );
     }
     let sessions_before = session_count(&directory.database_path()).await;
 
@@ -80,7 +95,11 @@ async fn five_failures_lock_the_email() {
     }
 
     let locked_response = sign_in(process.address(), locked, PASSWORD);
-    assert_eq!(locked_response.status(), 429, "sixth sign in with the right password");
+    assert_eq!(
+        locked_response.status(),
+        429,
+        "sixth sign in with the right password"
+    );
     assert_eq!(locked_response.json()["code"], json!(RATE_LIMITED_CODE));
     let retry_after: u64 = locked_response
         .header("retry-after")
@@ -98,7 +117,11 @@ async fn five_failures_lock_the_email() {
     );
 
     let free_response = sign_in(process.address(), free, PASSWORD);
-    assert_eq!(free_response.status(), 201, "another email with the right password");
+    assert_eq!(
+        free_response.status(),
+        201,
+        "another email with the right password"
+    );
 
     process.stop();
     let mut restarted = Process::spawn(&directory, &[]);
