@@ -1,6 +1,7 @@
 package harness
 
 import (
+	"fmt"
 	"net/http"
 	"testing"
 )
@@ -40,4 +41,14 @@ func (i *Instance) CreateAlwaysOpenRoom(t *testing.T, name string) int64 {
 	}
 	i.CreateRoom(t, i.AdminToken(t), body).RequireStatus(t, http.StatusCreated).Decode(t, &room)
 	return room.ID
+}
+
+func (i *Instance) EditRoom(t *testing.T, token string, roomID int64, body string) Response {
+	t.Helper()
+	return i.Do(t, Request{Method: http.MethodPut, Path: fmt.Sprintf("%s/%d", roomsPath, roomID), Authorization: Bearer(token), Body: body})
+}
+
+func (i *Instance) DeleteRoom(t *testing.T, token string, roomID int64) Response {
+	t.Helper()
+	return i.Do(t, Request{Method: http.MethodDelete, Path: fmt.Sprintf("%s/%d", roomsPath, roomID), Authorization: Bearer(token)})
 }
