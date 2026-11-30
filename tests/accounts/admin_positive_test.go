@@ -9,20 +9,9 @@ import (
 
 const replacementAdminPassword = "replacement-password-2"
 
-var weekdays = []string{"monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"}
-
-func openRoomBody(t *testing.T) string {
-	t.Helper()
-	hours := make(map[string]map[string]int, len(weekdays))
-	for _, day := range weekdays {
-		hours[day] = map[string]int{"open": 0, "close": 24}
-	}
-	return harness.JSONBody(t, map[string]any{"name": "Alpha", "capacity": 5, "opening_hours": hours})
-}
-
 func createRoomWith(t *testing.T, instance *harness.Instance, token string) harness.Response {
 	t.Helper()
-	return instance.Do(t, harness.Request{Method: http.MethodPost, Path: "/rooms", Authorization: harness.Bearer(token), Body: openRoomBody(t)})
+	return instance.Do(t, harness.Request{Method: http.MethodPost, Path: "/rooms", Authorization: harness.Bearer(token), Body: harness.RoomBody(t, "Alpha", 5, harness.AlwaysOpenHours())})
 }
 
 func TestConfiguredAdminSignsInAndCreatesRoom(t *testing.T) {
