@@ -39,7 +39,7 @@ func run() int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	program, err := app.Build(ctx, cfg, logger)
+	program, err := app.Build(ctx, cfg, logger, app.Clock{Now: time.Now, After: time.After})
 	if err != nil {
 		logger.Error("startup failed", "error", err)
 		return exitFailure

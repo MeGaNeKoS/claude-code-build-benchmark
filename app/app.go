@@ -26,18 +26,23 @@ type Program struct {
 	database     *sql.DB
 }
 
-func Build(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Program, error) {
+type Clock struct {
+	Now   func() time.Time
+	After func(time.Duration) <-chan time.Time
+}
+
+func Build(ctx context.Context, cfg config.Config, logger *slog.Logger, clock Clock) (*Program, error) {
 	db, err := sqlite.Open(ctx, cfg.DBPath)
 	if err != nil {
 		return nil, err
 	}
-	accounts, err := newAccountsService(ctx, db, cfg)
+	accounts, err := newAccountsService(ctx, db, cfg, clock)
 	if err != nil {
 		return nil, errors.Join(err, db.Close())
 	}
-	scheduling := schedulingservice.NewService(schedulingservice.ServiceConfig{Store: schedulingstore.NewStore(db), Accounts: accounts, Now: time.Now, Location: cfg.Location})
-	handler := rest.NewHandler(rest.Dependencies{Logger: logger, Readiness: db, Now: time.Now, Location: cfg.Location, Accounts: accounts, Scheduling: scheduling})
-	housekeeping := jobs.NewHousekeeping(jobs.HousekeepingConfig{Accounts: accounts, Scheduling: scheduling, Now: time.Now, After: time.After, Logger: logger})
+	scheduling := schedulingservice.NewService(schedulingservice.ServiceConfig{Store: schedulingstore.NewStore(db), Accounts: accounts, Now: clock.Now, Location: cfg.Location})
+	handler := rest.NewHandler(rest.Dependencies{Logger: logger, Readiness: db, Now: clock.Now, Location: cfg.Location, Accounts: accounts, Scheduling: scheduling})
+	housekeeping := jobs.NewHousekeeping(jobs.HousekeepingConfig{Accounts: accounts, Scheduling: scheduling, Now: clock.Now, After: clock.After, Logger: logger})
 	return &Program{
 		Server:       rest.NewServer(cfg.Addr, handler, logger),
 		Housekeeping: housekeeping,
@@ -45,7 +50,7 @@ func Build(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Progra
 	}, nil
 }
 
-func newAccountsService(ctx context.Context, db *sql.DB, cfg config.Config) (*accountsservice.Service, error) {
+func newAccountsService(ctx context.Context, db *sql.DB, cfg config.Config, clock Clock) (*accountsservice.Service, error) {
 	adminEmail, err := accountsservice.ParseEmail(cfg.AdminEmail)
 	if err != nil {
 		return nil, adminEmailVariableError(err)
@@ -53,7 +58,7 @@ func newAccountsService(ctx context.Context, db *sql.DB, cfg config.Config) (*ac
 	service := accountsservice.NewService(accountsservice.ServiceConfig{
 		Store:               accountsstore.NewStore(db),
 		Random:              rand.Reader,
-		Now:                 time.Now,
+		Now:                 clock.Now,
 		MaxConcurrentHashes: runtime.GOMAXPROCS(0),
 		AdminEmail:          adminEmail,
 	})
