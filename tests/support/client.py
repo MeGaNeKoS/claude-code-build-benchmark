@@ -4,6 +4,7 @@ import urllib.error
 import urllib.request
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode, urlsplit, urlunsplit
 
@@ -42,8 +43,9 @@ class Reply:
 
 
 class Client:
-    def __init__(self, base_url: str) -> None:
+    def __init__(self, base_url: str, database_path: Path) -> None:
         self._base_url = base_url
+        self.database_path = database_path
 
     def send_raw(self, call: RawCall) -> Reply:
         base = urlsplit(self._base_url)

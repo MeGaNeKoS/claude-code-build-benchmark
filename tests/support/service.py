@@ -49,7 +49,7 @@ def running_service(
         try:
             _wait_until_started(server, serving)
             port = listener.getsockname()[1]
-            yield Client(f"http://{LOOPBACK_HOST}:{port}")
+            yield Client(f"http://{LOOPBACK_HOST}:{port}", path)
         finally:
             _stop(server, serving)
 
