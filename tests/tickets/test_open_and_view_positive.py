@@ -1,9 +1,8 @@
 import re
-from datetime import datetime
 
 from tests.support.accounts import agent_token, new_customer
 from tests.support.case import ServiceTestCase
-from tests.tickets.tickets_calls import get_ticket, open_ticket
+from tests.tickets.tickets_calls import get_ticket, open_ticket, utc_text
 
 CUSTOMER_EMAIL = "opener@ticket-test.org"
 PASSWORD = "customer-password-123"
@@ -42,7 +41,7 @@ class OpenAndViewPositiveTest(ServiceTestCase):
         self.assertEqual(ticket["description"], TRIMMED_DESCRIPTION)
         for field in ("created_at", "updated_at"):
             self.assertRegex(ticket[field], UTC_WHOLE_SECOND)
-            self.assertEqual(ticket[field], _utc_text(self.clock.now()))
+            self.assertEqual(ticket[field], utc_text(self.clock.now()))
 
         opener_view = get_ticket(self.client, customer.token, ticket["id"])
         agent_view = get_ticket(self.client, agent_token(self.client), ticket["id"])
@@ -65,7 +64,3 @@ class OpenAndViewPositiveTest(ServiceTestCase):
         self.assertEqual(at_limit.status, CREATED_STATUS)
         self.assertEqual(len(at_limit.json["title"]), TITLE_LIMIT)
         self.assertEqual(len(at_limit.json["description"]), DESCRIPTION_LIMIT)
-
-
-def _utc_text(moment: datetime) -> str:
-    return moment.strftime("%Y-%m-%dT%H:%M:%SZ")

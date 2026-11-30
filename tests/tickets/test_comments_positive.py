@@ -1,9 +1,8 @@
 import re
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 from tests.support.accounts import agent_token, new_customer
 from tests.support.case import ServiceTestCase
-from tests.support.client import Client
 from tests.tickets.tickets_calls import (
     add_comment,
     comment_ids_of,
@@ -11,8 +10,8 @@ from tests.tickets.tickets_calls import (
     get_ticket,
     list_comments,
     open_ticket,
-    resolve_ticket,
-    take_ticket,
+    ticket_at_status,
+    utc_text,
 )
 
 CUSTOMER_EMAIL = "commenter@ticket-test.org"
@@ -37,9 +36,7 @@ class CommentPositiveTest(ServiceTestCase):
         agent = agent_token(self.client)
         for status in STATUSES:
             with self.subTest(status=status):
-                ticket_id = _ticket_at_status(
-                    self.client, customer.token, agent, status
-                )
+                ticket_id = ticket_at_status(self.client, customer.token, agent, status)
                 before = get_ticket(self.client, customer.token, ticket_id).json
 
                 opener_comment = add_comment(
@@ -54,7 +51,7 @@ class CommentPositiveTest(ServiceTestCase):
                     self.assertEqual(comment["ticket_id"], ticket_id)
                     self.assertEqual(comment["body"], TRIMMED_BODY)
                     self.assertRegex(comment["created_at"], UTC_WHOLE_SECOND)
-                    self.assertEqual(comment["created_at"], _utc_text(self.clock.now()))
+                    self.assertEqual(comment["created_at"], utc_text(self.clock.now()))
                 self.assertEqual(opener_comment["author_id"], customer.id)
                 if status != "open":
                     assignee_id = before["assignee_id"]
@@ -114,20 +111,3 @@ class CommentPositiveTest(ServiceTestCase):
         )
         self.assertIsNone(opener_pages[-1].json["next_cursor"])
         self.assertEqual(comment_ids_of(agent_list), posted)
-
-
-def _ticket_at_status(
-    client: Client, opener_token: str, agent_token_value: str, status: str
-) -> int:
-    ticket_id = open_ticket(
-        client, opener_token, {"title": "Printer on fire", "description": "smoke"}
-    ).json["id"]
-    if status in ("in_progress", "resolved"):
-        take_ticket(client, agent_token_value, ticket_id)
-    if status == "resolved":
-        resolve_ticket(client, agent_token_value, ticket_id)
-    return ticket_id
-
-
-def _utc_text(moment: datetime) -> str:
-    return moment.strftime("%Y-%m-%dT%H:%M:%SZ")

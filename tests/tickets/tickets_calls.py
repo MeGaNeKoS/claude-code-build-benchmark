@@ -1,9 +1,11 @@
 from collections.abc import Callable, Mapping
+from datetime import datetime
 
 from tests.support.client import Call, Client, Reply
 
 TICKETS_PATH = "/tickets"
 TICKET_ID_FIELD = "id"
+UTC_TEXT_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 
 
 def open_ticket(client: Client, token: str, body: object) -> Reply:
@@ -28,6 +30,10 @@ def resolve_ticket(client: Client, token: str, ticket_id: int) -> Reply:
     return client.send(Call("POST", f"{TICKETS_PATH}/{ticket_id}/resolve", token=token))
 
 
+def reopen_ticket(client: Client, token: str, ticket_id: int) -> Reply:
+    return client.send(Call("POST", f"{TICKETS_PATH}/{ticket_id}/reopen", token=token))
+
+
 def add_comment(client: Client, token: str, ticket_id: int, body: object) -> Reply:
     return client.send(
         Call("POST", f"{TICKETS_PATH}/{ticket_id}/comments", token=token, body=body)
@@ -50,6 +56,19 @@ def list_comments(
     )
 
 
+def ticket_at_status(
+    client: Client, opener_token: str, agent_token: str, status: str
+) -> int:
+    ticket_id = open_ticket(
+        client, opener_token, {"title": "Printer on fire", "description": "smoke"}
+    ).json[TICKET_ID_FIELD]
+    if status in ("in_progress", "resolved"):
+        take_ticket(client, agent_token, ticket_id)
+    if status == "resolved":
+        resolve_ticket(client, agent_token, ticket_id)
+    return ticket_id
+
+
 def ids_of(listed: Reply) -> list[int]:
     return [ticket[TICKET_ID_FIELD] for ticket in listed.json["tickets"]]
 
@@ -70,3 +89,7 @@ def every_page(
         if cursor is None:
             return pages
         query = {**first_query, "cursor": str(cursor)}
+
+
+def utc_text(moment: datetime) -> str:
+    return moment.strftime(UTC_TEXT_FORMAT)
