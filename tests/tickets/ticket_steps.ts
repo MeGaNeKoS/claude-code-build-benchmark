@@ -73,6 +73,14 @@ export function addComment(service: ServiceHarness, token: string, ticketId: str
   });
 }
 
+export function takeTicket(service: ServiceHarness, token: string, ticketId: string): Promise<HttpResponse> {
+  return sendRequest(service.baseUrl, { method: "POST", path: `${ticketPath(ticketId)}/take`, authorization: bearer(token) });
+}
+
+export function resolveTicket(service: ServiceHarness, token: string, ticketId: string): Promise<HttpResponse> {
+  return sendRequest(service.baseUrl, { method: "POST", path: `${ticketPath(ticketId)}/resolve`, authorization: bearer(token) });
+}
+
 export function viewTicket(service: ServiceHarness, token: string | undefined, ticketId: string): Promise<HttpResponse> {
   return sendRequest(service.baseUrl, {
     method: "GET",
