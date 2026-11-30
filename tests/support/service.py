@@ -24,12 +24,16 @@ POLL_INTERVAL_SECONDS = 0.01
 
 
 @contextmanager
-def running_service(clock: Clock) -> Iterator[Client]:
-    with TemporaryDirectory() as folder, _loopback_socket() as listener:
+def running_service(
+    clock: Clock,
+    database_path: Path | None = None,
+    agent_password: str = AGENT_PASSWORD,
+) -> Iterator[Client]:
+    with _database_file(database_path) as path, _loopback_socket() as listener:
         config = Config(
-            database_path=Path(folder) / DATABASE_FILE_NAME,
+            database_path=path,
             agent_email=AGENT_EMAIL,
-            agent_password=AGENT_PASSWORD,
+            agent_password=agent_password,
         )
         server = uvicorn.Server(
             uvicorn.Config(
@@ -48,6 +52,15 @@ def running_service(clock: Clock) -> Iterator[Client]:
             yield Client(f"http://{LOOPBACK_HOST}:{port}")
         finally:
             _stop(server, serving)
+
+
+@contextmanager
+def _database_file(database_path: Path | None) -> Iterator[Path]:
+    if database_path is not None:
+        yield database_path
+        return
+    with TemporaryDirectory() as folder:
+        yield Path(folder) / DATABASE_FILE_NAME
 
 
 @contextmanager
