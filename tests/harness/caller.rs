@@ -109,6 +109,72 @@ pub fn get_ticket(address: SocketAddr, token: &str, id: &str) -> Response {
     get_with_token(address, &format!("{TICKETS_PATH}/{id}"), token)
 }
 
+pub fn ticket_action(address: SocketAddr, token: &str, ticket_id: &str, action: &str) -> Response {
+    let path = format!("{TICKETS_PATH}/{ticket_id}/{action}");
+    let authorization = format!("Bearer {token}");
+    send_bytes(
+        address,
+        &request_bytes(
+            "POST",
+            &path,
+            &[("Authorization", authorization.as_bytes())],
+            &[],
+        ),
+    )
+    .expect("post a ticket action over HTTP")
+}
+
+pub fn add_comment(address: SocketAddr, token: &str, ticket_id: &str, body: &Value) -> Response {
+    add_comment_raw(address, token, ticket_id, body.to_string().as_bytes())
+}
+
+pub fn add_comment_raw(address: SocketAddr, token: &str, ticket_id: &str, body: &[u8]) -> Response {
+    let path = comments_path(ticket_id);
+    let authorization = format!("Bearer {token}");
+    send_bytes(
+        address,
+        &request_bytes(
+            "POST",
+            &path,
+            &[
+                ("Content-Type", "application/json".as_bytes()),
+                ("Authorization", authorization.as_bytes()),
+            ],
+            body,
+        ),
+    )
+    .expect("post a comment over HTTP")
+}
+
+pub fn list_comments(
+    address: SocketAddr,
+    token: &str,
+    ticket_id: &str,
+    query: &[(&str, &str)],
+) -> Response {
+    let path = if query.is_empty() {
+        comments_path(ticket_id)
+    } else {
+        format!("{}?{}", comments_path(ticket_id), query_string(query))
+    };
+    get_with_token(address, &path, token)
+}
+
+pub fn listed_comments(
+    address: SocketAddr,
+    token: &str,
+    ticket_id: &str,
+    query: &[(&str, &str)],
+) -> Value {
+    let response = list_comments(address, token, ticket_id, query);
+    assert_eq!(response.status(), 200, "the comment listing with {query:?}");
+    response.json()
+}
+
+fn comments_path(ticket_id: &str) -> String {
+    format!("{TICKETS_PATH}/{ticket_id}/comments")
+}
+
 pub fn item_ids(listing: &Value) -> Vec<String> {
     listing["items"]
         .as_array()

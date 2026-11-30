@@ -15,7 +15,6 @@ const EMAIL_QUERY: &str = "SELECT email FROM accounts WHERE email = ?";
 const HASH_QUERY: &str = "SELECT password_hash FROM accounts WHERE email = ?";
 const ACCOUNT_COUNT_QUERY: &str = "SELECT COUNT(*) FROM accounts";
 const SESSION_COUNT_QUERY: &str = "SELECT COUNT(*) FROM sessions";
-const ACCOUNT_IDS_BY_ROLE_QUERY: &str = "SELECT id FROM accounts WHERE role = ?";
 const SESSION_BY_DIGEST_QUERY: &str =
     "SELECT token_digest, account_id, created_at, expires_at FROM sessions WHERE token_digest = ?";
 const SESSION_BY_ACCOUNT_QUERY: &str =
@@ -55,15 +54,6 @@ pub async fn account_count(path: &Path) -> i64 {
     let count = database.count(ACCOUNT_COUNT_QUERY).await;
     database.close().await;
     count
-}
-
-pub async fn account_ids_with_role(path: &Path, role: &str) -> Vec<String> {
-    let database = Database::open(path).await;
-    let rows = database
-        .text_rows(ACCOUNT_IDS_BY_ROLE_QUERY, &[role.to_owned()])
-        .await;
-    database.close().await;
-    rows.into_iter().map(|row| row[0].clone()).collect()
 }
 
 pub fn one_minute_ago() -> String {

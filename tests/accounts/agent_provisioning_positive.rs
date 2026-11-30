@@ -5,8 +5,7 @@ use crate::harness::directory::TestDirectory;
 use crate::harness::process::{
     AGENT_EMAIL_VARIABLE, AGENT_PASSWORD, AGENT_PASSWORD_VARIABLE, Process,
 };
-use crate::harness::records::account_rows_by_email;
-use crate::support::account_ids_with_role;
+use crate::harness::records::{account_ids_with_role, account_rows_by_email};
 
 const CONFIGURED_EMAIL: &str = " Agent.One@Example.com ";
 const NORMALIZED_EMAIL: &str = "agent.one@example.com";

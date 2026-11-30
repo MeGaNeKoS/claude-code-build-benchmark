@@ -1,5 +1,3 @@
-use std::net::SocketAddr;
-
 use serde_json::json;
 
 use crate::harness::caller::{
@@ -7,43 +5,13 @@ use crate::harness::caller::{
     sign_up_customer, ticket_id,
 };
 use crate::harness::directory::TestDirectory;
+use crate::harness::paging::walk_pages;
 use crate::harness::process::Process;
 
 const FIRST_PAGE_LIMIT: &str = "3";
 const MAXIMUM_PAGE_LIMIT: &str = "100";
 const DEFAULT_PAGE_SIZE: usize = 50;
 const MAXIMUM_PAGE_SIZE: usize = 100;
-const MAX_PAGES: usize = 20;
-
-struct Page {
-    ids: Vec<String>,
-    next_cursor: Option<String>,
-}
-
-fn walk_pages(address: SocketAddr, token: &str, limit: &str) -> Vec<Page> {
-    let mut pages = Vec::new();
-    let mut cursor: Option<String> = None;
-    loop {
-        assert!(
-            pages.len() < MAX_PAGES,
-            "the listing did not end within {MAX_PAGES} pages"
-        );
-        let mut query = vec![("limit", limit)];
-        if let Some(value) = cursor.as_deref() {
-            query.push(("cursor", value));
-        }
-        let listing = listed_tickets(address, token, &query);
-        let next_cursor = listing["next_cursor"].as_str().map(str::to_owned);
-        pages.push(Page {
-            ids: item_ids(&listing),
-            next_cursor: next_cursor.clone(),
-        });
-        match next_cursor {
-            Some(next) => cursor = Some(next),
-            None => return pages,
-        }
-    }
-}
 
 fn newest_first(opened_in_order: &[String]) -> Vec<String> {
     opened_in_order.iter().rev().cloned().collect()
@@ -120,7 +88,10 @@ async fn paging_returns_every_ticket_once() {
         .collect();
     let expected = newest_first(&opened);
 
-    let pages = walk_pages(address, &token, FIRST_PAGE_LIMIT);
+    let pages = walk_pages(
+        |query| listed_tickets(address, &token, query),
+        FIRST_PAGE_LIMIT,
+    );
     let sizes: Vec<usize> = pages.iter().map(|page| page.ids.len()).collect();
     assert_eq!(sizes, [3, 3, 1], "the customer's page sizes");
     let cursors_set: Vec<bool> = pages
@@ -138,7 +109,10 @@ async fn paging_returns_every_ticket_once() {
     let mut agent_expected = vec![other_ticket];
     agent_expected.extend(expected);
 
-    let agent_pages = walk_pages(address, &agent, FIRST_PAGE_LIMIT);
+    let agent_pages = walk_pages(
+        |query| listed_tickets(address, &agent, query),
+        FIRST_PAGE_LIMIT,
+    );
     let agent_sizes: Vec<usize> = agent_pages.iter().map(|page| page.ids.len()).collect();
     assert_eq!(agent_sizes, [3, 3, 2], "the agent's page sizes");
     let agent_cursors_set: Vec<bool> = agent_pages
