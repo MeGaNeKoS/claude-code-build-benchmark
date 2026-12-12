@@ -11,6 +11,7 @@ type Store interface {
 }
 
 type Reader interface {
+	Future(int64, time.Time) ([]Count, error)
 	Personal(Page) ([]Reservation, error)
 	Owned(Ownership) (Reservation, error)
 	Holds(Request) (bool, error)

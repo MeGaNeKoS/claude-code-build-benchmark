@@ -54,6 +54,11 @@ func (s *Service) SaveRoom(ctx context.Context, change RoomChange) (room Room, e
 		if err := change.apply(&room); err != nil {
 			return err
 		}
+		if room.ID != 0 {
+			if err := s.protectBookings(tx, room); err != nil {
+				return err
+			}
+		}
 		room.ID, err = tx.SaveRoom(room)
 		return err
 	})
@@ -63,6 +68,9 @@ func (s *Service) SaveRoom(ctx context.Context, change RoomChange) (room Room, e
 func (s *Service) Retire(ctx context.Context, id int64) error {
 	return s.store.Change(ctx, func(tx Writer) error {
 		if _, err := tx.Room(id); err != nil {
+			return err
+		}
+		if err := s.protectBookings(tx, Room{ID: id}); err != nil {
 			return err
 		}
 		return tx.Retire(id, s.now())
