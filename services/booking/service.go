@@ -11,6 +11,7 @@ type Store interface {
 }
 
 type Reader interface {
+	Export(Selection, func(ExportRow) error) error
 	Waits(Page, time.Time) ([]Entry, error)
 	Future(int64, time.Time) ([]Count, error)
 	Personal(Page) ([]Reservation, error)

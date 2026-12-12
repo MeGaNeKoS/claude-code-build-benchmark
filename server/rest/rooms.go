@@ -12,6 +12,7 @@ type roomAPI struct{ service *booking.Service }
 
 func (s *Server) Booking(service *booking.Service) {
 	api := roomAPI{service}
+	s.route("/v1/admin/bookings.csv", methods{"GET": s.admin(api.export)})
 	s.route("/v1/waitlist", methods{"GET": s.member(api.waits), "POST": s.member(api.join)})
 	s.route("/v1/waitlist/{id}", methods{"DELETE": s.member(api.withdraw)})
 	s.route("/v1/bookings", methods{"GET": s.member(api.bookings), "POST": s.member(api.reserve)})
