@@ -20,10 +20,12 @@ var (
 	invalidCredentials    = problemCategory{"invalid_credentials", "Invalid credentials", http.StatusUnauthorized}
 	authorizationRequired = problemCategory{"authorization_required", "Authorization required", http.StatusUnauthorized}
 	authorizationInvalid  = problemCategory{"authorization_invalid", "Invalid authorization", http.StatusUnauthorized}
+	permissionRequired    = problemCategory{"permission_required", "Permission required", http.StatusForbidden}
 	notFound              = problemCategory{"not_found", "Resource not found", http.StatusNotFound}
 	methodNotAllowed      = problemCategory{"method_not_allowed", "Method not allowed", http.StatusMethodNotAllowed}
 	requestTooLarge       = problemCategory{"request_too_large", "Request too large", http.StatusRequestEntityTooLarge}
 	emailInUse            = problemCategory{"email_in_use", "Email in use", http.StatusConflict}
+	roomNameInUse         = problemCategory{"room_name_in_use", "Room name in use", http.StatusConflict}
 	rateLimited           = problemCategory{"rate_limited", "Sign in limit reached", http.StatusTooManyRequests}
 	storageUnavailable    = problemCategory{"storage_unavailable", "Storage unavailable", http.StatusServiceUnavailable}
 	internalError         = problemCategory{"internal_error", "Internal error", http.StatusInternalServerError}

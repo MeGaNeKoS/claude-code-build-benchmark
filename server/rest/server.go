@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"room-booking/services/accounts"
+	"room-booking/services/reservations"
 )
 
 const (
@@ -22,29 +23,32 @@ const (
 )
 
 type Dependencies struct {
-	Accounts  *accounts.Service
-	Ready     func(context.Context) error
-	Log       *slog.Logger
-	Now       func() time.Time
-	RequestID func() string
+	Accounts     *accounts.Service
+	Reservations *reservations.Service
+	Ready        func(context.Context) error
+	Log          *slog.Logger
+	Now          func() time.Time
+	RequestID    func() string
 }
 
 type Server struct {
-	accounts  *accounts.Service
-	mux       *http.ServeMux
-	ready     func(context.Context) error
-	log       *slog.Logger
-	now       func() time.Time
-	requestID func() string
+	accounts     *accounts.Service
+	reservations *reservations.Service
+	mux          *http.ServeMux
+	ready        func(context.Context) error
+	log          *slog.Logger
+	now          func() time.Time
+	requestID    func() string
 }
 
 type endpoint func(http.ResponseWriter, *http.Request) error
 
 func New(deps Dependencies) *Server {
-	server := &Server{mux: http.NewServeMux(), accounts: deps.Accounts, ready: deps.Ready, log: deps.Log, now: deps.Now, requestID: deps.RequestID}
+	server := &Server{mux: http.NewServeMux(), accounts: deps.Accounts, reservations: deps.Reservations, ready: deps.Ready, log: deps.Log, now: deps.Now, requestID: deps.RequestID}
 	server.register("/v1/signup", map[string]endpoint{http.MethodPost: server.signup})
 	server.register("/v1/signin", map[string]endpoint{http.MethodPost: server.signin})
 	server.register("/v1/signout", map[string]endpoint{http.MethodPost: server.signedIn(server.signout)})
+	server.registerRooms()
 	server.register("/healthz", map[string]endpoint{http.MethodGet: server.live})
 	server.register("/readyz", map[string]endpoint{http.MethodGet: server.readiness})
 	return server
