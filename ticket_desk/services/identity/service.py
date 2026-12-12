@@ -11,18 +11,12 @@ class IdentityService:
         self.credentials = credentials
 
     def provision_agent(self, email: str, password: str, now: int) -> AgentAccount:
-        existing = self.repository.database
-        connection = existing.connect()
+        connection = self.repository.database.connect()
         try:
             row = connection.execute("SELECT password_hash FROM accounts WHERE role='agent'").fetchone()
         finally:
             connection.close()
-        password_hash = row[0] if row is not None else self.credentials.hash(password)
-        if row is not None:
-            from argon2 import PasswordHasher
-            from argon2.exceptions import VerifyMismatchError
-            try:
-                PasswordHasher().verify(password_hash, password)
-            except VerifyMismatchError:
-                password_hash = self.credentials.hash(password)
+        password_hash = self.credentials.hash(password)
+        if row is not None and self.credentials.verify(row[0], password):
+            password_hash = row[0]
         return self.repository.provision_agent(email, password_hash, str(uuid4()), now)

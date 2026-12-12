@@ -2,13 +2,14 @@ import asyncio
 import logging
 import time
 from contextlib import asynccontextmanager
+from pathlib import Path
 from uuid import uuid4
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from ticket_desk.infrastructure.credentials.argon2_credentials import Argon2Credentials
-from ticket_desk.infrastructure.database.sqlite_database import SQLiteDatabase
+from ticket_desk.infrastructure.database.sqlite_database import DatabaseFailure, DatabaseUnavailable, SQLiteDatabase
 from ticket_desk.repositories.identity.identity_repository import IdentityRepository
 from ticket_desk.services.identity.service import IdentityService
 
@@ -22,7 +23,7 @@ def create_app(settings) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        migrations = __import__("pathlib").Path(__file__).resolve().parents[3] / "migrations"
+        migrations = Path(__file__).resolve().parents[3] / "migrations"
         await asyncio.to_thread(database.migrate, migrations)
         await asyncio.to_thread(identity.provision_agent, settings.agent_email, settings.agent_password, int(time.time() * 1000))
         app.state.ready = True
@@ -54,8 +55,11 @@ def create_app(settings) -> FastAPI:
     async def ready() -> JSONResponse:
         try:
             available = await asyncio.to_thread(database.ready)
-        except Exception as error:
-            logger.error("readiness_check_failed", extra={"failure_type": type(error).__name__})
+        except DatabaseUnavailable:
+            logger.info("readiness_unavailable", extra={"failure_type": "DatabaseUnavailable"})
+            available = False
+        except DatabaseFailure:
+            logger.error("readiness_failed", extra={"failure_type": "DatabaseFailure"})
             available = False
         if not available:
             return JSONResponse({"status": "unavailable"}, status_code=503)
