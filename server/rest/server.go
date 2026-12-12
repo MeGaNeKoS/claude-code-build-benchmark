@@ -12,6 +12,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"room-booking/services/accounts"
 )
 
 const (
@@ -20,6 +22,7 @@ const (
 )
 
 type Dependencies struct {
+	Accounts  *accounts.Service
 	Ready     func(context.Context) error
 	Log       *slog.Logger
 	Now       func() time.Time
@@ -27,6 +30,7 @@ type Dependencies struct {
 }
 
 type Server struct {
+	accounts  *accounts.Service
 	mux       *http.ServeMux
 	ready     func(context.Context) error
 	log       *slog.Logger
@@ -37,7 +41,8 @@ type Server struct {
 type endpoint func(http.ResponseWriter, *http.Request) error
 
 func New(deps Dependencies) *Server {
-	server := &Server{mux: http.NewServeMux(), ready: deps.Ready, log: deps.Log, now: deps.Now, requestID: deps.RequestID}
+	server := &Server{mux: http.NewServeMux(), accounts: deps.Accounts, ready: deps.Ready, log: deps.Log, now: deps.Now, requestID: deps.RequestID}
+	server.register("/v1/signup", map[string]endpoint{http.MethodPost: server.signup})
 	server.register("/healthz", map[string]endpoint{http.MethodGet: server.live})
 	server.register("/readyz", map[string]endpoint{http.MethodGet: server.readiness})
 	return server

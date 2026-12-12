@@ -12,7 +12,9 @@ import (
 	"time"
 
 	"room-booking/infrastructure/sqlite"
+	accountsrepo "room-booking/repositories/accounts"
 	"room-booking/server/rest"
+	accountsservice "room-booking/services/accounts"
 )
 
 const startupTimeout = 30 * time.Second
@@ -48,6 +50,7 @@ func run(stop context.Context, log *slog.Logger) (err error) {
 		var id int
 		return db.QueryRowContext(ctx, "SELECT id FROM settings WHERE id = 1").Scan(&id)
 	}
-	handler := rest.New(rest.Dependencies{Ready: ready, Log: log, Now: time.Now, RequestID: rand.Text})
+	accounts := accountsservice.New(accountsrepo.New(db), rand.Reader)
+	handler := rest.New(rest.Dependencies{Accounts: accounts, Ready: ready, Log: log, Now: time.Now, RequestID: rand.Text})
 	return serve(stop, serveOptions{listen: config.listen, handler: handler, accepting: &accepting, log: log})
 }

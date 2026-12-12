@@ -14,16 +14,32 @@ import (
 	"time"
 
 	"github.com/pressly/goose/v3"
-	_ "modernc.org/sqlite"
+	driver "modernc.org/sqlite"
 )
 
 const (
-	busyTimeout    = time.Second
-	maxConnections = 8
+	busyTimeout           = time.Second
+	maxConnections        = 8
+	sqliteBusy            = 5
+	sqliteLocked          = 6
+	sqlitePrimaryCodeMask = 0xff
 )
 
 //go:embed migrations/*.sql
 var migrationFiles embed.FS
+
+func IsBusy(err error) bool {
+	var failure *driver.Error
+	if !errors.As(err, &failure) {
+		return false
+	}
+	switch failure.Code() & sqlitePrimaryCodeMask {
+	case sqliteBusy, sqliteLocked:
+		return true
+	default:
+		return false
+	}
+}
 
 func Open(ctx context.Context, path, zone string) (*sql.DB, error) {
 	dsn, err := connectionURL(path)
