@@ -1,0 +1,9 @@
+{
+  "name": "ticket-desk",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": "26.15.0" },
+  "scripts": { "build": "tsc -p tsconfig.json && node copy-migrations.mjs", "start": "node dist/main.js" },
+  "devDependencies": { "@types/node": "26.0.0", "typescript": "5.9.3" }
+}
