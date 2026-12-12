@@ -11,6 +11,8 @@ type Store interface {
 }
 
 type Reader interface {
+	Occupants(Slot) ([]string, error)
+	Taken(Slot) (int, error)
 	Rooms() ([]Room, error)
 	Room(int64) (Room, error)
 }
