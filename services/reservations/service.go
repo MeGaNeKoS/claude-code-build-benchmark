@@ -12,6 +12,7 @@ type Store interface {
 	DaySnapshot(context.Context, DayWindow) (DaySnapshot, error)
 	OwnBookings(context.Context, accounts.ID) ([]Booking, error)
 	OwnWaitlist(context.Context, accounts.ID, time.Time) ([]WaitEntry, error)
+	StreamExport(context.Context, ExportWindow, func(ExportBooking) error) error
 	Write(context.Context, func(Writer) error) error
 }
 

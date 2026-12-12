@@ -51,6 +51,7 @@ func New(deps Dependencies) *Server {
 	server.registerRooms()
 	server.registerBookings()
 	server.registerWaitlist()
+	server.register("/v1/exports/bookings.csv", map[string]endpoint{http.MethodGet: server.signedIn(server.exportBookings)})
 	server.register("/healthz", map[string]endpoint{http.MethodGet: server.live})
 	server.register("/readyz", map[string]endpoint{http.MethodGet: server.readiness})
 	return server

@@ -6,9 +6,13 @@ import (
 )
 
 func ParseDate(raw string) (Date, error) {
+	return parseDate("date", raw)
+}
+
+func parseDate(field, raw string) (Date, error) {
 	wall, err := time.Parse(time.DateOnly, raw)
 	if err != nil || wall.Format(time.DateOnly) != raw {
-		return Date{}, invalidField("date", "date", "Enter a local date in YYYY-MM-DD form.")
+		return Date{}, invalidField(field, "date", "Enter a local date in YYYY-MM-DD form.")
 	}
 	return Date{wall: wall}, nil
 }

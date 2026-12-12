@@ -58,9 +58,9 @@ func dayBookings(ctx context.Context, tx *sql.Tx, window reservationservice.DayW
 		if err != nil {
 			return nil, storageError("scan day booking", err)
 		}
-		address, invalid := accounts.ParseEmail(email)
-		if invalid != nil || string(address) != email {
-			return nil, errors.New("stored booking email is invalid")
+		address, err := storedBookingEmail(email)
+		if err != nil {
+			return nil, err
 		}
 		bookings = append(bookings, reservationservice.DayBooking{Booking: booking, Email: address})
 	}
@@ -68,4 +68,12 @@ func dayBookings(ctx context.Context, tx *sql.Tx, window reservationservice.DayW
 		return nil, storageError("iterate day bookings", err)
 	}
 	return bookings, nil
+}
+
+func storedBookingEmail(raw string) (accounts.Email, error) {
+	email, invalid := accounts.ParseEmail(raw)
+	if invalid != nil || string(email) != raw {
+		return "", errors.New("stored booking email is invalid")
+	}
+	return email, nil
 }
