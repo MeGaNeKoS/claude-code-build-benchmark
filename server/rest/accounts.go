@@ -3,6 +3,7 @@ package rest
 import (
 	"errors"
 	"net/http"
+	"time"
 
 	"room-booking/services/accounts"
 )
@@ -36,6 +37,7 @@ func (s *Server) signup(w http.ResponseWriter, r *http.Request) error {
 
 func accountProblem(err error) error {
 	var validation *accounts.ValidationError
+	var blocked *accounts.RateLimited
 	switch {
 	case errors.As(err, &validation):
 		fields := make([]fieldError, 0, len(validation.Fields))
@@ -45,6 +47,13 @@ func accountProblem(err error) error {
 		return &problem{category: requestInvalid, detail: "Correct the indicated fields.", fields: fields}
 	case errors.Is(err, accounts.ErrEmailInUse):
 		return &problem{category: emailInUse, detail: "Use a different email address or sign in."}
+	case errors.Is(err, accounts.ErrInvalidCredentials):
+		return &problem{category: invalidCredentials, detail: "Sign in with a valid email and password."}
+	case errors.Is(err, accounts.ErrAuthorizationInvalid):
+		return &problem{category: authorizationInvalid, detail: "Send a valid bearer token or sign in again."}
+	case errors.As(err, &blocked):
+		seconds := int64((blocked.Remaining + time.Second - 1) / time.Second)
+		return &problem{category: rateLimited, detail: "Try again after the number of seconds in Retry-After.", retryAfterSeconds: seconds}
 	case errors.Is(err, accounts.ErrStorageUnavailable):
 		return &problem{category: storageUnavailable, detail: "Storage is temporarily busy. Try again."}
 	default:

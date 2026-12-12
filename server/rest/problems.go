@@ -16,14 +16,18 @@ type problemCategory struct {
 }
 
 var (
-	requestInvalid     = problemCategory{"request_invalid", "Invalid request", http.StatusBadRequest}
-	notFound           = problemCategory{"not_found", "Resource not found", http.StatusNotFound}
-	methodNotAllowed   = problemCategory{"method_not_allowed", "Method not allowed", http.StatusMethodNotAllowed}
-	requestTooLarge    = problemCategory{"request_too_large", "Request too large", http.StatusRequestEntityTooLarge}
-	emailInUse         = problemCategory{"email_in_use", "Email in use", http.StatusConflict}
-	storageUnavailable = problemCategory{"storage_unavailable", "Storage unavailable", http.StatusServiceUnavailable}
-	internalError      = problemCategory{"internal_error", "Internal error", http.StatusInternalServerError}
-	notReady           = problemCategory{"not_ready", "Service not ready", http.StatusServiceUnavailable}
+	requestInvalid        = problemCategory{"request_invalid", "Invalid request", http.StatusBadRequest}
+	invalidCredentials    = problemCategory{"invalid_credentials", "Invalid credentials", http.StatusUnauthorized}
+	authorizationRequired = problemCategory{"authorization_required", "Authorization required", http.StatusUnauthorized}
+	authorizationInvalid  = problemCategory{"authorization_invalid", "Invalid authorization", http.StatusUnauthorized}
+	notFound              = problemCategory{"not_found", "Resource not found", http.StatusNotFound}
+	methodNotAllowed      = problemCategory{"method_not_allowed", "Method not allowed", http.StatusMethodNotAllowed}
+	requestTooLarge       = problemCategory{"request_too_large", "Request too large", http.StatusRequestEntityTooLarge}
+	emailInUse            = problemCategory{"email_in_use", "Email in use", http.StatusConflict}
+	rateLimited           = problemCategory{"rate_limited", "Sign in limit reached", http.StatusTooManyRequests}
+	storageUnavailable    = problemCategory{"storage_unavailable", "Storage unavailable", http.StatusServiceUnavailable}
+	internalError         = problemCategory{"internal_error", "Internal error", http.StatusInternalServerError}
+	notReady              = problemCategory{"not_ready", "Service not ready", http.StatusServiceUnavailable}
 )
 
 type fieldError struct {

@@ -27,13 +27,26 @@ func NewCredentials(email, password string) (Credentials, error) {
 	if emailErr != nil {
 		fields = append(fields, *emailErr)
 	}
-	if count := utf8.RuneCountInString(password); !utf8.ValidString(password) || count < minPasswordRunes || count > maxPasswordRunes {
+	if !validPassword(Password(password)) {
 		fields = append(fields, FieldError{Field: "password", Code: "length", Detail: "Use 12 through 128 characters."})
 	}
 	if len(fields) > 0 {
 		return Credentials{}, &ValidationError{Fields: fields}
 	}
 	return Credentials{email: address, password: Password(password)}, nil
+}
+
+func NewSignInCredentials(email, password string) (Credentials, error) {
+	address, emailErr := ParseEmail(email)
+	if emailErr != nil {
+		return Credentials{}, &ValidationError{Fields: []FieldError{*emailErr}}
+	}
+	return Credentials{email: address, password: Password(password)}, nil
+}
+
+func validPassword(password Password) bool {
+	count := utf8.RuneCountInString(string(password))
+	return utf8.ValidString(string(password)) && count >= minPasswordRunes && count <= maxPasswordRunes
 }
 
 func ParseEmail(raw string) (Email, *FieldError) {

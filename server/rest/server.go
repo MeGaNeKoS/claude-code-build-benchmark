@@ -43,6 +43,8 @@ type endpoint func(http.ResponseWriter, *http.Request) error
 func New(deps Dependencies) *Server {
 	server := &Server{mux: http.NewServeMux(), accounts: deps.Accounts, ready: deps.Ready, log: deps.Log, now: deps.Now, requestID: deps.RequestID}
 	server.register("/v1/signup", map[string]endpoint{http.MethodPost: server.signup})
+	server.register("/v1/signin", map[string]endpoint{http.MethodPost: server.signin})
+	server.register("/v1/signout", map[string]endpoint{http.MethodPost: server.signedIn(server.signout)})
 	server.register("/healthz", map[string]endpoint{http.MethodGet: server.live})
 	server.register("/readyz", map[string]endpoint{http.MethodGet: server.readiness})
 	return server
