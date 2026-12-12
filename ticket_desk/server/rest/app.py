@@ -1,26 +1,40 @@
+import asyncio
 import logging
 import time
+from contextlib import asynccontextmanager
 from uuid import uuid4
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
+from ticket_desk.infrastructure.credentials.argon2_credentials import Argon2Credentials
+from ticket_desk.infrastructure.database.sqlite_database import SQLiteDatabase
+from ticket_desk.repositories.identity.identity_repository import IdentityRepository
+from ticket_desk.services.identity.service import IdentityService
+
 
 logger = logging.getLogger("ticket_desk.access")
 
 
-def create_app() -> FastAPI:
-    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-    app.state.ready = False
+def create_app(settings) -> FastAPI:
+    database = SQLiteDatabase(settings.database_path)
+    identity = IdentityService(IdentityRepository(database), Argon2Credentials())
 
-    @app.on_event("startup")
-    async def startup() -> None:
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        migrations = __import__("pathlib").Path(__file__).resolve().parents[3] / "migrations"
+        await asyncio.to_thread(database.migrate, migrations)
+        await asyncio.to_thread(identity.provision_agent, settings.agent_email, settings.agent_password, int(time.time() * 1000))
         app.state.ready = True
+        logger.info("service_ready")
+        try:
+            yield
+        finally:
+            app.state.ready = False
+            logger.info("service_shutdown")
 
-    @app.on_event("shutdown")
-    async def shutdown() -> None:
-        app.state.ready = False
-        logger.info("service_shutdown")
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+    app.state.ready = False
 
     @app.middleware("http")
     async def access_log(request: Request, call_next):
@@ -28,7 +42,8 @@ def create_app() -> FastAPI:
         started = time.perf_counter()
         response = await call_next(request)
         response.headers["X-Request-ID"] = request_id
-        logger.info("http_request", extra={"request_id": request_id, "route": request.scope.get("route").path if request.scope.get("route") else "unmatched", "status": response.status_code, "duration_ms": round((time.perf_counter() - started) * 1000, 3)})
+        route = request.scope.get("route")
+        logger.info("http_request", extra={"request_id": request_id, "route": route.path if route else "unmatched", "status": response.status_code, "duration_ms": round((time.perf_counter() - started) * 1000, 3)})
         return response
 
     @app.get("/health/live")
@@ -37,8 +52,13 @@ def create_app() -> FastAPI:
 
     @app.get("/health/ready")
     async def ready() -> JSONResponse:
-        if not app.state.ready:
+        try:
+            available = await asyncio.to_thread(database.ready)
+        except Exception as error:
+            logger.error("readiness_check_failed", extra={"failure_type": type(error).__name__})
+            available = False
+        if not available:
             return JSONResponse({"status": "unavailable"}, status_code=503)
-        return JSONResponse({"status": "unavailable"}, status_code=503)
+        return JSONResponse({"status": "ready"})
 
     return app
