@@ -7,8 +7,10 @@ import (
 	"room-booking/infrastructure/config"
 	"room-booking/infrastructure/database"
 	accountstore "room-booking/repositories/accounts"
+	bookingstore "room-booking/repositories/booking"
 	"room-booking/server/rest"
 	"room-booking/services/accounts"
+	"room-booking/services/booking"
 	"time"
 )
 
@@ -38,5 +40,6 @@ func Run(args []string) (err error) {
 	}
 	api := rest.New(pools.Ready, time.Now)
 	api.Accounts(identity)
+	api.Booking(booking.New(bookingstore.Store{Pools: pools}, settings.Zone, time.Now))
 	return serve(settings.Addr, api)
 }
