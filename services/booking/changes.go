@@ -75,5 +75,15 @@ func (s *Service) release(tx Writer, item Reservation, source Slot) error {
 	if err := checkWindow(item.Start, now); err != nil {
 		return moveRefusal(err)
 	}
-	return tx.Update(item)
+	if err := tx.Update(item); err != nil {
+		return err
+	}
+	if err := tx.Expire(now); err != nil {
+		return err
+	}
+	room, err := tx.Room(source.RoomID)
+	if err != nil {
+		return err
+	}
+	return s.promote(tx, source, room.Capacity)
 }

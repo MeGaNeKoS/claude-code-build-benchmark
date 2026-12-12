@@ -60,7 +60,10 @@ func (s *Service) SaveRoom(ctx context.Context, change RoomChange) (room Room, e
 			}
 		}
 		room.ID, err = tx.SaveRoom(room)
-		return err
+		if err != nil {
+			return err
+		}
+		return s.reconcile(tx, room)
 	})
 	return
 }
@@ -71,6 +74,9 @@ func (s *Service) Retire(ctx context.Context, id int64) error {
 			return err
 		}
 		if err := s.protectBookings(tx, Room{ID: id}); err != nil {
+			return err
+		}
+		if err := s.reconcile(tx, Room{ID: id}); err != nil {
 			return err
 		}
 		return tx.Retire(id, s.now())

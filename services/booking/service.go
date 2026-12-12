@@ -11,6 +11,7 @@ type Store interface {
 }
 
 type Reader interface {
+	Waits(Page, time.Time) ([]Entry, error)
 	Future(int64, time.Time) ([]Count, error)
 	Personal(Page) ([]Reservation, error)
 	Owned(Ownership) (Reservation, error)
@@ -22,6 +23,7 @@ type Reader interface {
 }
 
 type Writer interface {
+	Queue
 	Update(Reservation) error
 	Insert(Reservation) (int64, error)
 	Reader

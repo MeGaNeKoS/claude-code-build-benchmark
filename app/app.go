@@ -40,6 +40,10 @@ func Run(args []string) (err error) {
 	}
 	api := rest.New(pools.Ready, time.Now)
 	api.Accounts(identity)
-	api.Booking(booking.New(bookingstore.Store{Pools: pools}, settings.Zone, time.Now))
+	reservations := booking.New(bookingstore.Store{Pools: pools}, settings.Zone, time.Now)
+	if err := reservations.Prune(ctx); err != nil {
+		return err
+	}
+	api.Booking(reservations)
 	return serve(settings.Addr, api)
 }
