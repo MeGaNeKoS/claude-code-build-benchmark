@@ -42,6 +42,10 @@ func (s Store) Create(ctx context.Context, user accounts.Record) (accounts.Princ
 func (s Store) Rotate(ctx context.Context, id int64, hash accounts.Hash) error {
 	return s.Pools.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, "UPDATE accounts SET salt=?,digest=?,iterations=? WHERE id=?", hash.Salt, hash.Digest, hash.Iterations, id)
+		if err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, "DELETE FROM sessions WHERE account_id=?", id)
 		return err
 	})
 }

@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"maps"
 	"net/http"
+	"room-booking/services/accounts"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -13,6 +14,7 @@ import (
 )
 
 type Server struct {
+	identity *accounts.Service
 	mux      *http.ServeMux
 	now      func() time.Time
 	ready    func(context.Context) error

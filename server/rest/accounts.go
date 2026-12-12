@@ -12,6 +12,9 @@ type credentials struct {
 }
 
 func (s *Server) Accounts(service *accounts.Service) {
+	s.identity = service
+	s.route("/v1/sessions", methods{"POST": s.login})
+	s.route("/v1/sessions/current", methods{"DELETE": s.logout})
 	s.route("/v1/accounts", methods{"POST": func(w http.ResponseWriter, r *http.Request) error {
 		var body credentials
 		if err := decode(r, &body); err != nil {
@@ -27,6 +30,10 @@ func (s *Server) Accounts(service *accounts.Service) {
 
 func accountFailure(err error) error {
 	switch {
+	case errors.Is(err, accounts.ErrCredentials):
+		return refusal(401, "invalid_credentials", err.Error())
+	case errors.Is(err, accounts.ErrSession):
+		return refusal(401, "invalid_session", err.Error())
 	case errors.Is(err, accounts.ErrEmail):
 		return invalid("email", "invalid_email", err.Error())
 	case errors.Is(err, accounts.ErrPassword):

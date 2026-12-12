@@ -29,16 +29,18 @@ type Record struct {
 }
 
 type Store interface {
+	SessionStore
 	Administrator(context.Context) (*Record, error)
 	Create(context.Context, Record) (Principal, error)
 	Rotate(context.Context, int64, Hash) error
 }
 
 type Service struct {
-	store   Store
-	now     func() time.Time
-	random  io.Reader
-	hashing chan struct{}
+	attempts signIns
+	store    Store
+	now      func() time.Time
+	random   io.Reader
+	hashing  chan struct{}
 }
 
 func New(store Store, now func() time.Time, random io.Reader) *Service {
@@ -50,6 +52,9 @@ var ErrEmailTaken = errors.New("Email is already registered.")
 func (s *Service) Bootstrap(ctx context.Context, email, password string) error {
 	address, err := validate(email, password)
 	if err != nil {
+		return err
+	}
+	if err = s.store.Prune(ctx, cutoffs(s.now())); err != nil {
 		return err
 	}
 	current, err := s.store.Administrator(ctx)
