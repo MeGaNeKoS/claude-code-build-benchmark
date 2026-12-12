@@ -5,11 +5,34 @@ import { DatabaseSync } from "node:sqlite"
 const BUSY_TIMEOUT_MS = 100
 const MIGRATION_TABLE = "schema_migrations"
 
+export class DatabaseStartupError extends Error {
+  constructor(readonly reason: "database_open_failed" | "migration_failed") {
+    super(reason)
+  }
+}
+
 export async function openDatabase(databasePath: string, migrationsPath: string): Promise<DatabaseSync> {
-  const database = new DatabaseSync(databasePath, { timeout: BUSY_TIMEOUT_MS })
-  database.exec("PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;")
-  applyMigrations(database, await loadMigrations(migrationsPath))
-  return database
+  let database: DatabaseSync | null = null
+  let reason: DatabaseStartupError["reason"] = "database_open_failed"
+  try {
+    database = new DatabaseSync(databasePath, { timeout: BUSY_TIMEOUT_MS })
+    database.exec("PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;")
+    reason = "migration_failed"
+    applyMigrations(database, await loadMigrations(migrationsPath))
+    return database
+  } catch {
+    database?.close()
+    throw new DatabaseStartupError(reason)
+  }
+}
+
+export function isDatabaseReady(database: DatabaseSync): boolean {
+  try {
+    database.prepare(`SELECT version FROM ${MIGRATION_TABLE} ORDER BY version DESC LIMIT 1`).get()
+    return true
+  } catch {
+    return false
+  }
 }
 
 async function loadMigrations(migrationsPath: string): Promise<Array<{ version: number; sql: string }>> {
