@@ -1,11 +1,14 @@
-use std::{error::Error, future::IntoFuture, io, time::Duration};
+use std::{error::Error, future::IntoFuture, io, sync::Arc, time::Duration};
 
 use axum::Router;
 use tokio::{net::TcpListener, sync::oneshot, time::Instant};
 
 use crate::{
-    infrastructure::{config, sqlite},
+    infrastructure::{config, credentials::ArgonCredentials, sqlite},
+    pkg::clock::SystemClock,
+    repositories::accounts::SqliteAccountRepository,
     server::rest::{self, ReadyProbeFuture},
+    services::accounts::AccountsService,
 };
 
 const SHUTDOWN_DRAIN_TIMEOUT: Duration = Duration::from_secs(15);
@@ -48,7 +51,13 @@ async fn start() -> Result<(), Box<dyn Error + Send + Sync>> {
     tracing::info!(sqlite_version, "SQLite runtime is ready");
     sqlite::migrate(&pool).await?;
     tracing::info!("database migrations are ready");
-    drop(agent_credentials);
+    let credentials = ArgonCredentials::new().await?;
+    let repository = Arc::new(SqliteAccountRepository::new(pool.clone()));
+    let accounts = AccountsService::new(repository, credentials, Arc::new(SystemClock));
+    let agent_id = accounts
+        .reconcile_agent(agent_credentials.email, agent_credentials.password)
+        .await?;
+    tracing::info!(account_id = %agent_id.as_uuid(), "configured agent is ready");
     let listener = TcpListener::bind(bind_address).await?;
     tracing::info!(bind_address = %bind_address, "HTTP listener is ready");
     let probe_pool = pool.clone();
@@ -60,7 +69,7 @@ async fn start() -> Result<(), Box<dyn Error + Send + Sync>> {
                 .map_err(|error| error.to_string())
         })
     };
-    serve_until_shutdown(listener, rest::router(ready_probe), pool).await
+    serve_until_shutdown(listener, rest::router(ready_probe, accounts), pool).await
 }
 
 async fn serve_until_shutdown(

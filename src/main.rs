@@ -1,6 +1,9 @@
 mod infrastructure;
+mod pkg;
+mod repositories;
 mod runtime;
 mod server;
+mod services;
 
 use std::process::ExitCode;
 

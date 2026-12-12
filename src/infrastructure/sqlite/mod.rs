@@ -6,10 +6,11 @@ use std::{
 };
 
 use sqlx::{
-    SqlitePool,
     migrate::MigrateError,
     sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous},
 };
+
+pub type SqlitePool = sqlx::SqlitePool;
 
 const CONNECTION_LIMIT: u32 = 4;
 const CONNECTION_ACQUIRE_TIMEOUT: Duration = Duration::from_secs(3);
