@@ -6,13 +6,16 @@ from collections import defaultdict, deque
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Literal
 from urllib.parse import urlencode
 from uuid import UUID, uuid4
 
 from fastapi import Depends, FastAPI, Header, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
+from fastapi.openapi.utils import get_openapi
 from pydantic import BaseModel, ConfigDict, StrictStr
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from ticket_desk.infrastructure.credentials.argon2_credentials import Argon2Credentials
@@ -27,6 +30,8 @@ from ticket_desk.services.tickets.models import Comment, Ticket
 from ticket_desk.services.tickets.service import TicketService
 from ticket_desk.services.tickets.transitions import TicketAction
 from ticket_desk.server.rest.pagination import decode_cursor, encode_cursor
+from ticket_desk.server.rest.problems import problem_response
+from ticket_desk.server.rest.request_boundary import RequestBoundaryMiddleware
 
 
 logger = logging.getLogger("ticket_desk.access")
@@ -53,6 +58,58 @@ class CommentBody(BaseModel):
     body: StrictStr
 
 
+class ProblemDetails(BaseModel):
+    type: str
+    title: str
+    status: int
+    detail: str
+    instance: str
+    code: str
+    request_id: str
+    errors: list[dict[str, str]]
+
+
+class SignInResponse(BaseModel):
+    access_token: str
+    token_type: Literal["Bearer"]
+    expires_at: str
+
+
+class TicketResponse(BaseModel):
+    id: str
+    owner_id: str
+    assignee_id: str | None
+    title: str
+    description: str
+    status: Literal["open", "in_progress", "resolved", "closed"]
+    created_at: str
+    updated_at: str
+    resolved_at: str | None
+    closed_at: str | None
+
+
+class CommentResponse(BaseModel):
+    id: str
+    ticket_id: str
+    author_id: str
+    body: str
+    created_at: str
+
+
+class TicketPageResponse(BaseModel):
+    items: list[TicketResponse]
+    next_cursor: str | None
+
+
+class CommentPageResponse(BaseModel):
+    items: list[CommentResponse]
+    next_cursor: str | None
+
+
+class HealthResponse(BaseModel):
+    status: Literal["live", "ready"]
+
+
 class Admission:
     def __init__(self):
         self.attempts: dict[tuple[str, str], deque[int]] = defaultdict(deque)
@@ -74,6 +131,31 @@ class Admission:
         return True
 
 
+PROBLEM_DESCRIPTIONS = {400: "Request input is invalid", 401: "Authentication is required or invalid", 403: "The caller is not permitted", 404: "The resource was not found", 405: "The method is not allowed", 408: "The request body deadline elapsed", 409: "The request conflicts with current state", 413: "The request body exceeds the size limit", 415: "The request media type is unsupported", 429: "The request limit was reached", 500: "The request failed unexpectedly", 503: "A required service is temporarily unavailable"}
+
+
+def problem_responses(*statuses: int) -> dict[int, dict]:
+    statuses = tuple(dict.fromkeys((405, *statuses)))
+    response_headers = {"X-Request-ID": {"description": "Request correlation UUID", "schema": {"type": "string", "format": "uuid"}}, "Cache-Control": {"description": "Response is not stored by caches", "schema": {"type": "string", "example": "no-store"}}}
+    responses = {}
+    for status in statuses:
+        headers = dict(response_headers)
+        if status == 401:
+            headers["WWW-Authenticate"] = {"description": "Bearer authentication challenge", "schema": {"type": "string", "example": "Bearer"}}
+        if status == 405:
+            headers["Allow"] = {"description": "Allowed methods", "schema": {"type": "string"}}
+        if status in (429, 503):
+            headers["Retry-After"] = {"description": "Seconds before retry", "schema": {"type": "string"}}
+        responses[status] = {"model": ProblemDetails, "description": PROBLEM_DESCRIPTIONS[status], "headers": headers, "content": {"application/problem+json": {"schema": {"$ref": "#/components/schemas/ProblemDetails"}}}}
+    return responses
+
+
+def success_headers(extra: dict | None = None) -> dict:
+    headers = {"X-Request-ID": {"description": "Request correlation UUID", "schema": {"type": "string", "format": "uuid"}}, "Cache-Control": {"description": "Response is not stored by caches", "schema": {"type": "string", "example": "no-store"}}}
+    headers.update(extra or {})
+    return headers
+
+
 def create_app(settings) -> FastAPI:
     database = SQLiteDatabase(settings.database_path)
     clock = lambda: int(time.time() * 1000)
@@ -82,6 +164,7 @@ def create_app(settings) -> FastAPI:
     tickets = TicketService(SQLiteTicketRepository(database), clock, credentials.new_id)
     password_jobs = asyncio.Semaphore(2)
     admission = Admission()
+    bearer_scheme = HTTPBearer(auto_error=False)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -124,23 +207,20 @@ def create_app(settings) -> FastAPI:
     app.state.ready = False
     app.state.identity = identity
 
+    def build_openapi() -> dict:
+        if app.openapi_schema is None:
+            schema = get_openapi(title="Ticket Desk API", version="1.0.0", routes=app.routes)
+            for path in schema["paths"].values():
+                for operation in path.values():
+                    operation.get("responses", {}).pop("422", None)
+            app.openapi_schema = schema
+        return app.openapi_schema
+
+    app.openapi = build_openapi
+
     def problem(request: Request, status: int, code: str, title: str, detail: str, errors: list | None = None, headers: dict | None = None) -> JSONResponse:
         request_id = getattr(request.state, "request_id", str(uuid4()))
-        payload = {"type": f"urn:ticket-desk:problem:{code.replace('_', '-')}", "title": title, "status": status, "detail": detail, "instance": f"/problems/{request_id}", "code": code, "request_id": request_id, "errors": errors or []}
-        response_headers = {"Cache-Control": "no-store"}
-        response_headers.update(headers or {})
-        return JSONResponse(payload, status_code=status, media_type="application/problem+json", headers=response_headers)
-
-    @app.middleware("http")
-    async def request_context(request: Request, call_next):
-        request.state.request_id = str(uuid4())
-        started = time.perf_counter()
-        response = await call_next(request)
-        route = request.scope.get("route")
-        logger.info("http_request", extra={"request_id": request.state.request_id, "route": route.path if route else "unmatched", "status": response.status_code, "duration_ms": round((time.perf_counter() - started) * 1000, 3)})
-        response.headers["X-Request-ID"] = request.state.request_id
-        response.headers["Cache-Control"] = "no-store"
-        return response
+        return problem_response(request_id, status, code, title, detail, errors, headers)
 
     @app.exception_handler(IdentityError)
     async def identity_error(request: Request, error: IdentityError):
@@ -205,18 +285,20 @@ def create_app(settings) -> FastAPI:
             return False
         return True
 
-    async def authenticate(request: Request):
+    async def authenticate(request: Request, credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme)):
         authorization = request.headers.get("authorization", "")
-        scheme, separator, token = authorization.partition(" ")
-        if not separator:
+        if not authorization:
             raise SessionMissing()
-        if scheme.lower() != "bearer" or len(token) != 43 or any(character not in "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-" for character in token):
+        if credentials is None:
+            raise SessionInvalid()
+        token = credentials.credentials
+        if len(token) != 43 or any(character not in "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-" for character in token):
             raise SessionInvalid()
         return await asyncio.to_thread(identity.authenticate, token)
 
     app.state.authenticate = authenticate
 
-    @app.post("/api/v1/auth/signup", status_code=202)
+    @app.post("/api/v1/auth/signup", status_code=202, response_class=Response, responses={**problem_responses(400, 408, 413, 415, 429, 500, 503), 202: {"description": "Empty response for each syntactically valid signup", "headers": success_headers()}})
     async def signup(body: CredentialsBody, request: Request) -> Response:
         canonical = identity.canonical_email(body.email)
         if not identity.valid_password(body.password):
@@ -228,7 +310,7 @@ def create_app(settings) -> FastAPI:
             return problem(request, 429, "rate_limited", "Too many requests", "Credential work is at capacity", headers={"Retry-After": "1"})
         return Response(status_code=202, headers={"Cache-Control": "no-store"})
 
-    @app.post("/api/v1/auth/signin")
+    @app.post("/api/v1/auth/signin", response_model=SignInResponse, responses={**problem_responses(400, 401, 408, 413, 415, 429, 500, 503), 200: {"model": SignInResponse, "headers": success_headers()}})
     async def signin(body: CredentialsBody, request: Request) -> JSONResponse:
         canonical = identity.canonical_email(body.email)
         if not admit(request, "signin", canonical):
@@ -247,12 +329,6 @@ def create_app(settings) -> FastAPI:
         if parsed != value:
             raise TicketInvalid()
         return parsed
-
-    def parse_idempotency_key(value: str) -> str:
-        try:
-            return str(UUID(value))
-        except ValueError as error:
-            raise TicketInvalid() from error
 
     def encode_time(value: int | None) -> str | None:
         if value is None:
@@ -287,13 +363,13 @@ def create_app(settings) -> FastAPI:
         query = urlencode({"limit": limit, "cursor": cursor_value})
         return {"Link": f"<{path}?{query}>; rel=\"next\""}
 
-    @app.post("/api/v1/tickets")
-    async def create_ticket(body: TicketBody, request: Request, idempotency_key: str = Header(alias="Idempotency-Key"), actor: Actor = Depends(authenticate)) -> JSONResponse:
-        key = parse_idempotency_key(idempotency_key)
+    @app.post("/api/v1/tickets", response_model=TicketResponse, responses={**problem_responses(400, 401, 403, 408, 409, 413, 415, 429, 500, 503), 200: {"model": TicketResponse, "description": "Existing ticket returned for a matching idempotency key", "headers": success_headers({"Location": {"schema": {"type": "string"}}})}, 201: {"model": TicketResponse, "headers": success_headers({"Location": {"schema": {"type": "string"}}})}})
+    async def create_ticket(body: TicketBody, request: Request, idempotency_key: UUID = Header(alias="Idempotency-Key"), actor: Actor = Depends(authenticate)) -> JSONResponse:
+        key = str(idempotency_key)
         ticket, replayed = await asyncio.to_thread(tickets.create_ticket, actor, key, body.title, body.description)
         return JSONResponse(ticket_json(ticket), status_code=200 if replayed else 201, headers={"Location": f"/api/v1/tickets/{ticket.id}"})
 
-    @app.get("/api/v1/tickets")
+    @app.get("/api/v1/tickets", response_model=TicketPageResponse, responses={**problem_responses(400, 401, 413, 429, 500, 503), 200: {"model": TicketPageResponse, "headers": success_headers({"Link": {"description": "Relative URL for the next page when present", "schema": {"type": "string"}}})}})
     async def list_tickets(request: Request, limit: int = Query(default=25, ge=1, le=100), cursor: str | None = Query(default=None), actor: Actor = Depends(authenticate)) -> JSONResponse:
         scope = cursor_scope(actor, "tickets")
         page = await asyncio.to_thread(tickets.ticket_page, actor, limit, parse_cursor(cursor, scope))
@@ -305,17 +381,17 @@ def create_app(settings) -> FastAPI:
             headers = page_headers(scope, last.created_at, last.id, "/api/v1/tickets", limit)
         return JSONResponse({"items": [ticket_json(ticket) for ticket in page.items], "next_cursor": next_cursor}, headers=headers)
 
-    @app.get("/api/v1/tickets/{ticket_id}")
+    @app.get("/api/v1/tickets/{ticket_id}", response_model=TicketResponse, responses={**problem_responses(400, 401, 404, 413, 429, 500, 503), 200: {"model": TicketResponse, "headers": success_headers()}})
     async def get_ticket(ticket_id: str, actor: Actor = Depends(authenticate)) -> JSONResponse:
         ticket = await asyncio.to_thread(tickets.ticket, actor, parse_ticket_id(ticket_id))
         return JSONResponse(ticket_json(ticket))
 
-    @app.post("/api/v1/tickets/{ticket_id}/comments")
-    async def create_comment(ticket_id: str, body: CommentBody, idempotency_key: str = Header(alias="Idempotency-Key"), actor: Actor = Depends(authenticate)) -> JSONResponse:
-        comment, replayed = await asyncio.to_thread(tickets.create_comment, actor, parse_ticket_id(ticket_id), parse_idempotency_key(idempotency_key), body.body)
+    @app.post("/api/v1/tickets/{ticket_id}/comments", response_model=CommentResponse, responses={**problem_responses(400, 401, 403, 404, 408, 409, 413, 415, 429, 500, 503), 200: {"model": CommentResponse, "description": "Existing comment returned for a matching idempotency key", "headers": success_headers()}, 201: {"model": CommentResponse, "headers": success_headers()}})
+    async def create_comment(ticket_id: str, body: CommentBody, idempotency_key: UUID = Header(alias="Idempotency-Key"), actor: Actor = Depends(authenticate)) -> JSONResponse:
+        comment, replayed = await asyncio.to_thread(tickets.create_comment, actor, parse_ticket_id(ticket_id), str(idempotency_key), body.body)
         return JSONResponse(comment_json(comment), status_code=200 if replayed else 201)
 
-    @app.get("/api/v1/tickets/{ticket_id}/comments")
+    @app.get("/api/v1/tickets/{ticket_id}/comments", response_model=CommentPageResponse, responses={**problem_responses(400, 401, 404, 413, 429, 500, 503), 200: {"model": CommentPageResponse, "headers": success_headers({"Link": {"description": "Relative URL for the next page when present", "schema": {"type": "string"}}})}})
     async def list_comments(ticket_id: str, limit: int = Query(default=25, ge=1, le=100), cursor: str | None = Query(default=None), actor: Actor = Depends(authenticate)) -> JSONResponse:
         parsed_id = parse_ticket_id(ticket_id)
         scope = cursor_scope(actor, "comments", parsed_id)
@@ -328,27 +404,27 @@ def create_app(settings) -> FastAPI:
             headers = page_headers(scope, last.created_at, last.id, f"/api/v1/tickets/{parsed_id}/comments", limit)
         return JSONResponse({"items": [comment_json(comment) for comment in page.items], "next_cursor": next_cursor}, headers=headers)
 
-    @app.post("/api/v1/tickets/{ticket_id}/take")
+    @app.post("/api/v1/tickets/{ticket_id}/take", response_model=TicketResponse, responses={**problem_responses(400, 401, 403, 404, 409, 413, 429, 500, 503), 200: {"model": TicketResponse, "headers": success_headers()}})
     async def take_ticket(ticket_id: str, actor: Actor = Depends(authenticate)) -> JSONResponse:
         ticket = await asyncio.to_thread(tickets.transition, actor, parse_ticket_id(ticket_id), TicketAction.TAKE)
         return JSONResponse(ticket_json(ticket))
 
-    @app.post("/api/v1/tickets/{ticket_id}/resolve")
+    @app.post("/api/v1/tickets/{ticket_id}/resolve", response_model=TicketResponse, responses={**problem_responses(400, 401, 403, 404, 409, 413, 429, 500, 503), 200: {"model": TicketResponse, "headers": success_headers()}})
     async def resolve_ticket(ticket_id: str, actor: Actor = Depends(authenticate)) -> JSONResponse:
         ticket = await asyncio.to_thread(tickets.transition, actor, parse_ticket_id(ticket_id), TicketAction.RESOLVE)
         return JSONResponse(ticket_json(ticket))
 
-    @app.post("/api/v1/tickets/{ticket_id}/reopen")
+    @app.post("/api/v1/tickets/{ticket_id}/reopen", response_model=TicketResponse, responses={**problem_responses(400, 401, 403, 404, 409, 413, 429, 500, 503), 200: {"model": TicketResponse, "headers": success_headers()}})
     async def reopen_ticket(ticket_id: str, actor: Actor = Depends(authenticate)) -> JSONResponse:
         ticket = await asyncio.to_thread(tickets.transition, actor, parse_ticket_id(ticket_id), TicketAction.REOPEN)
         return JSONResponse(ticket_json(ticket))
 
-    @app.get("/health/live")
+    @app.get("/health/live", response_model=HealthResponse, responses={**problem_responses(429), 200: {"model": HealthResponse, "headers": success_headers()}})
     async def live() -> dict[str, str]:
         return {"status": "live"}
 
-    @app.get("/health/ready")
-    async def ready() -> JSONResponse:
+    @app.get("/health/ready", response_model=HealthResponse, responses={**problem_responses(429, 503), 200: {"model": HealthResponse, "headers": success_headers()}})
+    async def ready(request: Request) -> JSONResponse:
         try:
             available = await asyncio.to_thread(database.ready)
         except DatabaseUnavailable:
@@ -358,8 +434,8 @@ def create_app(settings) -> FastAPI:
             logger.error("readiness_failed", extra={"failure_type": "DatabaseFailure"})
             available = False
         if not available:
-            return JSONResponse({"status": "unavailable"}, status_code=503)
+            return problem(request, 503, "storage_unavailable", "Service unavailable", "The account store is temporarily unavailable", headers={"Retry-After": "1"})
         return JSONResponse({"status": "ready"})
 
-    return app
+    return RequestBoundaryMiddleware(app, logger, max_in_flight=32)
 
