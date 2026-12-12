@@ -6,19 +6,26 @@ from collections import defaultdict, deque
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from uuid import uuid4
+from urllib.parse import urlencode
+from uuid import UUID, uuid4
 
-from fastapi import Depends, FastAPI, Request
+from fastapi import Depends, FastAPI, Header, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, StrictStr
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from ticket_desk.infrastructure.credentials.argon2_credentials import Argon2Credentials
 from ticket_desk.infrastructure.database.sqlite_database import DatabaseFailure, DatabaseUnavailable, SQLiteDatabase
 from ticket_desk.repositories.identity.identity_repository import IdentityRepository
 from ticket_desk.services.identity.errors import IdentityError, InvalidCredentials, InvalidInput, SessionInvalid, SessionMissing
+from ticket_desk.repositories.tickets.sqlite_ticket_repository import SQLiteTicketRepository
 from ticket_desk.services.identity.service import IdentityService
+from ticket_desk.services.identity.models import Actor
+from ticket_desk.services.tickets.errors import TicketError, TicketInvalid
+from ticket_desk.services.tickets.models import Comment, Ticket
+from ticket_desk.services.tickets.service import TicketService
+from ticket_desk.server.rest.pagination import decode_cursor, encode_cursor
 
 
 logger = logging.getLogger("ticket_desk.access")
@@ -30,8 +37,19 @@ EMAIL_LIMIT = 10
 
 class CredentialsBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    email: str
-    password: str
+    email: StrictStr
+    password: StrictStr
+
+
+class TicketBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    title: StrictStr
+    description: StrictStr
+
+
+class CommentBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    body: StrictStr
 
 
 class Admission:
@@ -57,7 +75,10 @@ class Admission:
 
 def create_app(settings) -> FastAPI:
     database = SQLiteDatabase(settings.database_path)
-    identity = IdentityService(IdentityRepository(database), Argon2Credentials(), lambda: int(time.time() * 1000))
+    clock = lambda: int(time.time() * 1000)
+    credentials = Argon2Credentials()
+    identity = IdentityService(IdentityRepository(database), credentials, clock)
+    tickets = TicketService(SQLiteTicketRepository(database), clock, credentials.new_id)
     password_jobs = asyncio.Semaphore(2)
     admission = Admission()
 
@@ -101,6 +122,12 @@ def create_app(settings) -> FastAPI:
         mappings = {"invalid_credentials": (401, "Invalid credentials", "Email or password is incorrect", {"WWW-Authenticate": "Bearer"}), "authorization_invalid": (401, "Authorization invalid", "The bearer token is invalid or expired", {"WWW-Authenticate": "Bearer"}), "authorization_required": (401, "Authorization required", "A bearer token is required", {"WWW-Authenticate": "Bearer"}), "request_invalid": (400, "Request invalid", "The request is invalid", {}), "account_unavailable": (503, "Service unavailable", "The account store is unavailable", {"Retry-After": "1"})}
         status, title, detail, headers = mappings.get(error.code, (400, "Request invalid", "The request is invalid", {}))
         return problem(request, status, error.code, title, detail, headers=headers)
+
+    @app.exception_handler(TicketError)
+    async def ticket_error(request: Request, error: TicketError):
+        mappings = {"ticket_not_found": (404, "Ticket not found", "The requested ticket was not found"), "request_invalid": (400, "Request invalid", "The request is invalid"), "permission_required": (403, "Permission required", "This action is not permitted"), "idempotency_conflict": (409, "Idempotency conflict", "The idempotency key was already used with different input"), "ticket_closed": (409, "Ticket closed", "A closed ticket cannot be changed")}
+        status, title, detail = mappings.get(error.code, (400, "Request invalid", "The request is invalid"))
+        return problem(request, status, error.code, title, detail)
 
     @app.exception_handler(RequestValidationError)
     async def invalid_request(request: Request, error: RequestValidationError):
@@ -186,6 +213,95 @@ def create_app(settings) -> FastAPI:
             return problem(request, 429, "rate_limited", "Too many requests", "Credential work is at capacity", headers={"Retry-After": "1"})
         result["expires_at"] = datetime.fromtimestamp(result["expires_at"] / 1000, timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
         return JSONResponse(result, headers={"Cache-Control": "no-store"})
+
+    def parse_ticket_id(value: str) -> str:
+        try:
+            parsed = str(UUID(value))
+        except ValueError as error:
+            raise TicketInvalid() from error
+        if parsed != value:
+            raise TicketInvalid()
+        return parsed
+
+    def parse_idempotency_key(value: str) -> str:
+        try:
+            return str(UUID(value))
+        except ValueError as error:
+            raise TicketInvalid() from error
+
+    def encode_time(value: int | None) -> str | None:
+        if value is None:
+            return None
+        seconds, milliseconds = divmod(value, 1000)
+        instant = datetime.fromtimestamp(seconds, timezone.utc).replace(microsecond=milliseconds * 1000)
+        return instant.isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+    def ticket_json(ticket: Ticket) -> dict:
+        return {"id": ticket.id, "owner_id": ticket.owner_id, "assignee_id": ticket.assignee_id, "title": ticket.title, "description": ticket.description, "status": ticket.status, "created_at": encode_time(ticket.created_at), "updated_at": encode_time(ticket.updated_at), "resolved_at": encode_time(ticket.resolved_at), "closed_at": encode_time(ticket.closed_at)}
+
+    def comment_json(comment: Comment) -> dict:
+        return {"id": comment.id, "ticket_id": comment.ticket_id, "author_id": comment.author_id, "body": comment.body, "created_at": encode_time(comment.created_at)}
+
+    def cursor_scope(actor: Actor, collection: str, ticket_id: str | None = None) -> str:
+        owner_id = tickets.owner_scope(actor)
+        audience = owner_id if owner_id is not None else "all"
+        suffix = f":{ticket_id}" if ticket_id is not None else ""
+        return f"{collection}:{audience}{suffix}"
+
+    def parse_cursor(value: str | None, scope: str) -> tuple[int, str] | None:
+        if value is None:
+            return None
+        try:
+            cursor = decode_cursor(value, scope)
+        except ValueError as error:
+            raise TicketInvalid() from error
+        return cursor.timestamp, cursor.identifier
+
+    def page_headers(scope: str, timestamp: int, identifier: str, path: str, limit: int) -> dict[str, str]:
+        cursor_value = encode_cursor(scope, timestamp, identifier)
+        query = urlencode({"limit": limit, "cursor": cursor_value})
+        return {"Link": f"<{path}?{query}>; rel=\"next\""}
+
+    @app.post("/api/v1/tickets")
+    async def create_ticket(body: TicketBody, request: Request, idempotency_key: str = Header(alias="Idempotency-Key"), actor: Actor = Depends(authenticate)) -> JSONResponse:
+        key = parse_idempotency_key(idempotency_key)
+        ticket, replayed = await asyncio.to_thread(tickets.create_ticket, actor, key, body.title, body.description)
+        return JSONResponse(ticket_json(ticket), status_code=200 if replayed else 201, headers={"Location": f"/api/v1/tickets/{ticket.id}"})
+
+    @app.get("/api/v1/tickets")
+    async def list_tickets(request: Request, limit: int = Query(default=25, ge=1, le=100), cursor: str | None = Query(default=None), actor: Actor = Depends(authenticate)) -> JSONResponse:
+        scope = cursor_scope(actor, "tickets")
+        page = await asyncio.to_thread(tickets.ticket_page, actor, limit, parse_cursor(cursor, scope))
+        headers = {}
+        next_cursor = None
+        if page.has_more:
+            last = page.items[-1]
+            next_cursor = encode_cursor(scope, last.created_at, last.id)
+            headers = page_headers(scope, last.created_at, last.id, "/api/v1/tickets", limit)
+        return JSONResponse({"items": [ticket_json(ticket) for ticket in page.items], "next_cursor": next_cursor}, headers=headers)
+
+    @app.get("/api/v1/tickets/{ticket_id}")
+    async def get_ticket(ticket_id: str, actor: Actor = Depends(authenticate)) -> JSONResponse:
+        ticket = await asyncio.to_thread(tickets.ticket, actor, parse_ticket_id(ticket_id))
+        return JSONResponse(ticket_json(ticket))
+
+    @app.post("/api/v1/tickets/{ticket_id}/comments")
+    async def create_comment(ticket_id: str, body: CommentBody, idempotency_key: str = Header(alias="Idempotency-Key"), actor: Actor = Depends(authenticate)) -> JSONResponse:
+        comment, replayed = await asyncio.to_thread(tickets.create_comment, actor, parse_ticket_id(ticket_id), parse_idempotency_key(idempotency_key), body.body)
+        return JSONResponse(comment_json(comment), status_code=200 if replayed else 201)
+
+    @app.get("/api/v1/tickets/{ticket_id}/comments")
+    async def list_comments(ticket_id: str, limit: int = Query(default=25, ge=1, le=100), cursor: str | None = Query(default=None), actor: Actor = Depends(authenticate)) -> JSONResponse:
+        parsed_id = parse_ticket_id(ticket_id)
+        scope = cursor_scope(actor, "comments", parsed_id)
+        page = await asyncio.to_thread(tickets.comment_page, actor, parsed_id, limit, parse_cursor(cursor, scope))
+        headers = {}
+        next_cursor = None
+        if page.has_more:
+            last = page.items[-1]
+            next_cursor = encode_cursor(scope, last.created_at, last.id)
+            headers = page_headers(scope, last.created_at, last.id, f"/api/v1/tickets/{parsed_id}/comments", limit)
+        return JSONResponse({"items": [comment_json(comment) for comment in page.items], "next_cursor": next_cursor}, headers=headers)
 
     @app.get("/health/live")
     async def live() -> dict[str, str]:
