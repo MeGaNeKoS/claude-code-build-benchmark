@@ -32,6 +32,7 @@ export function writeProblem(response: ServerResponse, problem: HttpProblem, req
   response.statusCode = problem.status
   response.setHeader("Content-Type", "application/problem+json; charset=utf-8")
   if (problem.status === 401) response.setHeader("WWW-Authenticate", "Bearer")
+  if (problem.status === 429) response.setHeader("Retry-After", "60")
   if (allow) response.setHeader("Allow", allow)
   response.end(JSON.stringify(body))
 }
