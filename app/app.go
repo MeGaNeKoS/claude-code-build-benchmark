@@ -5,6 +5,8 @@ import (
 	"errors"
 	"room-booking/infrastructure/config"
 	"room-booking/infrastructure/database"
+	"room-booking/server/rest"
+	"time"
 )
 
 func Run(args []string) (err error) {
@@ -24,5 +26,9 @@ func Run(args []string) (err error) {
 	if len(args) > 0 {
 		return errors.New("usage: room-booking [rollback]")
 	}
-	return pools.Initialize(ctx, settings.Zone.String())
+	if err := pools.Initialize(ctx, settings.Zone.String()); err != nil {
+		return err
+	}
+	api := rest.New(pools.Ready, time.Now)
+	return serve(settings.Addr, api)
 }
