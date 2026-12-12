@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
-	"errors"
 	"io"
 	"time"
 )
@@ -14,9 +13,9 @@ const (
 	sessionDuration = 24 * time.Hour
 )
 
-var (
-	ErrCredentials = errors.New("Incorrect email or password.")
-	ErrSession     = errors.New("Provide a valid bearer token.")
+const (
+	ErrCredentials Refusal = "invalid_credentials"
+	ErrSession     Refusal = "invalid_session"
 )
 
 type Digest [sha256.Size]byte

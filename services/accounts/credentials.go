@@ -5,7 +5,6 @@ import (
 	"crypto/pbkdf2"
 	"crypto/sha256"
 	"crypto/subtle"
-	"errors"
 	"io"
 	"net/mail"
 	"strings"
@@ -21,9 +20,9 @@ const (
 	iterations  = 600000
 )
 
-var (
-	ErrEmail    = errors.New("Provide an ASCII email address with a domain, up to 254 bytes.")
-	ErrPassword = errors.New("Password must contain 12 to 128 characters.")
+const (
+	ErrEmail    Refusal = "invalid_email"
+	ErrPassword Refusal = "invalid_password"
 )
 
 type Hash struct {

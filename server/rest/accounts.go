@@ -29,17 +29,21 @@ func (s *Server) Accounts(service *accounts.Service) {
 }
 
 func accountFailure(err error) error {
-	switch {
-	case errors.Is(err, accounts.ErrCredentials):
-		return refusal(401, "invalid_credentials", err.Error())
-	case errors.Is(err, accounts.ErrSession):
-		return refusal(401, "invalid_session", err.Error())
-	case errors.Is(err, accounts.ErrEmail):
-		return invalid("email", "invalid_email", err.Error())
-	case errors.Is(err, accounts.ErrPassword):
-		return invalid("password", "invalid_password", err.Error())
-	case errors.Is(err, accounts.ErrEmailTaken):
-		return refusal(409, "email_taken", err.Error())
+	code, ok := errors.AsType[accounts.Refusal](err)
+	if !ok {
+		return err
+	}
+	switch code {
+	case accounts.ErrCredentials:
+		return refusal(401, string(code), "Incorrect email or password.")
+	case accounts.ErrSession:
+		return refusal(401, string(code), "Provide a valid bearer token.")
+	case accounts.ErrEmail:
+		return invalid("email", string(code), "Provide an ASCII email address with a domain, up to 254 bytes.")
+	case accounts.ErrPassword:
+		return invalid("password", string(code), "Password must contain 12 to 128 characters.")
+	case accounts.ErrEmailTaken:
+		return refusal(409, string(code), "Email is already registered.")
 	default:
 		return err
 	}

@@ -47,7 +47,11 @@ func New(store Store, now func() time.Time, random io.Reader) *Service {
 	return &Service{store: store, now: now, random: random, hashing: make(chan struct{}, runtime.GOMAXPROCS(0))}
 }
 
-var ErrEmailTaken = errors.New("Email is already registered.")
+type Refusal string
+
+func (r Refusal) Error() string { return string(r) }
+
+const ErrEmailTaken Refusal = "email_taken"
 
 func (s *Service) Bootstrap(ctx context.Context, email, password string) error {
 	address, err := validate(email, password)
