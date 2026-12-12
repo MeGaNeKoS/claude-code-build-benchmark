@@ -14,6 +14,9 @@ var (
 	ErrBookingAlreadyCancelled = errors.New("booking is already cancelled")
 	ErrBookingOwnerRequired    = errors.New("booking owner required")
 	ErrBookingUnchanged        = errors.New("booking slot is unchanged")
+	ErrWaitlistOwnerRequired   = errors.New("waitlist entry owner required")
+	ErrWaitlistAlreadyJoined   = errors.New("slot waitlist already joined")
+	ErrSlotHasSpace            = errors.New("slot has available seats")
 )
 
 type RoomConflict struct {

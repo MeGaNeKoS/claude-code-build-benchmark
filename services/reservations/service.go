@@ -11,6 +11,7 @@ type Store interface {
 	Rooms(context.Context, *RoomID) ([]Room, error)
 	DaySnapshot(context.Context, DayWindow) (DaySnapshot, error)
 	OwnBookings(context.Context, accounts.ID) ([]Booking, error)
+	OwnWaitlist(context.Context, accounts.ID, time.Time) ([]WaitEntry, error)
 	Write(context.Context, func(Writer) error) error
 }
 
@@ -26,6 +27,14 @@ type Writer interface {
 	Booking(BookingID) (Booking, error)
 	CancelBooking(BookingID, time.Time) error
 	MoveBooking(BookingID, SlotRequest) error
+	DiscardExpiredWaitlist(time.Time) error
+	AddWaitEntry(WaitEntry) (WaitlistID, error)
+	WaitEntry(WaitlistID) (WaitEntry, error)
+	RemoveWaitEntry(WaitlistID) error
+	SlotWaitlist(SlotRequest) ([]WaitEntry, error)
+	WaitingStarts(RoomID) ([]time.Time, error)
+	RemoveSlotWaitlist(SlotRequest) error
+	RemoveRoomWaitlist(RoomID) error
 }
 
 type Service struct {

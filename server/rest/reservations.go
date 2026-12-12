@@ -24,6 +24,8 @@ func reservationProblem(err error) error {
 		return &problem{category: permissionRequired, detail: "This operation requires the admin role."}
 	case errors.Is(err, reservations.ErrBookingOwnerRequired):
 		return &problem{category: permissionRequired, detail: "This operation requires the booking owner."}
+	case errors.Is(err, reservations.ErrWaitlistOwnerRequired):
+		return &problem{category: permissionRequired, detail: "This operation requires the waitlist entry owner."}
 	case errors.Is(err, reservations.ErrNotFound):
 		return &problem{category: notFound, detail: "Select an existing room or resource."}
 	case errors.Is(err, reservations.ErrRoomNameInUse):
@@ -40,6 +42,10 @@ func reservationProblem(err error) error {
 		return &problem{category: bookingAlreadyCancelled, detail: "Choose a confirmed booking."}
 	case errors.Is(err, reservations.ErrBookingUnchanged):
 		return &problem{category: bookingUnchanged, detail: "Choose a different room or start."}
+	case errors.Is(err, reservations.ErrWaitlistAlreadyJoined):
+		return &problem{category: waitlistAlreadyJoined, detail: "View your existing waitlist entry."}
+	case errors.Is(err, reservations.ErrSlotHasSpace):
+		return &problem{category: slotHasSpace, detail: "Book the slot directly while it has space."}
 	case errors.As(err, &conflict):
 		return roomConflictProblem(conflict)
 	case errors.Is(err, reservations.ErrStorageUnavailable):

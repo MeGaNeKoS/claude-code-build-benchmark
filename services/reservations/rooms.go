@@ -44,13 +44,17 @@ func (s *Service) EditRoom(ctx context.Context, actor accounts.Actor, replacemen
 	}
 	err := s.store.Write(ctx, func(writer Writer) error {
 		now := s.now()
-		if _, err := writer.ActiveRoom(replacement.ID); err != nil {
+		original, err := writer.ActiveRoom(replacement.ID)
+		if err != nil {
 			return err
 		}
 		if err := s.checkFutureBookings(writer, replacement.ID, now, &replacement.RoomSpec); err != nil {
 			return err
 		}
-		return writer.ReplaceRoom(replacement)
+		if err := writer.ReplaceRoom(replacement); err != nil {
+			return err
+		}
+		return s.reconcileRoomWaitlist(writer, replacement, replacement.Capacity > original.Capacity, now)
 	})
 	if err != nil {
 		return Room{}, err
@@ -70,7 +74,10 @@ func (s *Service) DeleteRoom(ctx context.Context, actor accounts.Actor, id RoomI
 		if err := s.checkFutureBookings(writer, id, now, nil); err != nil {
 			return err
 		}
-		return writer.DeleteRoom(id, now)
+		if err := writer.DeleteRoom(id, now); err != nil {
+			return err
+		}
+		return writer.RemoveRoomWaitlist(id)
 	})
 }
 

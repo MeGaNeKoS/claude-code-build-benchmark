@@ -28,6 +28,9 @@ func (s *Service) Reschedule(ctx context.Context, actor accounts.Actor, id Booki
 		if err := writer.MoveBooking(id, target); err != nil {
 			return err
 		}
+		if err := s.releaseSlot(writer, release{slot: SlotRequest{RoomID: booking.RoomID, Start: booking.Start}, now: now}); err != nil {
+			return err
+		}
 		moved = booking
 		moved.RoomID = target.RoomID
 		moved.Slot = Slot{Start: target.Start, End: target.Start.Add(time.Hour)}

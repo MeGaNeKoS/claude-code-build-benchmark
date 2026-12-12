@@ -99,7 +99,10 @@ func (s *Service) CancelBooking(ctx context.Context, actor accounts.Actor, id Bo
 		if err != nil {
 			return err
 		}
-		return writer.CancelBooking(booking.ID, now)
+		if err := writer.CancelBooking(booking.ID, now); err != nil {
+			return err
+		}
+		return s.releaseSlot(writer, release{slot: SlotRequest{RoomID: booking.RoomID, Start: booking.Start}, now: now})
 	})
 }
 

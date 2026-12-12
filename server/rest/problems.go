@@ -16,6 +16,8 @@ type problemCategory struct {
 }
 
 var (
+	waitlistAlreadyJoined     = problemCategory{"waitlist_already_joined", "Waitlist already joined", http.StatusConflict}
+	slotHasSpace              = problemCategory{"slot_has_space", "Slot has space", http.StatusConflict}
 	requestInvalid            = problemCategory{"request_invalid", "Invalid request", http.StatusBadRequest}
 	invalidCredentials        = problemCategory{"invalid_credentials", "Invalid credentials", http.StatusUnauthorized}
 	authorizationRequired     = problemCategory{"authorization_required", "Authorization required", http.StatusUnauthorized}
