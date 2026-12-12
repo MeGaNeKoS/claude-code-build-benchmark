@@ -1,4 +1,6 @@
 import { DatabaseSync } from "node:sqlite"
+import { isSQLiteBusyError } from "../../infrastructure/sqlite/errors.js"
+import { AccountError } from "../../services/accounts/errors.js"
 import type { Account, AccountRole, Actor } from "../../services/accounts/model.js"
 import type { AccountRepository, AuthQuota } from "../../services/accounts/ports.js"
 
@@ -8,6 +10,10 @@ const EMAIL_ATTEMPT_LIMIT = 10
 
 export function createAccountsRepository(database: DatabaseSync): AccountRepository {
   function consumeAuthQuota(quota: AuthQuota): boolean {
+    return withAccountStorage(() => consumeQuota(quota))
+  }
+
+  function consumeQuota(quota: AuthQuota): boolean {
     const windowStart = Math.floor(quota.now / AUTH_WINDOW_MS) * AUTH_WINDOW_MS
     database.exec("BEGIN IMMEDIATE")
     try {
@@ -28,21 +34,29 @@ export function createAccountsRepository(database: DatabaseSync): AccountReposit
   }
 
   function createCustomer(account: Account, reservedEmail: string): void {
-    database.prepare("INSERT INTO accounts(id, email, password_digest, role, created_at) SELECT ?, ?, ?, 'customer', ? WHERE ? <> ? ON CONFLICT(email) DO NOTHING")
-      .run(account.id, account.email, account.passwordDigest, account.createdAt, account.email, reservedEmail)
+    withAccountStorage(() => database.prepare("INSERT INTO accounts(id, email, password_digest, role, created_at) SELECT ?, ?, ?, 'customer', ? WHERE ? <> ? ON CONFLICT(email) DO NOTHING")
+      .run(account.id, account.email, account.passwordDigest, account.createdAt, account.email, reservedEmail))
   }
 
   function findByEmail(email: string): Account | null {
-    const row = database.prepare("SELECT id, email, password_digest, role, created_at FROM accounts WHERE email = ?").get(email)
-    return row === undefined ? null : decodeAccount(row)
+    return withAccountStorage(() => {
+      const row = database.prepare("SELECT id, email, password_digest, role, created_at FROM accounts WHERE email = ?").get(email)
+      return row === undefined ? null : decodeAccount(row)
+    })
   }
 
   function findAgent(): Account | null {
-    const row = database.prepare("SELECT id, email, password_digest, role, created_at FROM accounts WHERE role = 'agent'").get()
-    return row === undefined ? null : decodeAccount(row)
+    return withAccountStorage(() => {
+      const row = database.prepare("SELECT id, email, password_digest, role, created_at FROM accounts WHERE role = 'agent'").get()
+      return row === undefined ? null : decodeAccount(row)
+    })
   }
 
   function saveAgent(account: Account, passwordUnchanged: boolean): void {
+    withAccountStorage(() => saveAgentTransaction(account, passwordUnchanged))
+  }
+
+  function saveAgentTransaction(account: Account, passwordUnchanged: boolean): void {
     database.exec("BEGIN IMMEDIATE")
     try {
       const storedAgent = database.prepare("SELECT id, email FROM accounts WHERE role = 'agent'").get()
@@ -64,21 +78,27 @@ export function createAccountsRepository(database: DatabaseSync): AccountReposit
   }
 
   function createSession(sessionId: string, accountId: string, tokenDigest: string, expiresAt: number, createdAt: number): void {
-    database.prepare("INSERT INTO sessions(id, account_id, token_digest, expires_at, created_at) VALUES (?, ?, ?, ?, ?)")
-      .run(sessionId, accountId, tokenDigest, expiresAt, createdAt)
+    withAccountStorage(() => database.prepare("INSERT INTO sessions(id, account_id, token_digest, expires_at, created_at) VALUES (?, ?, ?, ?, ?)")
+      .run(sessionId, accountId, tokenDigest, expiresAt, createdAt))
   }
 
   function findSession(tokenDigest: string, now: number): Actor | null {
-    const row = database.prepare("SELECT accounts.id, accounts.role FROM sessions JOIN accounts ON accounts.id = sessions.account_id WHERE sessions.token_digest = ? AND sessions.expires_at > ?")
-      .get(tokenDigest, now)
-    return row === undefined ? null : { accountId: readString(row, "id"), role: decodeRole(readString(row, "role")) }
+    return withAccountStorage(() => {
+      const row = database.prepare("SELECT accounts.id, accounts.role FROM sessions JOIN accounts ON accounts.id = sessions.account_id WHERE sessions.token_digest = ? AND sessions.expires_at > ?")
+        .get(tokenDigest, now)
+      return row === undefined ? null : { accountId: readString(row, "id"), role: decodeRole(readString(row, "role")) }
+    })
   }
 
   function revokeSession(tokenDigest: string): void {
-    database.prepare("DELETE FROM sessions WHERE token_digest = ?").run(tokenDigest)
+    withAccountStorage(() => database.prepare("DELETE FROM sessions WHERE token_digest = ?").run(tokenDigest))
   }
 
   function pruneExpired(now: number, batchSize: number): { sessions: number; quotas: number } {
+    return withAccountStorage(() => pruneAccountRecords(now, batchSize))
+  }
+
+  function pruneAccountRecords(now: number, batchSize: number): { sessions: number; quotas: number } {
     const expiredWindowBefore = Math.floor(now / AUTH_WINDOW_MS) * AUTH_WINDOW_MS
     const sessions = database.prepare("DELETE FROM sessions WHERE id IN (SELECT id FROM sessions WHERE expires_at <= ? LIMIT ?)").run(now, batchSize).changes
     const quotas = database.prepare("DELETE FROM auth_rate_limits WHERE (scope, subject, window_start) IN (SELECT scope, subject, window_start FROM auth_rate_limits WHERE window_start < ? LIMIT ?)").run(expiredWindowBefore, batchSize).changes
@@ -128,4 +148,13 @@ function readField(row: unknown, key: string): unknown {
 function decodeRole(role: string): AccountRole {
   if (role !== "customer" && role !== "agent") throw new Error("stored account role is invalid")
   return role
+}
+
+function withAccountStorage<Result>(operation: () => Result): Result {
+  try {
+    return operation()
+  } catch (error) {
+    if (isSQLiteBusyError(error)) throw new AccountError("storage_unavailable", "account storage is temporarily unavailable")
+    throw error
+  }
 }

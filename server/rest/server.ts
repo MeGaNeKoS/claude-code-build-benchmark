@@ -10,21 +10,24 @@ import type { Logger } from "../../pkg/logging/logger.js"
 import { HttpProblem, writeProblem } from "./problems.js"
 
 const HEADER_TIMEOUT_MS = 5000
+const HEADER_CHECK_INTERVAL_MS = 1000
 const REQUEST_TIMEOUT_MS = 15000
 const KEEP_ALIVE_TIMEOUT_MS = 5000
 const SOCKET_TIMEOUT_MS = 15000
 const JSON_BODY_LIMIT_BYTES = 32768
 
-export function createRestServer(logger: Logger, accounts: AccountService, tickets: TicketService): Server {
-  const server = createServer({ maxHeaderSize: 8192 }, (request, response) => void dispatchRequest(request, response, logger, accounts, tickets))
+export function createRestServer(logger: Logger, accounts: AccountService, tickets: TicketService, isReady: () => boolean): Server {
+  const server = createServer({ maxHeaderSize: 8192, connectionsCheckingInterval: HEADER_CHECK_INTERVAL_MS }, (request, response) => void dispatchRequest(request, response, logger, accounts, tickets, isReady))
   server.headersTimeout = HEADER_TIMEOUT_MS
   server.requestTimeout = REQUEST_TIMEOUT_MS
   server.keepAliveTimeout = KEEP_ALIVE_TIMEOUT_MS
   server.timeout = SOCKET_TIMEOUT_MS
+  server.setTimeout(SOCKET_TIMEOUT_MS, (socket) => socket.destroy())
+  server.on("clientError", (_error, socket) => socket.destroy())
   return server
 }
 
-async function dispatchRequest(request: IncomingMessage, response: ServerResponse, logger: Logger, accounts: AccountService, tickets: TicketService): Promise<void> {
+async function dispatchRequest(request: IncomingMessage, response: ServerResponse, logger: Logger, accounts: AccountService, tickets: TicketService, isReady: () => boolean): Promise<void> {
   const requestId = randomUUID()
   const startedAt = Date.now()
   const requestedPath = request.url?.split("?", 1)[0] ?? ""
@@ -36,6 +39,7 @@ async function dispatchRequest(request: IncomingMessage, response: ServerRespons
   try {
     if (requestedPath === "/health/live" || requestedPath === "/health/ready") {
       if (request.method !== "GET") throw new HttpProblem(405, "method_not_allowed", "Method not allowed", "method is not allowed")
+      if (requestedPath === "/health/ready" && !isReady()) throw new HttpProblem(503, "storage_unavailable", "Storage unavailable", "service is not ready")
       writeJson(response, 200, { status: requestedPath.endsWith("live") ? "live" : "ready" })
       finish(200)
       return
@@ -70,11 +74,29 @@ async function dispatchRequest(request: IncomingMessage, response: ServerRespons
     }
     throw new HttpProblem(404, "not_found", "Not found", "route was not found")
   } catch (error) {
+    if (response.destroyed) {
+      finish(response.statusCode)
+      return
+    }
+    if (response.headersSent) {
+      response.destroy()
+      finish(response.statusCode)
+      return
+    }
     const problem = mapProblem(error)
     if (problem.status === 500) logger.error("http_internal_error", { request_id: requestId, cause: error instanceof Error ? error.name : "unknown" })
+    if (problem.closeConnection || !request.complete) closeIncompleteRequest(request, response, requestId, logger)
     writeProblem(response, problem, requestId, problem.status === 405 ? allowedMethods(requestedPath) : undefined)
     finish(problem.status)
   }
+}
+
+function closeIncompleteRequest(request: IncomingMessage, response: ServerResponse, requestId: string, logger: Logger): void {
+  response.shouldKeepAlive = false
+  response.setHeader("Connection", "close")
+  request.pause()
+  request.once("error", (error) => logger.error("http_transport_error", { request_id: requestId, cause: error.name }))
+  response.once("finish", () => request.destroy())
 }
 
 function allowedMethods(path: string): string {
@@ -100,6 +122,7 @@ function mapProblem(error: unknown): HttpProblem {
     if (error.code === "request_invalid") return new HttpProblem(400, error.code, "Request invalid", error.message)
     if (error.code === "invalid_credentials" || error.code === "authorization_required") return new HttpProblem(401, error.code, "Unauthorized", error.message)
     if (error.code === "rate_limited") return new HttpProblem(429, error.code, "Too many requests", error.message)
+    if (error.code === "storage_unavailable") return new HttpProblem(503, error.code, "Storage unavailable", error.message)
   }
   if (error instanceof TicketError) {
     if (error.code === "request_invalid") return new HttpProblem(400, error.code, "Request invalid", error.message, error.field ? [{ field: error.field, message: error.message }] : [])
@@ -242,21 +265,75 @@ function trustedProxyIp(request: IncomingMessage): string {
 }
 
 async function readJsonBody(request: IncomingMessage): Promise<unknown> {
-  if (request.headers["content-type"]?.split(";", 1)[0]?.trim().toLowerCase() !== "application/json") throw new HttpProblem(415, "unsupported_media_type", "Unsupported media type", "content type must be application/json")
-  if (request.headers["content-encoding"] && request.headers["content-encoding"].toLowerCase() !== "identity") throw new HttpProblem(415, "unsupported_media_type", "Unsupported media type", "content encoding must be identity")
-  const chunks: Buffer[] = []
-  let size = 0
-  for await (const chunk of request) {
-    const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
-    size += bytes.length
-    if (size > JSON_BODY_LIMIT_BYTES) throw new HttpProblem(413, "request_too_large", "Request too large", "request body exceeds the size limit")
-    chunks.push(bytes)
+  const declaredLength = request.headers["content-length"]
+  if (declaredLength !== undefined && (!/^\d+$/.test(declaredLength) || Number(declaredLength) > JSON_BODY_LIMIT_BYTES)) {
+    throw new HttpProblem(413, "request_too_large", "Request too large", "request body exceeds the size limit", [], true)
   }
+  if (!isUtf8JsonContentType(request.headers["content-type"])) throw new HttpProblem(415, "unsupported_media_type", "Unsupported media type", "content type must be application/json with UTF-8", [], true)
+  if (request.headers["content-encoding"] && request.headers["content-encoding"].toLowerCase() !== "identity") throw new HttpProblem(415, "unsupported_media_type", "Unsupported media type", "content encoding must be identity", [], true)
+  const bytes = await readRequestBytes(request)
   try {
-    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks))) as unknown
+    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) as unknown
   } catch {
     throw new HttpProblem(400, "request_invalid", "Request invalid", "request JSON is invalid")
   }
+}
+
+function isUtf8JsonContentType(value: string | undefined): boolean {
+  if (!value) return false
+  const [mediaType, ...parameters] = value.split(";")
+  if (mediaType?.trim().toLowerCase() !== "application/json") return false
+  const charsetParameters = parameters.filter((parameter) => /^\s*charset(?:\s*=|\s*$)/i.test(parameter))
+  if (charsetParameters.length === 0) return true
+  if (charsetParameters.length !== 1) return false
+  const charset = /^\s*charset\s*=\s*(?:"([^"]+)"|([^\s;]+))\s*$/i.exec(charsetParameters[0] ?? "")
+  if (!charset) return false
+  return (charset[1] ?? charset[2])?.toLowerCase() === "utf-8"
+}
+
+function readRequestBytes(request: IncomingMessage): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = []
+    let size = 0
+
+    function removeListeners(): void {
+      request.removeListener("data", receiveChunk)
+      request.removeListener("end", finishBody)
+      request.removeListener("error", failBody)
+      request.removeListener("aborted", abortBody)
+    }
+
+    function receiveChunk(chunk: Buffer): void {
+      size += chunk.length
+      if (size > JSON_BODY_LIMIT_BYTES) {
+        removeListeners()
+        request.pause()
+        reject(new HttpProblem(413, "request_too_large", "Request too large", "request body exceeds the size limit", [], true))
+        return
+      }
+      chunks.push(chunk)
+    }
+
+    function finishBody(): void {
+      removeListeners()
+      resolve(Buffer.concat(chunks, size))
+    }
+
+    function failBody(error: Error): void {
+      removeListeners()
+      reject(error)
+    }
+
+    function abortBody(): void {
+      removeListeners()
+      reject(new Error("request body was interrupted"))
+    }
+
+    request.on("data", receiveChunk)
+    request.once("end", finishBody)
+    request.once("error", failBody)
+    request.once("aborted", abortBody)
+  })
 }
 
 function readCredentials(value: unknown): { email: unknown; password: unknown } {

@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto"
 import { once } from "node:events"
+import { DatabaseSync } from "node:sqlite"
 import { dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { readSettings } from "./infrastructure/config/settings.js"
@@ -39,7 +40,7 @@ async function main(): Promise<void> {
   })
   const maintenance = createMaintenanceRunner(accounts, tickets, logger)
   maintenance.start()
-  const server = createRestServer(logger, accounts, tickets)
+  const server = createRestServer(logger, accounts, tickets, () => probeDatabase(database))
   server.listen(settings.port, settings.host)
   await once(server, "listening")
   logger.info("service_started", { host: settings.host, port: settings.port })
@@ -60,6 +61,15 @@ async function main(): Promise<void> {
 
   process.once("SIGINT", () => void shutdown("SIGINT"))
   process.once("SIGTERM", () => void shutdown("SIGTERM"))
+}
+
+function probeDatabase(database: DatabaseSync): boolean {
+  try {
+    database.prepare("SELECT 1").get()
+    return true
+  } catch {
+    return false
+  }
 }
 
 main().catch((error: unknown) => {

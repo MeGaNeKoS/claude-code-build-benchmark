@@ -13,7 +13,7 @@ export type ProblemDetails = {
 }
 
 export class HttpProblem extends Error {
-  constructor(readonly status: number, readonly code: string, readonly title: string, detail: string, readonly errors: ProblemField[] = []) {
+  constructor(readonly status: number, readonly code: string, readonly title: string, detail: string, readonly errors: ProblemField[] = [], readonly closeConnection = false) {
     super(detail)
   }
 }

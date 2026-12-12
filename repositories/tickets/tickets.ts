@@ -1,4 +1,5 @@
 import { DatabaseSync } from "node:sqlite"
+import { isSQLiteBusyError } from "../../infrastructure/sqlite/errors.js"
 import type { Actor } from "../../services/accounts/model.js"
 import { TicketError } from "../../services/tickets/errors.js"
 import { createComment as makeComment, restoreTicket, type Comment, type PagePosition, type Ticket, type TicketId } from "../../services/tickets/model.js"
@@ -105,16 +106,9 @@ function writeTransaction<Result>(database: DatabaseSync, operation: () => Resul
         throw new TicketError("storage_unavailable", "ticket storage transaction failed")
       }
     }
-    if (isBusyError(error)) throw new TicketError("storage_unavailable", "ticket storage is temporarily unavailable")
+    if (isSQLiteBusyError(error)) throw new TicketError("storage_unavailable", "ticket storage is temporarily unavailable")
     throw error
   }
-}
-
-function isBusyError(error: unknown): boolean {
-  if (typeof error !== "object" || error === null) return false
-  const extendedCode = Reflect.get(error, "errcode")
-  const code = Reflect.get(error, "code")
-  return extendedCode === 5 || extendedCode === 6 || code === "ERR_SQLITE_BUSY" || code === "ERR_SQLITE_LOCKED"
 }
 
 function decodeTicket(row: unknown): Ticket {
