@@ -32,9 +32,9 @@ Each task covers a caller path from HTTP through the rule and its real storage w
 
 **Dependencies** 03.
 
-**Scope** Deliver admin room creation, edits and soft deletion with capacity and opening range validation. Deliver the signed in day view with local calendar generation. The booking and waitlist tasks add occupied room edit and deletion rules when these records exist.
+**Scope** Deliver admin room creation, edits and soft deletion with capacity and opening range validation. Deliver signed in room listing, room detail with weekly hours and day reads for any local date with an optional room filter. The booking and waitlist tasks add booked slot retention and occupied room edit and deletion rules when these records exist.
 
-**Run** Create a room with split opening ranges and read its day. Try overlapping hours, endpoints outside 0 through 24, zero capacity, a duplicate active name and a member write. Observe `400`, `409` or `403` as specified. Edit the schedule, delete an empty room, then reuse its name. Read today, day 30 and day 31 and observe the inclusive window. Use a disposable database configured for an IANA zone with a transition inside the available window. At a gap, observe the missing hour. At a fold, observe distinct offsets for repeated starts. Where a zone shifts by part of an hour, show omitted partial slots and confirm the remaining slots are one elapsed hour. Use separate runs on eligible dates if the transitions fall outside one window.
+**Run** Create a room with split opening ranges. List rooms and read that room's weekly hours as a member. Read a day with and without the room filter. Try overlapping hours, endpoints outside 0 through 24, zero capacity, a duplicate active name and a member write. Observe `400`, `409` or `403` as specified. Edit the schedule, delete an empty room, then reuse its name. Read a date more than 30 days ahead. With Sunday opening ranges covering the transitions, read `2024-03-10` and `2024-11-03` in `America/New_York` and observe the missing hour and the two distinct offsets for the repeated hour. Use a separate disposable database in `Australia/Lord_Howe` and read `2024-10-06` to show that partial slots are omitted and the remaining slots last one elapsed hour.
 
 ## 05. Book and cancel
 
@@ -42,7 +42,7 @@ Each task covers a caller path from HTTP through the rule and its real storage w
 
 **Scope** Deliver booking creation, owner cancellation, personal history, slot counts and admin booking details. Enforce capacity and one confirmed booking per account and instant. Protect future confirmed bookings from room changes or deletion and retain elapsed booked slots.
 
-**Run** Fill a room and observe the next request return `409`. Race two callers for the last seat and one member across two rooms at the same instant. Observe one winner for each race and counts that stay within capacity. Try a past start, the exact current boundary when reachable, a closed slot and a date outside the window. Observe refusal. Compare member day counts with admin counts and booking IDs and emails. Attempt cancellation as another member and as the admin, then cancel as owner and observe the retained cancelled row in personal history. Try conflicting capacity, schedule and deletion changes, and observe actionable refusals and intact room and booking state after each. Seed an elapsed booking in the disposable database, then edit or delete the room and show its elapsed slot remains in today's view. Show that bookings before today remain in personal history. Hold a separate real SQLite write transaction past the busy timeout, attempt a write and observe `503` with no partial row.
+**Run** Fill a room and observe the next request return `409`. Race two callers for the last seat and one member across two rooms at the same instant. Observe one winner for each race and counts that stay within capacity. Book an open slot on day 30 and observe refusal for day 31, a past start, the exact current boundary when reachable and a closed slot. Compare member day counts with admin counts and booking IDs and emails. Attempt cancellation as another member and as the admin, then cancel as owner and observe the retained cancelled row in personal history. Try conflicting capacity, schedule and deletion changes. Observe refusal details with the affected slot, occupancy and proposed change, and intact room and booking state after each. Seed a booking on a past date in the disposable database, then edit and delete the room and show the past slot remains in the day view with and without the room filter. Show the same booking in personal history. Hold a separate real SQLite write transaction past the busy timeout, attempt a write and observe `503` with no partial row.
 
 ## 06. Reschedule a booking
 
@@ -58,7 +58,7 @@ Each task covers a caller path from HTTP through the rule and its real storage w
 
 **Scope** Deliver join, own list and withdrawal. Use the same in transaction FIFO promotion for cancellation, rescheduling and capacity increases. Drop closed, deleted, expired and conflicting entries as defined in the architecture.
 
-**Run** Fill two rooms at the same instant. Join both queues as one member, then verify that the own list omits position. Attempt a duplicate, joining a slot with space, joining while holding the hour and withdrawing another member's entry. Observe refusals. Withdraw an owned entry and show its removal. Queue several users, give the first user a conflicting booking after entry, then free a seat and show the first eligible user promoted in personal history and the conflict removed. Exercise cancellation, rescheduling and raising capacity separately and compare counts and FIFO order. Close or delete a slot with queued rows and no future confirmed booking remaining, and observe that affected queues disappear. Seed an expired row in a disposable database and show it is absent from the list and ineligible for promotion. If the exact start is reachable on the wall clock, show the boundary there too.
+**Run** Fill two rooms at the same instant. Join both queues as one member, then verify that the own list omits position. Attempt a duplicate, joining a slot with space, joining while holding the hour and withdrawing another member's entry. Observe refusals. Withdraw an owned entry and show its removal. Queue several users, give the first user a conflicting booking after entry, then free a seat and show the first eligible user promoted in personal history and the conflict removed. Exercise cancellation, rescheduling and raising capacity separately and compare counts and FIFO order. Seed stale queued rows without future confirmed bookings in a disposable database. Close one affected slot and delete another affected room, then observe that both queues disappear. Seed an expired row and show it is absent from the list and ineligible for promotion. If the exact start is reachable on the wall clock, show the boundary there too.
 
 ## 08. Export bookings
 
@@ -76,6 +76,10 @@ Each task covers a caller path from HTTP through the rule and its real storage w
 
 **Run** Follow the guide with a fresh database on the target host and call the HTTP examples for a member and the admin. Observe successful startup, operational probes, an auth refusal, a validation refusal, a capacity conflict, CSV delivery and graceful stop. Confirm the guide's restart and admin rotation steps with the same database.
 
+## HTTP contract
+
+Prefix all paths in the route table with `/v1` except the two probe paths.
+
 | Method and path | Who can call | Successful response |
 | --- | --- | --- |
 | `GET /healthz` | Anyone | `200` live |
@@ -83,10 +87,12 @@ Each task covers a caller path from HTTP through the rule and its real storage w
 | `POST /signup` | Anyone | `201` member |
 | `POST /signin` | Anyone | `200` bearer token and expiry |
 | `POST /signout` | Signed in | `204` |
+| `GET /rooms` | Signed in | `200` active rooms |
+| `GET /rooms/{room_id}` | Signed in | `200` active room with weekly hours |
 | `POST /rooms` | Admin | `201` room |
 | `PUT /rooms/{room_id}` | Admin | `200` room with replacement name, capacity and weekly ranges |
 | `DELETE /rooms/{room_id}` | Admin | `204` |
-| `GET /day?date={date}` | Signed in | `200` local day with rooms, slots and counts |
+| `GET /day?date={date}` | Signed in | `200` any local day with rooms, slots and counts, with optional `room_id` |
 | `POST /bookings` | Signed in | `201` booking for room and start |
 | `GET /bookings` | Signed in | `200` own confirmed and cancelled bookings |
 | `PUT /bookings/{booking_id}/slot` | Booking owner | `200` booking with replacement room and start |
