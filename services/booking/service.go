@@ -11,6 +11,9 @@ type Store interface {
 }
 
 type Reader interface {
+	Personal(Page) ([]Reservation, error)
+	Owned(Ownership) (Reservation, error)
+	Holds(Request) (bool, error)
 	Occupants(Slot) ([]string, error)
 	Taken(Slot) (int, error)
 	Rooms() ([]Room, error)
@@ -18,6 +21,7 @@ type Reader interface {
 }
 
 type Writer interface {
+	Insert(Reservation) (int64, error)
 	Reader
 	SaveRoom(Room) (int64, error)
 	Retire(int64, time.Time) error
