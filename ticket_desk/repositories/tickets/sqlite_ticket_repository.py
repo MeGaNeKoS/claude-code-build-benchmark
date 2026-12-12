@@ -3,7 +3,8 @@ import sqlite3
 from typing import Iterator
 
 from ticket_desk.infrastructure.database.sqlite_database import SQLiteDatabase
-from ticket_desk.services.tickets.models import Comment, Ticket
+from ticket_desk.services.tickets.errors import TicketRowInvalid
+from ticket_desk.services.tickets.models import Comment, Ticket, TicketStatus
 
 
 class SQLiteTicketWrite:
@@ -27,6 +28,9 @@ class SQLiteTicketWrite:
 
     def insert_ticket(self, ticket: Ticket, key: str) -> None:
         self.connection.execute("INSERT INTO tickets(id,owner_id,assignee_id,title,description,status,created_at,updated_at,resolved_at,closed_at,creation_key) VALUES(?,?,NULL,?,?,'open',?,?,NULL,NULL,?)", (ticket.id, ticket.owner_id, ticket.title, ticket.description, ticket.created_at, ticket.updated_at, key))
+
+    def update_ticket(self, ticket: Ticket) -> None:
+        self.connection.execute("UPDATE tickets SET assignee_id=?,status=?,updated_at=?,resolved_at=?,closed_at=? WHERE id=?", (ticket.assignee_id, ticket.status.value, ticket.updated_at, ticket.resolved_at, ticket.closed_at, ticket.id))
 
     def insert_comment(self, comment: Comment, key: str) -> None:
         self.connection.execute("INSERT INTO comments(id,ticket_id,author_id,body,created_at,creation_key) VALUES(?,?,?,?,?,?)", (comment.id, comment.ticket_id, comment.author_id, comment.body, comment.created_at, key))
@@ -82,9 +86,36 @@ class SQLiteTicketRepository:
         finally:
             connection.close()
 
+    def due_ticket_ids(self, resolved_at_or_before: int, count: int) -> list[str]:
+        connection = self.database.connect()
+        try:
+            rows = connection.execute("SELECT id FROM tickets WHERE status='resolved' AND resolved_at<=? ORDER BY resolved_at,id LIMIT ?", (resolved_at_or_before, count)).fetchall()
+            return [row[0] for row in rows]
+        finally:
+            connection.close()
+
 
 def ticket_from_row(row: sqlite3.Row) -> Ticket:
-    return Ticket(row["id"], row["owner_id"], row["assignee_id"], row["title"], row["description"], row["status"], row["created_at"], row["updated_at"], row["resolved_at"], row["closed_at"])
+    try:
+        status = TicketStatus(row["status"])
+        timestamp_values = (row["created_at"], row["updated_at"])
+        if any(not isinstance(value, int) for value in timestamp_values):
+            raise ValueError("invalid timestamp")
+        if row["resolved_at"] is not None and not isinstance(row["resolved_at"], int):
+            raise ValueError("invalid resolved time")
+        if row["closed_at"] is not None and not isinstance(row["closed_at"], int):
+            raise ValueError("invalid closed time")
+        valid_lifecycle = {
+            TicketStatus.OPEN: row["assignee_id"] is None and row["resolved_at"] is None and row["closed_at"] is None,
+            TicketStatus.IN_PROGRESS: row["assignee_id"] is not None and row["resolved_at"] is None and row["closed_at"] is None,
+            TicketStatus.RESOLVED: row["assignee_id"] is not None and row["resolved_at"] is not None and row["closed_at"] is None,
+            TicketStatus.CLOSED: row["assignee_id"] is None and row["resolved_at"] is None and row["closed_at"] is not None,
+        }
+        if not valid_lifecycle[status]:
+            raise ValueError("invalid lifecycle")
+        return Ticket(row["id"], row["owner_id"], row["assignee_id"], row["title"], row["description"], status, row["created_at"], row["updated_at"], row["resolved_at"], row["closed_at"])
+    except (TypeError, ValueError) as error:
+        raise TicketRowInvalid() from error
 
 
 def comment_from_row(row: sqlite3.Row) -> Comment:

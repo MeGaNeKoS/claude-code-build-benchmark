@@ -25,6 +25,7 @@ from ticket_desk.services.identity.models import Actor
 from ticket_desk.services.tickets.errors import TicketError, TicketInvalid
 from ticket_desk.services.tickets.models import Comment, Ticket
 from ticket_desk.services.tickets.service import TicketService
+from ticket_desk.services.tickets.transitions import TicketAction
 from ticket_desk.server.rest.pagination import decode_cursor, encode_cursor
 
 
@@ -87,12 +88,36 @@ def create_app(settings) -> FastAPI:
         migrations = Path(__file__).resolve().parents[3] / "migrations"
         await asyncio.to_thread(database.migrate, migrations)
         await asyncio.to_thread(identity.provision_agent, settings.agent_email, settings.agent_password)
+
+        async def maintenance_loop(stop: asyncio.Event) -> None:
+            while not stop.is_set():
+                await asyncio.to_thread(run_maintenance_pass)
+                try:
+                    await asyncio.wait_for(stop.wait(), timeout=30)
+                except TimeoutError:
+                    continue
+
+        def run_maintenance_pass() -> None:
+            try:
+                closed = tickets.maintain_due_tickets()
+                deleted = identity.cleanup_expired_sessions(100)
+                if closed or deleted:
+                    logger.info("maintenance_completed", extra={"tickets_closed": closed, "sessions_deleted": deleted})
+            except DatabaseUnavailable:
+                logger.warning("maintenance_storage_unavailable", extra={"failure_type": "DatabaseUnavailable"})
+            except DatabaseFailure:
+                logger.error("maintenance_storage_failed", extra={"failure_type": "DatabaseFailure"})
+
+        maintenance_stop = asyncio.Event()
+        maintenance_task = asyncio.create_task(maintenance_loop(maintenance_stop))
         app.state.ready = True
         logger.info("service_ready")
         try:
             yield
         finally:
             app.state.ready = False
+            maintenance_stop.set()
+            await maintenance_task
             logger.info("service_shutdown")
 
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
@@ -125,7 +150,7 @@ def create_app(settings) -> FastAPI:
 
     @app.exception_handler(TicketError)
     async def ticket_error(request: Request, error: TicketError):
-        mappings = {"ticket_not_found": (404, "Ticket not found", "The requested ticket was not found"), "request_invalid": (400, "Request invalid", "The request is invalid"), "permission_required": (403, "Permission required", "This action is not permitted"), "idempotency_conflict": (409, "Idempotency conflict", "The idempotency key was already used with different input"), "ticket_closed": (409, "Ticket closed", "A closed ticket cannot be changed")}
+        mappings = {"ticket_not_found": (404, "Ticket not found", "The requested ticket was not found"), "request_invalid": (400, "Request invalid", "The request is invalid"), "permission_required": (403, "Permission required", "This action is not permitted"), "idempotency_conflict": (409, "Idempotency conflict", "The idempotency key was already used with different input"), "ticket_closed": (409, "Ticket closed", "A closed ticket cannot be changed"), "ticket_already_taken": (409, "Ticket already taken", "The ticket is already assigned"), "ticket_invalid_state": (409, "Ticket state invalid", "The action is not valid for the current ticket state"), "reopen_window_expired": (409, "Reopen window expired", "The ticket can no longer be reopened")}
         status, title, detail = mappings.get(error.code, (400, "Request invalid", "The request is invalid"))
         return problem(request, status, error.code, title, detail)
 
@@ -302,6 +327,21 @@ def create_app(settings) -> FastAPI:
             next_cursor = encode_cursor(scope, last.created_at, last.id)
             headers = page_headers(scope, last.created_at, last.id, f"/api/v1/tickets/{parsed_id}/comments", limit)
         return JSONResponse({"items": [comment_json(comment) for comment in page.items], "next_cursor": next_cursor}, headers=headers)
+
+    @app.post("/api/v1/tickets/{ticket_id}/take")
+    async def take_ticket(ticket_id: str, actor: Actor = Depends(authenticate)) -> JSONResponse:
+        ticket = await asyncio.to_thread(tickets.transition, actor, parse_ticket_id(ticket_id), TicketAction.TAKE)
+        return JSONResponse(ticket_json(ticket))
+
+    @app.post("/api/v1/tickets/{ticket_id}/resolve")
+    async def resolve_ticket(ticket_id: str, actor: Actor = Depends(authenticate)) -> JSONResponse:
+        ticket = await asyncio.to_thread(tickets.transition, actor, parse_ticket_id(ticket_id), TicketAction.RESOLVE)
+        return JSONResponse(ticket_json(ticket))
+
+    @app.post("/api/v1/tickets/{ticket_id}/reopen")
+    async def reopen_ticket(ticket_id: str, actor: Actor = Depends(authenticate)) -> JSONResponse:
+        ticket = await asyncio.to_thread(tickets.transition, actor, parse_ticket_id(ticket_id), TicketAction.REOPEN)
+        return JSONResponse(ticket_json(ticket))
 
     @app.get("/health/live")
     async def live() -> dict[str, str]:

@@ -6,7 +6,7 @@ import sys
 class JsonFormatter(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
         payload = {"time": self.formatTime(record), "level": record.levelname, "logger": record.name, "message": record.getMessage()}
-        for field in ("request_id", "route", "status", "duration_ms"):
+        for field in ("request_id", "route", "status", "duration_ms", "failure_type", "tickets_closed", "sessions_deleted", "ticket_id", "attempt", "reason"):
             if hasattr(record, field):
                 payload[field] = getattr(record, field)
         return json.dumps(payload, separators=(",", ":"))

@@ -1,4 +1,12 @@
 from dataclasses import dataclass
+from enum import StrEnum
+
+
+class TicketStatus(StrEnum):
+    OPEN = "open"
+    IN_PROGRESS = "in_progress"
+    RESOLVED = "resolved"
+    CLOSED = "closed"
 
 
 @dataclass(frozen=True)
@@ -8,7 +16,7 @@ class Ticket:
     assignee_id: str | None
     title: str
     description: str
-    status: str
+    status: TicketStatus
     created_at: int
     updated_at: int
     resolved_at: int | None

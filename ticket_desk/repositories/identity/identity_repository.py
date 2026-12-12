@@ -56,3 +56,8 @@ class IdentityRepository:
             return Actor(row["id"], row["role"]) if row is not None else None
         finally:
             connection.close()
+
+    def delete_expired_sessions(self, expired_at_or_before: int, count: int) -> int:
+        with self.database.write() as connection:
+            result = connection.execute("DELETE FROM sessions WHERE token_digest IN (SELECT token_digest FROM sessions WHERE expires_at<=? ORDER BY expires_at LIMIT ?)", (expired_at_or_before, count))
+            return result.rowcount

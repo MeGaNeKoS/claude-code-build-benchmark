@@ -15,8 +15,13 @@ class TicketForbidden(TicketError):
 
 
 class TicketConflict(TicketError):
-    code = "idempotency_conflict"
+    def __init__(self, code: str = "idempotency_conflict"):
+        self.code = code
 
 
 class TicketClosed(TicketError):
     code = "ticket_closed"
+
+
+class TicketRowInvalid(Exception):
+    pass

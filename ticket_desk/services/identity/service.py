@@ -15,6 +15,7 @@ class IdentityStore(Protocol):
     def create_customer(self, account_id: str, email: str, password_hash: str, now: int) -> None: ...
     def create_session(self, token_digest: str, account_id: str, expires_at: int) -> None: ...
     def actor_for_token(self, token_digest: str, now: int) -> Actor | None: ...
+    def delete_expired_sessions(self, expired_at_or_before: int, count: int) -> int: ...
 
 
 class IdentityService:
@@ -67,3 +68,6 @@ class IdentityService:
         if actor is None:
             raise SessionInvalid()
         return actor
+
+    def cleanup_expired_sessions(self, count: int = 100) -> int:
+        return self.repository.delete_expired_sessions(self.clock(), count)
