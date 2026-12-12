@@ -24,9 +24,8 @@ func dateOf(local time.Time) Date {
 
 func offsetsOnDay(date Date, zone *time.Location) []time.Duration {
 	var offsets []time.Duration
-	from := date.wall.Add(-hoursPerDay * time.Hour).In(zone)
-	until := date.wall.Add(2 * hoursPerDay * time.Hour)
-	for cursor := from; cursor.Before(until); {
+	from, until := scanBounds(date)
+	for cursor := from.In(zone); cursor.Before(until); {
 		_, seconds := cursor.Zone()
 		offset := time.Duration(seconds) * time.Second
 		if !slices.Contains(offsets, offset) {
@@ -39,6 +38,10 @@ func offsetsOnDay(date Date, zone *time.Location) []time.Duration {
 		cursor = transition
 	}
 	return offsets
+}
+
+func scanBounds(date Date) (time.Time, time.Time) {
+	return date.wall.Add(-hoursPerDay * time.Hour), date.wall.Add(2 * hoursPerDay * time.Hour)
 }
 
 func slotsOnDay(ranges []OpeningRange, date Date, zone *time.Location) []SlotCount {

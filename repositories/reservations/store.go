@@ -28,11 +28,7 @@ func (s *Store) Write(ctx context.Context, operation func(reservationservice.Wri
 	if err != nil {
 		return storageError("begin reservation write", err)
 	}
-	defer func() {
-		if rollbackErr := tx.Rollback(); rollbackErr != nil && !errors.Is(rollbackErr, sql.ErrTxDone) {
-			err = errors.Join(err, storageError("roll back reservation write", rollbackErr))
-		}
-	}()
+	defer rollback(tx, &err)
 	if err := operation(writer{ctx: ctx, tx: tx}); err != nil {
 		return err
 	}
@@ -40,6 +36,18 @@ func (s *Store) Write(ctx context.Context, operation func(reservationservice.Wri
 		return storageError("commit reservation write", err)
 	}
 	return nil
+}
+
+func rollback(tx *sql.Tx, failure *error) {
+	if err := tx.Rollback(); err != nil && !errors.Is(err, sql.ErrTxDone) {
+		*failure = errors.Join(*failure, storageError("roll back reservation transaction", err))
+	}
+}
+
+func closeRows(rows *sql.Rows, failure *error) {
+	if err := rows.Close(); err != nil {
+		*failure = errors.Join(*failure, storageError("close reservation rows", err))
+	}
 }
 
 func storageError(operation string, err error) error {

@@ -1,6 +1,10 @@
 package reservations
 
-import "time"
+import (
+	"time"
+
+	"room-booking/services/accounts"
+)
 
 type RoomID int64
 
@@ -19,6 +23,7 @@ type RoomSpec struct {
 type Room struct {
 	ID RoomID
 	RoomSpec
+	DeletedAt *time.Time
 }
 
 type Date struct {
@@ -37,7 +42,13 @@ type Slot struct {
 
 type SlotCount struct {
 	Slot
-	Count int64
+	Count    int64
+	Bookings []BookingGuest
+}
+
+type BookingGuest struct {
+	ID    BookingID
+	Email accounts.Email
 }
 
 type DayRoom struct {

@@ -2,6 +2,7 @@ package reservations
 
 import (
 	"context"
+	"time"
 
 	"room-booking/services/accounts"
 )
@@ -42,7 +43,11 @@ func (s *Service) EditRoom(ctx context.Context, actor accounts.Actor, replacemen
 		return Room{}, err
 	}
 	err := s.store.Write(ctx, func(writer Writer) error {
+		now := s.now()
 		if _, err := writer.ActiveRoom(replacement.ID); err != nil {
+			return err
+		}
+		if err := s.checkFutureBookings(writer, replacement.ID, now, &replacement.RoomSpec); err != nil {
 			return err
 		}
 		return writer.ReplaceRoom(replacement)
@@ -58,24 +63,27 @@ func (s *Service) DeleteRoom(ctx context.Context, actor accounts.Actor, id RoomI
 		return err
 	}
 	return s.store.Write(ctx, func(writer Writer) error {
+		now := s.now()
 		if _, err := writer.ActiveRoom(id); err != nil {
 			return err
 		}
-		return writer.DeleteRoom(id, s.now())
+		if err := s.checkFutureBookings(writer, id, now, nil); err != nil {
+			return err
+		}
+		return writer.DeleteRoom(id, now)
 	})
 }
 
-func (s *Service) Day(ctx context.Context, filter DayFilter) ([]DayRoom, error) {
-	rooms, err := s.store.Rooms(ctx, filter.RoomID)
+func (s *Service) checkFutureBookings(writer Writer, id RoomID, now time.Time, replacement *RoomSpec) error {
+	occupied, err := writer.FutureOccupancy(id, now)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	if filter.RoomID != nil && len(rooms) == 0 {
-		return nil, ErrNotFound
+	for _, slot := range occupied {
+		slot.Start = slot.Start.In(s.zone)
+		if replacement == nil || slot.Count > replacement.Capacity || !slotIsOpen(replacement.Ranges, slot.Start) {
+			return &RoomConflict{RoomID: id, Slot: slot, Replacement: replacement}
+		}
 	}
-	day := make([]DayRoom, 0, len(rooms))
-	for _, room := range rooms {
-		day = append(day, DayRoom{Room: room, Slots: slotsOnDay(room.Ranges, filter.Date, s.zone)})
-	}
-	return day, nil
+	return nil
 }

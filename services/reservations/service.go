@@ -9,6 +9,8 @@ import (
 
 type Store interface {
 	Rooms(context.Context, *RoomID) ([]Room, error)
+	DaySnapshot(context.Context, DayWindow) (DaySnapshot, error)
+	OwnBookings(context.Context, accounts.ID) ([]Booking, error)
 	Write(context.Context, func(Writer) error) error
 }
 
@@ -17,6 +19,12 @@ type Writer interface {
 	CreateRoom(RoomSpec) (RoomID, error)
 	ReplaceRoom(Room) error
 	DeleteRoom(RoomID, time.Time) error
+	FutureOccupancy(RoomID, time.Time) ([]OccupiedSlot, error)
+	HoldsBooking(accounts.ID, time.Time) (bool, error)
+	Occupancy(SlotRequest) (int64, error)
+	CreateBooking(Booking) (BookingID, error)
+	Booking(BookingID) (Booking, error)
+	CancelBooking(BookingID, time.Time) error
 }
 
 type Service struct {

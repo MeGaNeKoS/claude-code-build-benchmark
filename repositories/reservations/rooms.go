@@ -29,25 +29,22 @@ func (w writer) ActiveRoom(id reservationservice.RoomID) (reservationservice.Roo
 }
 
 func activeRooms(ctx context.Context, db roomQuery, id *reservationservice.RoomID) (_ []reservationservice.Room, err error) {
-	const selectRooms = `
-		SELECT r.id, r.name, r.capacity, o.weekday, o.opens, o.closes
-		FROM rooms r LEFT JOIN opening_ranges o ON o.room_id = r.id
-		WHERE r.deleted_at IS NULL`
-	const order = " ORDER BY r.id, o.weekday, o.opens"
-	var rows *sql.Rows
 	if id == nil {
-		rows, err = db.QueryContext(ctx, selectRooms+order)
-	} else {
-		rows, err = db.QueryContext(ctx, selectRooms+" AND r.id = ?"+order, *id)
+		return queryRooms(ctx, db, "r.deleted_at IS NULL")
 	}
+	return queryRooms(ctx, db, "r.deleted_at IS NULL AND r.id = ?", *id)
+}
+
+func queryRooms(ctx context.Context, db roomQuery, predicate string, arguments ...any) (_ []reservationservice.Room, err error) {
+	const selectRooms = `
+		SELECT r.id, r.name, r.capacity, r.deleted_at, o.weekday, o.opens, o.closes
+		FROM rooms r LEFT JOIN opening_ranges o ON o.room_id = r.id AND r.deleted_at IS NULL WHERE `
+	const order = " ORDER BY r.id, o.weekday, o.opens"
+	rows, err := db.QueryContext(ctx, selectRooms+predicate+order, arguments...)
 	if err != nil {
 		return nil, storageError("read active rooms", err)
 	}
-	defer func() {
-		if closeErr := rows.Close(); closeErr != nil {
-			err = errors.Join(err, storageError("close room rows", closeErr))
-		}
-	}()
+	defer closeRows(rows, &err)
 	return scanRooms(rows)
 }
 
@@ -55,12 +52,13 @@ func scanRooms(rows *sql.Rows) ([]reservationservice.Room, error) {
 	rooms := make([]reservationservice.Room, 0)
 	for rows.Next() {
 		var room reservationservice.Room
-		var weekday, opens, closes sql.NullInt64
-		if err := rows.Scan(&room.ID, &room.Name, &room.Capacity, &weekday, &opens, &closes); err != nil {
+		var deleted, weekday, opens, closes sql.NullInt64
+		if err := rows.Scan(&room.ID, &room.Name, &room.Capacity, &deleted, &weekday, &opens, &closes); err != nil {
 			return nil, storageError("scan room", err)
 		}
 		if len(rooms) == 0 || rooms[len(rooms)-1].ID != room.ID {
 			room.Ranges = []reservationservice.OpeningRange{}
+			room.DeletedAt = nullableInstant(deleted)
 			rooms = append(rooms, room)
 		}
 		if weekday.Valid {
