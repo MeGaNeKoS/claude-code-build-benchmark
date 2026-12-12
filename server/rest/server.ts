@@ -3,6 +3,9 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { isIP } from "node:net"
 import type { AccountService } from "../../services/accounts/service.js"
 import { AccountError } from "../../services/accounts/errors.js"
+import { createTicketService, type TicketPage, type CommentPage } from "../../services/tickets/service.js"
+import { TicketError } from "../../services/tickets/errors.js"
+import type { Ticket, Comment } from "../../services/tickets/model.js"
 import type { Logger } from "../../pkg/logging/logger.js"
 import { HttpProblem, writeProblem } from "./problems.js"
 
@@ -12,8 +15,8 @@ const KEEP_ALIVE_TIMEOUT_MS = 5000
 const SOCKET_TIMEOUT_MS = 15000
 const JSON_BODY_LIMIT_BYTES = 32768
 
-export function createRestServer(logger: Logger, accounts: AccountService): Server {
-  const server = createServer({ maxHeaderSize: 8192 }, (request, response) => void dispatchRequest(request, response, logger, accounts))
+export function createRestServer(logger: Logger, accounts: AccountService, tickets: TicketService): Server {
+  const server = createServer({ maxHeaderSize: 8192 }, (request, response) => void dispatchRequest(request, response, logger, accounts, tickets))
   server.headersTimeout = HEADER_TIMEOUT_MS
   server.requestTimeout = REQUEST_TIMEOUT_MS
   server.keepAliveTimeout = KEEP_ALIVE_TIMEOUT_MS
@@ -21,7 +24,7 @@ export function createRestServer(logger: Logger, accounts: AccountService): Serv
   return server
 }
 
-async function dispatchRequest(request: IncomingMessage, response: ServerResponse, logger: Logger, accounts: AccountService): Promise<void> {
+async function dispatchRequest(request: IncomingMessage, response: ServerResponse, logger: Logger, accounts: AccountService, tickets: TicketService): Promise<void> {
   const requestId = randomUUID()
   const startedAt = Date.now()
   const requestedPath = request.url?.split("?", 1)[0] ?? ""
@@ -60,6 +63,11 @@ async function dispatchRequest(request: IncomingMessage, response: ServerRespons
       finish(204)
       return
     }
+    const ticketResponse = await dispatchTicketRequest(request, response, requestedPath, accounts, tickets)
+    if (ticketResponse !== null) {
+      finish(ticketResponse)
+      return
+    }
     throw new HttpProblem(404, "not_found", "Not found", "route was not found")
   } catch (error) {
     const problem = mapProblem(error)
@@ -72,11 +80,15 @@ async function dispatchRequest(request: IncomingMessage, response: ServerRespons
 function allowedMethods(path: string): string {
   if (path === "/v1/accounts" || path === "/v1/sessions") return "POST"
   if (path === "/v1/sessions/current") return "DELETE"
+  if (path === "/v1/tickets" || /^\/v1\/tickets\/[^/]+\/comments$/.test(path)) return "GET, POST"
   return "GET"
 }
 
 function routeTemplate(path: string): string {
   if (["/health/live", "/health/ready", "/v1/accounts", "/v1/sessions", "/v1/sessions/current"].includes(path)) return path
+  if (path === "/v1/tickets") return path
+  if (/^\/v1\/tickets\/[^/]+\/comments$/.test(path)) return "/v1/tickets/{id}/comments"
+  if (/^\/v1\/tickets\/[^/]+$/.test(path)) return "/v1/tickets/{id}"
   return "unknown"
 }
 
@@ -87,8 +99,123 @@ function mapProblem(error: unknown): HttpProblem {
     if (error.code === "invalid_credentials" || error.code === "authorization_required") return new HttpProblem(401, error.code, "Unauthorized", error.message)
     if (error.code === "rate_limited") return new HttpProblem(429, error.code, "Too many requests", error.message)
   }
+  if (error instanceof TicketError) {
+    if (error.code === "request_invalid") return new HttpProblem(400, error.code, "Request invalid", error.message, error.field ? [{ field: error.field, message: error.message }] : [])
+    if (error.code === "forbidden") return new HttpProblem(403, error.code, "Forbidden", error.message)
+    if (error.code === "not_found") return new HttpProblem(404, error.code, "Not found", error.message)
+    if (error.code === "ticket_closed") return new HttpProblem(409, error.code, "Ticket closed", error.message)
+  }
   if (error instanceof Error && error.message.startsWith("http_")) return new HttpProblem(400, "request_invalid", "Request invalid", "request is invalid")
   return new HttpProblem(500, "internal_error", "Internal error", "internal server error")
+}
+
+type TicketService = ReturnType<typeof createTicketService>
+
+async function dispatchTicketRequest(request: IncomingMessage, response: ServerResponse, path: string, accounts: AccountService, tickets: TicketService): Promise<number | null> {
+  const url = new URL(request.url ?? "/", "http://ticket-desk.local")
+  if (path === "/v1/tickets") {
+    if (request.method === "POST") {
+      requireNoQuery(url.searchParams)
+      const actor = accounts.authenticate(bearerToken(request))
+      const fields = readExactFields(await readJsonBody(request), ["title", "description"])
+      const ticket = tickets.createTicket(actor, fields.get("title"), fields.get("description"))
+      response.setHeader("Location", `/v1/tickets/${ticket.id}`)
+      writeJson(response, 201, ticketDto(ticket))
+      return 201
+    }
+    if (request.method === "GET") {
+      const actor = accounts.authenticate(bearerToken(request))
+      const pageQuery = readPageQuery(url.searchParams)
+      const page = tickets.listTickets(actor, pageQuery.limit, pageQuery.cursor)
+      writeJson(response, 200, ticketPageDto(page))
+      return 200
+    }
+    throw methodProblem("POST, GET")
+  }
+
+  const match = /^\/v1\/tickets\/([^/]+)(\/comments)?$/.exec(path)
+  const ticketId = match?.[1]
+  if (!match || !ticketId) return null
+  const actor = accounts.authenticate(bearerToken(request))
+  if (match[2] === "/comments") {
+    if (request.method === "GET") {
+      const pageQuery = readPageQuery(url.searchParams)
+      const page = tickets.listComments(actor, ticketId, pageQuery.limit, pageQuery.cursor)
+      writeJson(response, 200, commentPageDto(page))
+      return 200
+    }
+    if (request.method === "POST") {
+      requireNoQuery(url.searchParams)
+      const fields = readExactFields(await readJsonBody(request), ["body"])
+      const comment = tickets.createComment(actor, ticketId, fields.get("body"))
+      writeJson(response, 201, commentDto(comment))
+      return 201
+    }
+    throw methodProblem("GET, POST")
+  }
+  requireNoQuery(url.searchParams)
+  if (request.method !== "GET") throw methodProblem("GET")
+  writeJson(response, 200, ticketDto(tickets.getTicket(actor, ticketId)))
+  return 200
+}
+
+function methodProblem(allow: string): HttpProblem {
+  return new HttpProblem(405, "method_not_allowed", "Method not allowed", `method is not allowed, allowed methods: ${allow}`)
+}
+
+function requireNoQuery(query: URLSearchParams): void {
+  if (query.size !== 0) throw new HttpProblem(400, "request_invalid", "Request invalid", "query parameters are not allowed")
+}
+
+function readPageQuery(query: URLSearchParams): { limit: string | null; cursor: string | null } {
+  for (const key of query.keys()) {
+    if (key !== "limit" && key !== "cursor") throw new HttpProblem(400, "request_invalid", "Request invalid", "query parameter is invalid")
+  }
+  const limits = query.getAll("limit")
+  const cursors = query.getAll("cursor")
+  if (limits.length > 1 || cursors.length > 1) throw new HttpProblem(400, "request_invalid", "Request invalid", "query parameter is repeated")
+  return { limit: limits[0] ?? null, cursor: cursors[0] ?? null }
+}
+
+function readExactFields(value: unknown, expectedFields: string[]): Map<string, unknown> {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) throw new HttpProblem(400, "request_invalid", "Request invalid", "request body is invalid")
+  const fields = Object.keys(value)
+  if (fields.length !== expectedFields.length || fields.some((field) => !expectedFields.includes(field))) throw new HttpProblem(400, "request_invalid", "Request invalid", "request body fields are invalid")
+  return new Map(expectedFields.map((field) => [field, Reflect.get(value, field)]))
+}
+
+function ticketDto(ticket: Ticket): Record<string, unknown> {
+  return {
+    id: ticket.id,
+    title: ticket.title,
+    description: ticket.description,
+    status: ticket.status,
+    ownerId: ticket.ownerId,
+    assigneeId: ticket.assigneeId,
+    createdAt: new Date(ticket.createdAt).toISOString(),
+    updatedAt: new Date(ticket.updatedAt).toISOString(),
+    resolvedAt: ticket.resolvedAt === null ? null : new Date(ticket.resolvedAt).toISOString(),
+    reopenUntil: ticket.reopenUntil === null ? null : new Date(ticket.reopenUntil).toISOString(),
+    closedAt: ticket.closedAt === null ? null : new Date(ticket.closedAt).toISOString(),
+  }
+}
+
+function commentDto(comment: Comment): Record<string, unknown> {
+  return {
+    id: comment.id,
+    ticketId: comment.ticketId,
+    authorId: comment.authorId,
+    body: comment.body,
+    createdAt: new Date(comment.createdAt).toISOString(),
+  }
+}
+
+function ticketPageDto(page: TicketPage): Record<string, unknown> {
+  return { items: page.items.map(ticketDto), nextCursor: page.nextCursor }
+}
+
+function commentPageDto(page: CommentPage): Record<string, unknown> {
+  return { items: page.items.map(commentDto), nextCursor: page.nextCursor }
 }
 
 function trustedProxyIp(request: IncomingMessage): string {

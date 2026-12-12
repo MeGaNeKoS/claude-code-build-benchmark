@@ -7,8 +7,10 @@ import { openDatabase } from "./infrastructure/sqlite/database.js"
 import { passwordCrypto } from "./infrastructure/crypto/passwords.js"
 import { logger } from "./pkg/logging/logger.js"
 import { createAccountsRepository } from "./repositories/accounts/accounts.js"
+import { createTicketsRepository } from "./repositories/tickets/tickets.js"
 import { createAccountService } from "./services/accounts/service.js"
 import { parseEmail } from "./services/accounts/credentials.js"
+import { createTicketService } from "./services/tickets/service.js"
 import { createRestServer } from "./server/rest/server.js"
 
 const SHUTDOWN_DRAIN_MS = 15000
@@ -29,7 +31,12 @@ async function main(): Promise<void> {
     dummyDigest,
   })
   await accounts.provisionAgent(settings.agentPassword)
-  const server = createRestServer(logger, accounts)
+  const tickets = createTicketService({
+    repository: createTicketsRepository(database),
+    clock: { now: Date.now },
+    ids: { next: randomUUID },
+  })
+  const server = createRestServer(logger, accounts, tickets)
   server.listen(settings.port, settings.host)
   await once(server, "listening")
   logger.info("service_started", { host: settings.host, port: settings.port })
