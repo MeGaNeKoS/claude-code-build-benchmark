@@ -7,9 +7,9 @@ import (
 	"time"
 )
 
-func (s snapshot) Holds(request booking.Request) (bool, error) {
+func (s snapshot) Holds(request booking.Request, source int64) (bool, error) {
 	var held bool
-	err := s.tx.QueryRowContext(s.ctx, `SELECT EXISTS(SELECT 1 FROM bookings WHERE owner_id=? AND start=? AND status='confirmed')`, request.OwnerID, request.Start.Unix()).Scan(&held)
+	err := s.tx.QueryRowContext(s.ctx, `SELECT EXISTS(SELECT 1 FROM bookings WHERE owner_id=? AND start=? AND status='confirmed' AND id<>?)`, request.OwnerID, request.Start.Unix(), source).Scan(&held)
 	return held, err
 }
 

@@ -35,7 +35,7 @@ type Page struct {
 
 func (s *Service) Reserve(ctx context.Context, request Request) (reservation Reservation, err error) {
 	err = s.store.Change(ctx, func(tx Writer) error {
-		if err := s.checkDestination(tx, request); err != nil {
+		if err := s.checkDestination(tx, request, 0); err != nil {
 			return err
 		}
 		reservation, err = s.confirm(tx, request)
@@ -44,8 +44,8 @@ func (s *Service) Reserve(ctx context.Context, request Request) (reservation Res
 	return
 }
 
-func (s *Service) checkDestination(tx Reader, request Request) error {
-	room, err := s.checkRequest(tx, request)
+func (s *Service) checkDestination(tx Reader, request Request, source int64) error {
+	room, err := s.checkRequest(tx, request, source)
 	if err != nil {
 		return err
 	}
@@ -54,12 +54,12 @@ func (s *Service) checkDestination(tx Reader, request Request) error {
 		return err
 	}
 	if taken >= room.Capacity {
-		return conflict("room_full", fmt.Sprintf("All %d seats are taken. You can join the waitlist.", room.Capacity))
+		return conflict("room_full", fmt.Sprintf("No seats remain (capacity %d).", room.Capacity))
 	}
 	return nil
 }
 
-func (s *Service) checkRequest(tx Reader, request Request) (Room, error) {
+func (s *Service) checkRequest(tx Reader, request Request, source int64) (Room, error) {
 	if err := checkWindow(request.Start, s.now()); err != nil {
 		return Room{}, err
 	}
@@ -70,7 +70,7 @@ func (s *Service) checkRequest(tx Reader, request Request) (Room, error) {
 	if !room.open(request.Start) {
 		return Room{}, conflict("room_closed", "This room is closed at the requested hour.")
 	}
-	holds, err := tx.Holds(request)
+	holds, err := tx.Holds(request, source)
 	if err != nil {
 		return Room{}, err
 	}

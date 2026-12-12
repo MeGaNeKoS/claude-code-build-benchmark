@@ -14,7 +14,7 @@ type Reader interface {
 	Future(int64, time.Time) ([]Count, error)
 	Personal(Page) ([]Reservation, error)
 	Owned(Ownership) (Reservation, error)
-	Holds(Request) (bool, error)
+	Holds(Request, int64) (bool, error)
 	Occupants(Slot) ([]string, error)
 	Taken(Slot) (int, error)
 	Rooms() ([]Room, error)
@@ -22,6 +22,7 @@ type Reader interface {
 }
 
 type Writer interface {
+	Update(Reservation) error
 	Insert(Reservation) (int64, error)
 	Reader
 	SaveRoom(Room) (int64, error)
