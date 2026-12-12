@@ -1,0 +1,16 @@
+/target/
+/.scratch/
+/.secrets/
+.env
+.env.*
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.secret
+*.key
+*.pem
+*.p12
+*-password
+*-password.txt
+/secrets/
