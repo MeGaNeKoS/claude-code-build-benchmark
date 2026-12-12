@@ -17,7 +17,7 @@ func (s *Service) Book(ctx context.Context, actor accounts.Actor, target SlotReq
 		if err != nil {
 			return err
 		}
-		if err := checkSeat(writer, actor.ID, target, room.Capacity); err != nil {
+		if err := checkSeat(writer, target, seatRequest{accountID: actor.ID, capacity: room.Capacity}); err != nil {
 			return err
 		}
 		booking = newBooking(actor.ID, target, now)
@@ -51,8 +51,14 @@ func (s *Service) bookableRoom(writer Writer, target SlotRequest, now time.Time)
 	return room, nil
 }
 
-func checkSeat(writer Writer, accountID accounts.ID, target SlotRequest, capacity int64) error {
-	holds, err := writer.HoldsBooking(accountID, target.Start)
+type seatRequest struct {
+	accountID     accounts.ID
+	capacity      int64
+	movingBooking BookingID
+}
+
+func checkSeat(writer Writer, target SlotRequest, request seatRequest) error {
+	holds, err := writer.HoldsBooking(request.accountID, target.Start, request.movingBooking)
 	if err != nil {
 		return err
 	}
@@ -63,7 +69,7 @@ func checkSeat(writer Writer, accountID accounts.ID, target SlotRequest, capacit
 	if err != nil {
 		return err
 	}
-	if occupancy >= capacity {
+	if occupancy >= request.capacity {
 		return ErrSlotFull
 	}
 	return nil

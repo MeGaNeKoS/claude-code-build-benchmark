@@ -38,6 +38,8 @@ func reservationProblem(err error) error {
 		return &problem{category: bookingStarted, detail: "Choose a booking that has not started."}
 	case errors.Is(err, reservations.ErrBookingAlreadyCancelled):
 		return &problem{category: bookingAlreadyCancelled, detail: "Choose a confirmed booking."}
+	case errors.Is(err, reservations.ErrBookingUnchanged):
+		return &problem{category: bookingUnchanged, detail: "Choose a different room or start."}
 	case errors.As(err, &conflict):
 		return roomConflictProblem(conflict)
 	case errors.Is(err, reservations.ErrStorageUnavailable):

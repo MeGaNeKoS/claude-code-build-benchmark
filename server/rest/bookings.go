@@ -27,6 +27,7 @@ func (s *Server) registerBookings() {
 		http.MethodGet: s.signedIn(s.ownBookings), http.MethodPost: s.signedIn(s.book),
 	})
 	s.register("/v1/bookings/{booking_id}", map[string]endpoint{http.MethodDelete: s.signedIn(s.cancelBooking)})
+	s.register("/v1/bookings/{booking_id}/slot", map[string]endpoint{http.MethodPut: s.signedIn(s.reschedule)})
 }
 
 func (s *Server) book(w http.ResponseWriter, r *http.Request, principal accounts.Principal) error {
@@ -69,6 +70,23 @@ func (s *Server) cancelBooking(w http.ResponseWriter, r *http.Request, principal
 	}
 	w.WriteHeader(http.StatusNoContent)
 	return nil
+}
+
+func (s *Server) reschedule(w http.ResponseWriter, r *http.Request, principal accounts.Principal) error {
+	id, err := reservations.ParseBookingID(r.PathValue("booking_id"))
+	if err != nil {
+		closeUnreadBody(w, r)
+		return reservationProblem(err)
+	}
+	target, err := readSlotRequest(w, r)
+	if err != nil {
+		return err
+	}
+	booking, err := s.reservations.Reschedule(r.Context(), principal.Actor, id, target)
+	if err != nil {
+		return reservationProblem(err)
+	}
+	return writeJSON(w, http.StatusOK, describeBooking(booking))
 }
 
 func readSlotRequest(w http.ResponseWriter, r *http.Request) (reservations.SlotRequest, error) {

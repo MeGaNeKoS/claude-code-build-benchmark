@@ -20,11 +20,12 @@ type Writer interface {
 	ReplaceRoom(Room) error
 	DeleteRoom(RoomID, time.Time) error
 	FutureOccupancy(RoomID, time.Time) ([]OccupiedSlot, error)
-	HoldsBooking(accounts.ID, time.Time) (bool, error)
+	HoldsBooking(accounts.ID, time.Time, BookingID) (bool, error)
 	Occupancy(SlotRequest) (int64, error)
 	CreateBooking(Booking) (BookingID, error)
 	Booking(BookingID) (Booking, error)
 	CancelBooking(BookingID, time.Time) error
+	MoveBooking(BookingID, SlotRequest) error
 }
 
 type Service struct {

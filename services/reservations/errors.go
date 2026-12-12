@@ -13,6 +13,7 @@ var (
 	ErrBookingStarted          = errors.New("booking has already started")
 	ErrBookingAlreadyCancelled = errors.New("booking is already cancelled")
 	ErrBookingOwnerRequired    = errors.New("booking owner required")
+	ErrBookingUnchanged        = errors.New("booking slot is unchanged")
 )
 
 type RoomConflict struct {

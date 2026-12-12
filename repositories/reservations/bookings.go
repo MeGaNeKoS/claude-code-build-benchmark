@@ -93,10 +93,18 @@ func (s *Store) OwnBookings(ctx context.Context, account accounts.ID) (_ []reser
 	return bookings, nil
 }
 
-func (w writer) HoldsBooking(account accounts.ID, start time.Time) (bool, error) {
-	const query = "SELECT EXISTS(SELECT 1 FROM bookings WHERE account_id = ? AND starts_at = ? AND status = 'confirmed')"
+func (w writer) MoveBooking(id reservationservice.BookingID, target reservationservice.SlotRequest) error {
+	const update = "UPDATE bookings SET room_id = ?, starts_at = ?, ends_at = ? WHERE id = ?"
+	if _, err := w.tx.ExecContext(w.ctx, update, target.RoomID, target.Start.Unix(), target.Start.Add(time.Hour).Unix(), id); err != nil {
+		return storageError("move booking", err)
+	}
+	return nil
+}
+
+func (w writer) HoldsBooking(account accounts.ID, start time.Time, except reservationservice.BookingID) (bool, error) {
+	const query = "SELECT EXISTS(SELECT 1 FROM bookings WHERE account_id = ? AND starts_at = ? AND status = 'confirmed' AND id != ?)"
 	var holds bool
-	err := w.tx.QueryRowContext(w.ctx, query, account, start.Unix()).Scan(&holds)
+	err := w.tx.QueryRowContext(w.ctx, query, account, start.Unix(), except).Scan(&holds)
 	if err != nil {
 		return false, storageError("check booking overlap", err)
 	}

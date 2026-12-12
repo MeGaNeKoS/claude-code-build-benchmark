@@ -31,6 +31,7 @@ var (
 	bookingOverlap            = problemCategory{"booking_overlap", "Booking overlap", http.StatusConflict}
 	bookingStarted            = problemCategory{"booking_started", "Booking started", http.StatusConflict}
 	bookingAlreadyCancelled   = problemCategory{"booking_already_cancelled", "Booking already cancelled", http.StatusConflict}
+	bookingUnchanged          = problemCategory{"booking_unchanged", "Booking unchanged", http.StatusConflict}
 	roomHasFutureBookings     = problemCategory{"room_has_future_bookings", "Room has future bookings", http.StatusConflict}
 	roomChangeStrandsBookings = problemCategory{"room_change_strands_bookings", "Room change strands bookings", http.StatusConflict}
 	rateLimited               = problemCategory{"rate_limited", "Sign in limit reached", http.StatusTooManyRequests}
