@@ -1,0 +1,1 @@
+export const REOPEN_WINDOW_MS = 604800000

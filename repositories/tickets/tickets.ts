@@ -1,8 +1,9 @@
 import { DatabaseSync } from "node:sqlite"
 import type { Actor } from "../../services/accounts/model.js"
-import { canComment } from "../../services/tickets/service.js"
+import { TicketError } from "../../services/tickets/errors.js"
 import { createComment as makeComment, restoreTicket, type Comment, type PagePosition, type Ticket, type TicketId } from "../../services/tickets/model.js"
-import type { CommentDraft, CreateCommentResult, TicketClock, TicketRepository } from "../../services/tickets/ports.js"
+import { transitionTicket } from "../../services/tickets/transitions.js"
+import type { CommentDraft, CreateCommentResult, ExpiryPosition, TicketAction, TicketClock, TicketMutationResult, TicketRepository } from "../../services/tickets/ports.js"
 
 export function createTicketsRepository(database: DatabaseSync): TicketRepository {
   function createTicket(ticket: Ticket): void {
@@ -35,32 +36,85 @@ export function createTicketsRepository(database: DatabaseSync): TicketRepositor
   }
 
   function createComment(actor: Actor, draft: CommentDraft, clock: TicketClock): CreateCommentResult {
-    database.exec("BEGIN IMMEDIATE")
-    try {
+    return writeTransaction(database, () => {
       const row = database.prepare("SELECT id, title, description, status, owner_id, assignee_id, created_at, updated_at, resolved_at, reopen_until, closed_at FROM tickets WHERE id = ? AND (? = 'agent' OR owner_id = ?)")
         .get(draft.ticketId, actor.role, actor.accountId)
-      if (row === undefined) {
-        database.exec("ROLLBACK")
-        return { kind: "not_found" }
-      }
+      if (row === undefined) return { kind: "not_found" }
       const ticket = decodeTicket(row)
       const now = clock.now()
-      if (!canComment(ticket, now)) {
-        database.exec("ROLLBACK")
-        return { kind: "ticket_closed" }
-      }
+      const projected = transitionTicket(ticket, "project", null, now).ticket
+      if (projected !== ticket) writeTicket(database, projected)
+      const decision = transitionTicket(projected, "comment", actor, now)
+      if (decision.kind === "refused") return { kind: "ticket_closed" }
       const comment = makeComment({ ...draft, createdAt: now })
       database.prepare("INSERT INTO comments(id, ticket_id, author_id, body, created_at) VALUES (?, ?, ?, ?, ?)")
         .run(comment.id, comment.ticketId, comment.authorId, comment.body, comment.createdAt)
-      database.exec("COMMIT")
       return { kind: "created", comment }
-    } catch (error) {
-      database.exec("ROLLBACK")
-      throw error
-    }
+    })
   }
 
-  return { createTicket, findTicket, listTickets, listComments, createComment }
+  function applyTransition(actor: Actor | null, ticketId: TicketId, action: TicketAction, clock: TicketClock): TicketMutationResult {
+    return writeTransaction(database, () => {
+      const row = database.prepare("SELECT id, title, description, status, owner_id, assignee_id, created_at, updated_at, resolved_at, reopen_until, closed_at FROM tickets WHERE id = ? AND (? = 1 OR ? = 'agent' OR owner_id = ?)")
+        .get(ticketId, actor === null ? 1 : 0, actor?.role ?? "", actor?.accountId ?? "")
+      if (row === undefined) return { kind: "not_found" }
+      const stored = decodeTicket(row)
+      const now = clock.now()
+      const projected = transitionTicket(stored, "project", null, now).ticket
+      const decision = transitionTicket(projected, action, actor, now)
+      if (decision.kind === "refused") {
+        if (projected !== stored) writeTicket(database, projected)
+        return decision
+      }
+      if (decision.ticket !== stored) writeTicket(database, decision.ticket)
+      return decision
+    })
+  }
+
+  function findDueTickets(resolvedThrough: number, after: ExpiryPosition | null, limit: number): ExpiryPosition[] {
+    const rows = after
+      ? database.prepare("SELECT id, resolved_at FROM tickets WHERE status = 'resolved' AND resolved_at <= ? AND (resolved_at > ? OR (resolved_at = ? AND id > ?)) ORDER BY resolved_at ASC, id ASC LIMIT ?")
+        .all(resolvedThrough, after.resolvedAt, after.resolvedAt, after.id, limit)
+      : database.prepare("SELECT id, resolved_at FROM tickets WHERE status = 'resolved' AND resolved_at <= ? ORDER BY resolved_at ASC, id ASC LIMIT ?")
+        .all(resolvedThrough, limit)
+    return rows.map((row) => ({ id: readString(row, "id"), resolvedAt: readNumber(row, "resolved_at") }))
+  }
+
+  return { createTicket, findTicket, listTickets, listComments, createComment, applyTransition, findDueTickets }
+}
+
+function writeTicket(database: DatabaseSync, ticket: Ticket): void {
+  database.prepare("UPDATE tickets SET title = ?, description = ?, status = ?, owner_id = ?, assignee_id = ?, created_at = ?, updated_at = ?, resolved_at = ?, reopen_until = ?, closed_at = ? WHERE id = ?")
+    .run(ticket.title, ticket.description, ticket.status, ticket.ownerId, ticket.assigneeId, ticket.createdAt, ticket.updatedAt, ticket.resolvedAt, ticket.reopenUntil, ticket.closedAt, ticket.id)
+}
+
+function writeTransaction<Result>(database: DatabaseSync, operation: () => Result): Result {
+  let transactionStarted = false
+  try {
+    database.exec("BEGIN IMMEDIATE")
+    transactionStarted = true
+    const result = operation()
+    database.exec("COMMIT")
+    transactionStarted = false
+    return result
+  } catch (error) {
+    if (transactionStarted) {
+      try {
+        database.exec("ROLLBACK")
+      } catch {
+        throw new TicketError("storage_unavailable", "ticket storage transaction failed")
+      }
+    }
+    if (isBusyError(error)) throw new TicketError("storage_unavailable", "ticket storage is temporarily unavailable")
+    throw error
+  }
+}
+
+function isBusyError(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) return false
+  const extendedCode = Reflect.get(error, "errcode")
+  const code = Reflect.get(error, "code")
+  return extendedCode === 5 || extendedCode === 6 || code === "ERR_SQLITE_BUSY" || code === "ERR_SQLITE_LOCKED"
 }
 
 function decodeTicket(row: unknown): Ticket {

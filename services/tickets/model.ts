@@ -1,5 +1,6 @@
 import type { AccountId } from "../accounts/model.js"
 import { TicketError } from "./errors.js"
+import { REOPEN_WINDOW_MS } from "./constants.js"
 
 export type TicketId = string
 export type TicketStatus = "open" | "in_progress" | "resolved" | "closed"
@@ -88,14 +89,14 @@ export function restoreTicket(fields: {
   if (fields.status === "resolved" && fields.assigneeId !== null && fields.resolvedAt !== null && fields.reopenUntil !== null && fields.closedAt === null) {
     const resolvedAt = requireTimestamp(fields.resolvedAt)
     const reopenUntil = requireTimestamp(fields.reopenUntil)
-    if (reopenUntil !== resolvedAt + 604800000) throw new Error("stored ticket deadline is invalid")
+    if (reopenUntil !== resolvedAt + REOPEN_WINDOW_MS) throw new Error("stored ticket deadline is invalid")
     return { ...common, status: "resolved", assigneeId: requireStoredUuid(fields.assigneeId, "assignee id"), resolvedAt, reopenUntil, closedAt: null }
   }
   if (fields.status === "closed" && fields.assigneeId !== null && fields.resolvedAt !== null && fields.reopenUntil !== null && fields.closedAt !== null) {
     const resolvedAt = requireTimestamp(fields.resolvedAt)
     const reopenUntil = requireTimestamp(fields.reopenUntil)
     const closedAt = requireTimestamp(fields.closedAt)
-    if (reopenUntil !== resolvedAt + 604800000 || closedAt !== reopenUntil || common.updatedAt !== reopenUntil) throw new Error("stored closed ticket is invalid")
+    if (reopenUntil !== resolvedAt + REOPEN_WINDOW_MS || closedAt !== reopenUntil || common.updatedAt !== reopenUntil) throw new Error("stored closed ticket is invalid")
     return { ...common, status: "closed", assigneeId: requireStoredUuid(fields.assigneeId, "assignee id"), resolvedAt, reopenUntil, closedAt }
   }
   throw new Error("stored ticket state is invalid")

@@ -81,6 +81,7 @@ function allowedMethods(path: string): string {
   if (path === "/v1/accounts" || path === "/v1/sessions") return "POST"
   if (path === "/v1/sessions/current") return "DELETE"
   if (path === "/v1/tickets" || /^\/v1\/tickets\/[^/]+\/comments$/.test(path)) return "GET, POST"
+  if (/^\/v1\/tickets\/[^/]+\/(take|resolve|reopen)$/.test(path)) return "POST"
   return "GET"
 }
 
@@ -88,6 +89,7 @@ function routeTemplate(path: string): string {
   if (["/health/live", "/health/ready", "/v1/accounts", "/v1/sessions", "/v1/sessions/current"].includes(path)) return path
   if (path === "/v1/tickets") return path
   if (/^\/v1\/tickets\/[^/]+\/comments$/.test(path)) return "/v1/tickets/{id}/comments"
+  if (/^\/v1\/tickets\/[^/]+\/(take|resolve|reopen)$/.test(path)) return "/v1/tickets/{id}/{action}"
   if (/^\/v1\/tickets\/[^/]+$/.test(path)) return "/v1/tickets/{id}"
   return "unknown"
 }
@@ -103,7 +105,9 @@ function mapProblem(error: unknown): HttpProblem {
     if (error.code === "request_invalid") return new HttpProblem(400, error.code, "Request invalid", error.message, error.field ? [{ field: error.field, message: error.message }] : [])
     if (error.code === "forbidden") return new HttpProblem(403, error.code, "Forbidden", error.message)
     if (error.code === "not_found") return new HttpProblem(404, error.code, "Not found", error.message)
+    if (error.code === "storage_unavailable") return new HttpProblem(503, error.code, "Storage unavailable", error.message)
     if (error.code === "ticket_closed") return new HttpProblem(409, error.code, "Ticket closed", error.message)
+    if (error.code === "ticket_not_open" || error.code === "ticket_not_in_progress" || error.code === "ticket_not_resolved") return new HttpProblem(409, error.code, "Ticket state conflict", error.message)
   }
   if (error instanceof Error && error.message.startsWith("http_")) return new HttpProblem(400, "request_invalid", "Request invalid", "request is invalid")
   return new HttpProblem(500, "internal_error", "Internal error", "internal server error")
@@ -133,11 +137,11 @@ async function dispatchTicketRequest(request: IncomingMessage, response: ServerR
     throw methodProblem("POST, GET")
   }
 
-  const match = /^\/v1\/tickets\/([^/]+)(\/comments)?$/.exec(path)
+  const match = /^\/v1\/tickets\/([^/]+)(?:\/(comments|take|resolve|reopen))?$/.exec(path)
   const ticketId = match?.[1]
   if (!match || !ticketId) return null
   const actor = accounts.authenticate(bearerToken(request))
-  if (match[2] === "/comments") {
+  if (match[2] === "comments") {
     if (request.method === "GET") {
       const pageQuery = readPageQuery(url.searchParams)
       const page = tickets.listComments(actor, ticketId, pageQuery.limit, pageQuery.cursor)
@@ -152,6 +156,17 @@ async function dispatchTicketRequest(request: IncomingMessage, response: ServerR
       return 201
     }
     throw methodProblem("GET, POST")
+  }
+  if (match[2] === "take" || match[2] === "resolve" || match[2] === "reopen") {
+    requireNoQuery(url.searchParams)
+    if (request.method !== "POST") throw methodProblem("POST")
+    const ticket = match[2] === "take"
+      ? tickets.take(actor, ticketId)
+      : match[2] === "resolve"
+        ? tickets.resolve(actor, ticketId)
+        : tickets.reopen(actor, ticketId)
+    writeJson(response, 200, ticketDto(ticket))
+    return 200
   }
   requireNoQuery(url.searchParams)
   if (request.method !== "GET") throw methodProblem("GET")

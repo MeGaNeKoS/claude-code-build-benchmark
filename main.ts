@@ -8,6 +8,7 @@ import { passwordCrypto } from "./infrastructure/crypto/passwords.js"
 import { logger } from "./pkg/logging/logger.js"
 import { createAccountsRepository } from "./repositories/accounts/accounts.js"
 import { createTicketsRepository } from "./repositories/tickets/tickets.js"
+import { createMaintenanceRunner } from "./server/maintenance/runner.js"
 import { createAccountService } from "./services/accounts/service.js"
 import { parseEmail } from "./services/accounts/credentials.js"
 import { createTicketService } from "./services/tickets/service.js"
@@ -36,6 +37,8 @@ async function main(): Promise<void> {
     clock: { now: Date.now },
     ids: { next: randomUUID },
   })
+  const maintenance = createMaintenanceRunner(accounts, tickets, logger)
+  maintenance.start()
   const server = createRestServer(logger, accounts, tickets)
   server.listen(settings.port, settings.host)
   await once(server, "listening")
@@ -45,6 +48,7 @@ async function main(): Promise<void> {
   const shutdown = async (signal: string): Promise<void> => {
     if (shuttingDown) return
     shuttingDown = true
+    maintenance.stop()
     logger.info("service_stopping", { signal })
     const closed = new Promise<void>((resolveClose) => server.close(() => resolveClose()))
     const deadline = setTimeout(() => server.closeAllConnections(), SHUTDOWN_DRAIN_MS)
