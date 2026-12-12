@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+import ipaddress
 import os
 
 
@@ -9,6 +10,7 @@ class Settings:
     agent_email: str
     agent_password: str
     database_path: str
+    trusted_proxy_ip: str | None
 
 
 def load_settings() -> Settings:
@@ -25,4 +27,7 @@ def load_settings() -> Settings:
         raise ValueError("TICKET_DESK_PORT must be an integer") from error
     if not 1 <= port <= 65535:
         raise ValueError("TICKET_DESK_PORT must be between 1 and 65535")
-    return Settings(os.environ.get("TICKET_DESK_HOST", "127.0.0.1"), port, agent_email, agent_password, os.environ.get("TICKET_DESK_DB_PATH", "ticket-desk.sqlite3"))
+    proxy = os.environ.get("TICKET_DESK_TRUSTED_PROXY_IP")
+    if proxy:
+        ipaddress.ip_address(proxy)
+    return Settings(os.environ.get("TICKET_DESK_HOST", "127.0.0.1"), port, agent_email, agent_password, os.environ.get("TICKET_DESK_DB_PATH", "ticket-desk.sqlite3"), proxy)
