@@ -2,10 +2,13 @@ package app
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"room-booking/infrastructure/config"
 	"room-booking/infrastructure/database"
+	accountstore "room-booking/repositories/accounts"
 	"room-booking/server/rest"
+	"room-booking/services/accounts"
 	"time"
 )
 
@@ -29,6 +32,11 @@ func Run(args []string) (err error) {
 	if err := pools.Initialize(ctx, settings.Zone.String()); err != nil {
 		return err
 	}
+	identity := accounts.New(accountstore.Store{Pools: pools}, time.Now, rand.Reader)
+	if err := identity.Bootstrap(ctx, settings.AdminEmail, settings.AdminPassword); err != nil {
+		return err
+	}
 	api := rest.New(pools.Ready, time.Now)
+	api.Accounts(identity)
 	return serve(settings.Addr, api)
 }
