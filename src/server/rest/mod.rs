@@ -26,9 +26,12 @@ use serde::{Deserialize, Serialize};
 use tower_http::{catch_panic::CatchPanicLayer, limit::RequestBodyLimitLayer};
 use uuid::Uuid;
 
+mod tickets;
+
 use crate::services::accounts::{
     AccountActor, AccountServiceError, AccountsService, Email, Password,
 };
+use crate::services::tickets::TicketsService;
 
 const REQUEST_BODY_LIMIT_BYTES: usize = 64 * 1024;
 const REQUEST_DEADLINE: Duration = Duration::from_secs(10);
@@ -38,14 +41,15 @@ const PROBLEM_CONTENT_TYPE: &str = "application/problem+json";
 pub type ReadyProbeFuture = Pin<Box<dyn Future<Output = Result<(), String>> + Send>>;
 
 #[derive(Clone)]
-struct RestState<F> {
-    ready_probe: F,
-    accounts: AccountsService,
+pub(super) struct RestState<F> {
+    pub(super) ready_probe: F,
+    pub(super) accounts: AccountsService,
+    pub(super) tickets: TicketsService,
     credential_rate_limit: Arc<CredentialRateLimit>,
 }
 
 #[derive(Clone, Copy)]
-struct RequestId(Uuid);
+pub(super) struct RequestId(pub(super) Uuid);
 
 #[derive(Serialize)]
 struct HealthResponse {
@@ -97,7 +101,7 @@ struct CredentialRateWindow {
 }
 
 #[derive(Clone, Copy)]
-struct AuthenticatedActor(AccountActor);
+pub(super) struct AuthenticatedActor(pub(super) AccountActor);
 
 #[derive(Clone)]
 struct CurrentSessionDigest(crate::services::accounts::SessionTokenDigest);
@@ -414,17 +418,17 @@ where
 }
 
 #[derive(Clone, Copy)]
-struct ProblemCategory {
-    code: &'static str,
-    title: &'static str,
-    status: StatusCode,
-    problem_type: &'static str,
+pub(super) struct ProblemCategory {
+    pub(super) code: &'static str,
+    pub(super) title: &'static str,
+    pub(super) status: StatusCode,
+    pub(super) problem_type: &'static str,
 }
 
-struct AppError {
-    category: ProblemCategory,
-    detail: &'static str,
-    retry_after_seconds: Option<u64>,
+pub(super) struct AppError {
+    pub(super) category: ProblemCategory,
+    pub(super) detail: &'static str,
+    pub(super) retry_after_seconds: Option<u64>,
 }
 
 const NOT_FOUND: ProblemCategory = ProblemCategory {
@@ -499,8 +503,48 @@ const UNSUPPORTED_MEDIA_TYPE: ProblemCategory = ProblemCategory {
     status: StatusCode::UNSUPPORTED_MEDIA_TYPE,
     problem_type: "urn:ticket-desk:problem:unsupported-media-type",
 };
+pub(super) const PERMISSION_REQUIRED: ProblemCategory = ProblemCategory {
+    code: "permission_required",
+    title: "Permission required",
+    status: StatusCode::FORBIDDEN,
+    problem_type: "urn:ticket-desk:problem:permission-required",
+};
+pub(super) const TICKET_CLOSED: ProblemCategory = ProblemCategory {
+    code: "ticket_closed",
+    title: "Ticket closed",
+    status: StatusCode::CONFLICT,
+    problem_type: "urn:ticket-desk:problem:ticket-closed",
+};
+pub(super) const TICKET_NOT_OPEN: ProblemCategory = ProblemCategory {
+    code: "ticket_not_open",
+    title: "Ticket not open",
+    status: StatusCode::CONFLICT,
+    problem_type: "urn:ticket-desk:problem:ticket-not-open",
+};
+pub(super) const TICKET_NOT_IN_PROGRESS: ProblemCategory = ProblemCategory {
+    code: "ticket_not_in_progress",
+    title: "Ticket not in progress",
+    status: StatusCode::CONFLICT,
+    problem_type: "urn:ticket-desk:problem:ticket-not-in-progress",
+};
+pub(super) const TICKET_NOT_RESOLVED: ProblemCategory = ProblemCategory {
+    code: "ticket_not_resolved",
+    title: "Ticket not resolved",
+    status: StatusCode::CONFLICT,
+    problem_type: "urn:ticket-desk:problem:ticket-not-resolved",
+};
+pub(super) const IDEMPOTENCY_CONFLICT: ProblemCategory = ProblemCategory {
+    code: "idempotency_conflict",
+    title: "Idempotency conflict",
+    status: StatusCode::CONFLICT,
+    problem_type: "urn:ticket-desk:problem:idempotency-conflict",
+};
 
-pub fn router<F>(ready_probe: F, accounts: AccountsService) -> Router
+pub fn router<F>(
+    ready_probe: F,
+    accounts: AccountsService,
+    tickets_service: TicketsService,
+) -> Router
 where
     F: Fn() -> ReadyProbeFuture + Clone + Send + Sync + 'static,
 {
@@ -510,10 +554,12 @@ where
         .route("/api/v1/accounts", post(sign_up::<F>))
         .route("/api/v1/sessions", post(sign_in::<F>))
         .route("/api/v1/sessions/current", delete(sign_out::<F>))
+        .merge(tickets::routes::<F>())
         .fallback(unmatched_route)
         .with_state(RestState {
             ready_probe,
             accounts,
+            tickets: tickets_service,
             credential_rate_limit: Arc::new(CredentialRateLimit::default()),
         })
         .layer(CatchPanicLayer::custom(panic_response))
@@ -668,7 +714,7 @@ fn normalize_framework_error(response: Response, request_id: Uuid) -> Response {
     problem
 }
 
-fn format_problem(error: AppError, request_id: Uuid) -> Response {
+pub(super) fn format_problem(error: AppError, request_id: Uuid) -> Response {
     let request_id_text = request_id.to_string();
     let details = ProblemDetails {
         problem_type: error.category.problem_type,
@@ -700,6 +746,13 @@ fn format_problem(error: AppError, request_id: Uuid) -> Response {
     response
 }
 
+pub(super) fn format_timestamp(timestamp: crate::pkg::clock::UtcMillis) -> Result<String, ()> {
+    time::OffsetDateTime::from_unix_timestamp_nanos(i128::from(timestamp.as_i64()) * 1_000_000)
+        .map_err(|_| ())?
+        .format(&time::format_description::well_known::Rfc3339)
+        .map_err(|_| ())
+}
+
 fn response_with_request_id(mut response: Response, request_id: Uuid) -> Response {
     response.headers_mut().insert(
         REQUEST_ID_HEADER,
@@ -716,6 +769,13 @@ fn route_template(path: &str) -> &'static str {
         "/api/v1/accounts" => "/api/v1/accounts",
         "/api/v1/sessions" => "/api/v1/sessions",
         "/api/v1/sessions/current" => "/api/v1/sessions/current",
-        _ => "unmatched",
+        _ => match path.strip_prefix("/api/v1/tickets/") {
+            Some(path) if !path.contains('/') => "/api/v1/tickets/{ticket_id}",
+            Some(path) if path.ends_with("/comments") => "/api/v1/tickets/{ticket_id}/comments",
+            Some(path) if path.ends_with("/take") => "/api/v1/tickets/{ticket_id}/take",
+            Some(path) if path.ends_with("/resolve") => "/api/v1/tickets/{ticket_id}/resolve",
+            Some(path) if path.ends_with("/reopen") => "/api/v1/tickets/{ticket_id}/reopen",
+            _ => "unmatched",
+        },
     }
 }

@@ -6,9 +6,9 @@ use tokio::{net::TcpListener, sync::oneshot, time::Instant};
 use crate::{
     infrastructure::{config, credentials::ArgonCredentials, sqlite},
     pkg::clock::SystemClock,
-    repositories::accounts::SqliteAccountRepository,
+    repositories::{accounts::SqliteAccountRepository, tickets::SqliteTicketRepository},
     server::rest::{self, ReadyProbeFuture},
-    services::accounts::AccountsService,
+    services::{accounts::AccountsService, tickets::TicketsService},
 };
 
 const SHUTDOWN_DRAIN_TIMEOUT: Duration = Duration::from_secs(15);
@@ -53,7 +53,10 @@ async fn start() -> Result<(), Box<dyn Error + Send + Sync>> {
     tracing::info!("database migrations are ready");
     let credentials = ArgonCredentials::new().await?;
     let repository = Arc::new(SqliteAccountRepository::new(pool.clone()));
-    let accounts = AccountsService::new(repository, credentials, Arc::new(SystemClock));
+    let clock = Arc::new(SystemClock);
+    let accounts = AccountsService::new(repository, credentials, clock.clone());
+    let tickets_repository = Arc::new(SqliteTicketRepository::new(pool.clone()));
+    let tickets = TicketsService::new(tickets_repository, clock);
     let agent_id = accounts
         .reconcile_agent(agent_credentials.email, agent_credentials.password)
         .await?;
@@ -69,7 +72,7 @@ async fn start() -> Result<(), Box<dyn Error + Send + Sync>> {
                 .map_err(|error| error.to_string())
         })
     };
-    serve_until_shutdown(listener, rest::router(ready_probe, accounts), pool).await
+    serve_until_shutdown(listener, rest::router(ready_probe, accounts, tickets), pool).await
 }
 
 async fn serve_until_shutdown(
