@@ -4,6 +4,8 @@ I gave Claude Code one request and one approval, then let it design, build, and 
 
 Each run is a branch of this repository. A branch holds the code exactly as the model committed it, the design and the backlog the model wrote for itself, the full session transcripts, and an analysis of that run.
 
+Five more builds of the same products were made by OpenAI's Codex, and have [their own section](#the-same-requests-built-by-codex). Every other number on this page is about the seven by Claude Code.
+
 For months this way of working had felt slow to me, and I could not say why. These runs say why.
 
 ## The short version
@@ -175,6 +177,37 @@ Fully automated development works today for a backend of this size, when the des
 
 The slow part was never the coding. It was the test loop: writing tests with the code, then running a growing suite after every step. Taking tests out of the build gave back most of the time. Asking for behavior tests afterwards gave tests that check what matters, and they found real defects. They still cost as much time as the suite takes to run, multiplied by how often the model runs it. In Go that was a 49 second suite made into a 9 minute one by the race detector, run 34 times. That is the next thing to fix.
 
+## The same requests, built by Codex
+
+I gave the same two products to OpenAI's Codex, with no test in any of the builds. The requests are word for word the ones Claude Code got, and my answers on room booking hold the same decisions, partly reworded. The runs differ in which model leads and which one codes.
+
+| | [`codex-go-run-1`](https://github.com/MeGaNeKoS/claude-code-build-benchmark/tree/codex-go-run-1) | [`codex-go-run-2`](https://github.com/MeGaNeKoS/claude-code-build-benchmark/tree/codex-go-run-2) | [`codex-rust`](https://github.com/MeGaNeKoS/claude-code-build-benchmark/tree/codex-rust) | [`codex-python`](https://github.com/MeGaNeKoS/claude-code-build-benchmark/tree/codex-python) | [`codex-node`](https://github.com/MeGaNeKoS/claude-code-build-benchmark/tree/codex-node) |
+| --- | --- | --- | --- | --- | --- |
+| Product | Room booking | Room booking | Support tickets | Support tickets | Support tickets |
+| Lead | gpt-6.3-astra | gpt-6.3-astra | gpt-6.2-sol | gpt-6.2-sol | gpt-6.2-sol |
+| Coder | gpt-6.3-astra | gpt-6.2-sol | gpt-6-luna | gpt-6-luna | gpt-6-luna |
+| Time | 29 min | 281 min, most of it server overload | 114 min | 82 min | 71 min |
+| Cost | $8.56 | $8.45 | $2.26 | $0.98 | $0.79 |
+| Code | 2,538 lines | 3,469 lines | 4,010 lines | 1,224 lines | 1,514 lines |
+| Longest file | 146 lines | 209 lines | 781 lines | 441 lines | 357 lines |
+| My checks through the API after the build | 114 of 119 | 115 of 119 | 76 of 76 | 75 of 76 | 76 of 76 |
+
+Beside the Claude Code builds with no test:
+
+| | Claude Code | Codex |
+| --- | --- | --- |
+| Room booking, Go | $13.05 and $23.27, 79 and 171 min | $8.56 and $8.45, 29 and 281 min |
+| Support tickets, Rust | $18.91, 150 min, 75 of 77 | $2.26, 114 min, 76 of 76 |
+| Support tickets, Python | $12.96, 97 min, 72 of 73 | $0.98, 82 min, 75 of 76 |
+| Support tickets, Node | $15.65, 123 min, 75 of 76 | $0.79, 71 min, 76 of 76 |
+
+1. **It is far cheaper on the small product.** The three ticket services cost $4.04 together, against $47.52 for the Claude Code builds. They pass nearly all of my checks too.
+2. **A cheaper coder did not make the Go build cheaper.** It used more tokens, and the lead spent more on it.
+3. **The code is less even.** Two of the five builds have a file longer than any Claude Code wrote, and the Python and Node projects carry no lint or format setup.
+4. **OpenAI's servers were overloaded for four hours.** From 18:53 to 23:02 JST on 2026-12-12, requests to gpt-6.2-sol were turned away 33 times, and the retries scheduled 177 minutes of waiting in `codex-go-run-2`. In the same window gpt-6.3-astra had none. The times are on that [branch](https://github.com/MeGaNeKoS/claude-code-build-benchmark/tree/codex-go-run-2).
+
+Read this with care. Codex reports tokens, not money, so I priced the tokens of every request at OpenAI's published API rates; the Claude Code cost is the one it reports itself. The Codex builds ran one after another, and the Claude Code ticket builds shared it. The instructions to the two tools are not the same, and each build has its own design, so a check list was adapted to each one. Each number is one run.
+
 ## What this does not show
 
 1. One run each. No repeat, so no measure of chance.
@@ -195,7 +228,12 @@ The slow part was never the coding. It was the test loop: writing tests with the
 | [`rust`](https://github.com/MeGaNeKoS/claude-code-build-benchmark/tree/rust) | Support tickets in Rust. No test during the build, then behavior tests on request. |
 | [`python`](https://github.com/MeGaNeKoS/claude-code-build-benchmark/tree/python) | The same in Python. |
 | [`node`](https://github.com/MeGaNeKoS/claude-code-build-benchmark/tree/node) | The same in TypeScript on Node. |
+| [`codex-go-run-1`](https://github.com/MeGaNeKoS/claude-code-build-benchmark/tree/codex-go-run-1) | Room booking in Go, built by Codex with its top model in every role. No test. |
+| [`codex-go-run-2`](https://github.com/MeGaNeKoS/claude-code-build-benchmark/tree/codex-go-run-2) | The same with a cheaper coder, through four hours of server overload. |
+| [`codex-rust`](https://github.com/MeGaNeKoS/claude-code-build-benchmark/tree/codex-rust) | Support tickets in Rust, built by Codex with cheaper models. No test. |
+| [`codex-python`](https://github.com/MeGaNeKoS/claude-code-build-benchmark/tree/codex-python) | The same in Python. |
+| [`codex-node`](https://github.com/MeGaNeKoS/claude-code-build-benchmark/tree/codex-node) | The same in TypeScript on Node. |
 
-On each run branch, `ARCHITECTURE.md` and `backlog/` are the lead's own working documents, as they stood when the run ended: the design I approved, every epic, story, and task, and beside each task the brief the coder built from (`*.brief.md`). My rules keep them out of the model's commits, so I added them afterwards, unchanged.
+On each Claude Code branch, `ARCHITECTURE.md` and `backlog/` are the lead's own working documents, as they stood when the run ended: the design I approved, every epic, story, and task, and beside each task the brief the coder built from (`*.brief.md`). My rules keep them out of the model's commits, so I added them afterwards, unchanged.
 
-On each branch, `benchmark/transcript/` holds the session as recorded: a readable Markdown export of the lead and of each subagent, and the full records as gzip compressed JSON lines, thinking and system prompts included. One change was made to the records: an email address is replaced by `user@example.com`.
+On each branch, `benchmark/transcript/` holds the session as recorded: a readable Markdown export of the lead and of each subagent, and the full records as gzip compressed JSON lines, thinking and system prompts included. One change was made to the records: an email address is replaced by `user@example.com`. On the Codex branches the text Codex stores encrypted and my account ids are left out as well.
